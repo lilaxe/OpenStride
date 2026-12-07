@@ -1,0 +1,125 @@
+// Tooltips for the whole application: the `title` attribute of a hovered element is replaced by
+// a custom bubble in the pop-up style (solid background, readable over the glass cards), shown
+// immediately (the native bubble waits ~1 s and inherits the system transparency under
+// Windows / WebView). Delegation on the document: also works for elements recreated at
+// each render, and for a `title` changed during hover (sync counter...).
+// Rich bubble: an element with the class `tip-rich` and a `tipBuild()` property (function returning
+// a node: rows, sections) gets that content instead of a plain text (tipSetRich).
+
+const TIP_OFFSET = 14;
+
+let tipBox = null;
+let tipTarget = null;
+
+function tipEnsureBox() {
+  if (!tipBox) {
+    tipBox = document.createElement("div");
+    tipBox.className = "app-tip";
+    tipBox.hidden = true;
+    document.body.appendChild(tipBox);
+  }
+  return tipBox;
+}
+
+function tipMove(e) {
+  const box = tipEnsureBox();
+  const { innerWidth: w, innerHeight: h } = window;
+  const r = box.getBoundingClientRect();
+  let x = e.clientX + TIP_OFFSET;
+  let y = e.clientY + TIP_OFFSET;
+  if (x + r.width > w - 8) x = Math.max(8, e.clientX - r.width - TIP_OFFSET);
+  if (y + r.height > h - 8) y = Math.max(8, e.clientY - r.height - TIP_OFFSET);
+  box.style.left = `${x}px`;
+  box.style.top = `${y}px`;
+}
+
+// native bubble removed, text kept for the custom bubble (title "": no more bubble)
+function tipAdopt(target) {
+  if (target.hasAttribute("title")) {
+    target.dataset.tip = target.getAttribute("title");
+    target.removeAttribute("title");
+  }
+}
+
+// Rich content on hover of `target` (build: () => Node), or none (build null)
+function tipSetRich(target, build) {
+  target.tipBuild = build || null;
+  target.classList.toggle("tip-rich", Boolean(build));
+}
+
+// Content of `target` changed while its bubble is open (counter updated every second): redrawn in
+// place. Text in data-tip rather than title: a title rewritten under a still mouse lets the native
+// Windows bubble appear over this one (flicker).
+function tipRefresh(target) {
+  if (tipTarget !== target) return;
+  const box = tipEnsureBox();
+  const rich = target.classList.contains("tip-rich") && target.tipBuild;
+  box.classList.toggle("app-tip-rich", Boolean(rich));
+  if (rich) box.replaceChildren(target.tipBuild());
+  else box.textContent = target.dataset.tip || "";
+  box.hidden = !box.textContent; // no more content (sync finished): bubble closed
+}
+
+document.addEventListener("mouseover", (e) => {
+  const target = e.target.closest && e.target.closest("[title], [data-tip], .tip-rich");
+  if (!target || target.closest(".info-bubble")) return;
+  tipAdopt(target);
+  const box = tipEnsureBox();
+  const rich = target.classList.contains("tip-rich") && target.tipBuild;
+  if (!target.dataset.tip && !rich) {
+    if (tipTarget && !tipTarget.contains(target)) {
+      tipTarget = null;
+      box.hidden = true;
+    }
+    return;
+  }
+  tipTarget = target;
+  // modal window open (top layer): the bubble must be in it to appear above
+  const host = target.closest("dialog[open]") || document.body;
+  if (box.parentNode !== host) host.appendChild(box);
+  box.classList.toggle("app-tip-rich", Boolean(rich));
+  if (rich) box.replaceChildren(target.tipBuild());
+  else box.textContent = target.dataset.tip;
+  box.hidden = false;
+  tipMove(e);
+});
+
+document.addEventListener("mousemove", (e) => {
+  if (!tipTarget) return;
+  if (tipTarget.hasAttribute("title")) { // title rewritten during hover
+    tipAdopt(tipTarget);
+    tipEnsureBox().textContent = tipTarget.dataset.tip;
+    tipEnsureBox().hidden = !tipTarget.dataset.tip;
+  }
+  tipMove(e);
+});
+
+// click, scroll or window left: bubble closed (no orphan bubble)
+["mousedown", "scroll", "blur"].forEach((type) => window.addEventListener(type, () => {
+  if (!tipTarget) return;
+  tipTarget = null;
+  tipEnsureBox().hidden = true;
+}, true));
+
+document.addEventListener("mouseout", (e) => {
+  if (!tipTarget || (e.relatedTarget && tipTarget.contains(e.relatedTarget))) return;
+  tipTarget = null;
+  tipEnsureBox().hidden = true;
+});
+
+// ⓘ bubbles (.info): opened to the left when they would overflow the right edge of the
+// window, upwards when they would overflow the bottom and there is more room above.
+function tipPlaceInfo(info) {
+  const bubble = info.querySelector(".info-bubble");
+  if (!bubble) return;
+  info.classList.remove("info-flip", "info-up");
+  const r = bubble.getBoundingClientRect();
+  if (r.right > window.innerWidth - 8) info.classList.add("info-flip");
+  const anchor = info.getBoundingClientRect();
+  if (r.bottom > window.innerHeight - 8 && anchor.top > window.innerHeight - anchor.bottom) info.classList.add("info-up");
+}
+
+["mouseover", "focusin"].forEach((type) => document.addEventListener(type, (e) => {
+  const info = e.target.closest && e.target.closest(".info");
+  if (info) tipPlaceInfo(info);
+}));

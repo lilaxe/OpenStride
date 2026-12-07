@@ -1,0 +1,126 @@
+"""fitness/ computations: reference formulas, then results on a seeded database (see _scenario.py)."""
+
+import pytest
+
+pytest.importorskip("sqlalchemy")
+
+from app.fitness import vdot  # noqa: E402
+from tests.fitness._scenario import RACE_DAYS_AGO, RACE_KM, RACE_S, TODAY  # noqa: E402
+
+# --- level / pace formulas (no database) -----------------------------------------------------
+
+
+@pytest.mark.parametrize("km", [1.5, 5.0, 10.0, 21.0975, 42.195])
+def test_race_time_inverts_compute_vdot(km):
+    """The race time computed from a level gives back the performance that produced it, from 1.5 km to the marathon."""
+    level = vdot.compute_vdot(km, 3000)
+    assert vdot.race_time_s(level, km) == pytest.approx(3000, abs=1)
+
+
+def test_mas_inverts_vdot_from_mas():
+    """MAS and level (VDOT) are the inverse of each other."""
+    for mas in (11.0, 14.0, 17.5):
+        assert vdot.mas_kmh(vdot.vdot_from_mas(mas)) == pytest.approx(mas, abs=0.01)
+
+
+def test_faster_race_gives_higher_level_and_mas():
+    """A faster race gives a higher level and a higher MAS."""
+    assert vdot.compute_vdot(10, 2400) > vdot.compute_vdot(10, 2700) > vdot.compute_vdot(10, 3000)
+    assert vdot.mas_kmh(50) > vdot.mas_kmh(40)
+
+
+def test_race_time_grows_with_distance_and_pace_slows():
+    """Race time and pace both grow with the distance."""
+    level = 48.0
+    times = [vdot.race_time_s(level, km) for km in (5, 10, 21.0975, 42.195)]
+    assert times == sorted(times)
+    paces = [t / km for t, km in zip(times, (5, 10, 21.0975, 42.195), strict=True)]
+    assert paces == sorted(paces)  # the longer the race, the slower the pace
+
+
+def test_training_paces_ordered_from_easy_to_repetition():
+    """Training paces are ordered from easy to repetition; in each range the fast bound is below the slow bound."""
+    paces = vdot.training_paces(48.0)
+    order = ["recovery", "easy", "marathon", "threshold", "interval", "repetition"]
+    assert list(paces) == order
+    fast = [paces[k]["pace_fast_min_km"] for k in order]
+    assert fast == sorted(fast, reverse=True)  # each type is faster than the previous one
+    assert all(p["pace_fast_min_km"] < p["pace_slow_min_km"] for p in paces.values())
+
+
+@pytest.mark.parametrize("value, text", [(4.5, "4:30"), (5.0, "5:00"), (6.25, "6:15")])
+def test_fmt_pace(value, text):
+    """Pace display (m:ss)."""
+    assert vdot.fmt_pace(value) == text
+
+
+# --- seeded database ---------------------------------------------------------------------------
+
+
+def test_daily_load_is_minutes_times_zone(scenario):
+    """Daily load is moving minutes x HR zone: identical easy days have identical loads, no load after today."""
+    loads = scenario["loads"]
+    # easy runs: 48 min at HR 140; long runs: 100 min at HR 142 (the zone is that of the average HR)
+    race_day = (TODAY.fromordinal(TODAY.toordinal() - RACE_DAYS_AGO)).isoformat()  # race (and the run of that day): not easy
+    easy = {round(v, 1) for d, v in loads.items() if v < 200 and d != race_day}
+    assert len(easy) == 1  # identical easy days -> identical load
+    assert min(loads.values()) > 0 and max(loads.values()) > min(loads.values())
+    assert not any(d > TODAY.isoformat() for d in loads)
+
+
+def test_hard_day_is_the_race_only(scenario):
+    """On the seeded history only the race counts as a hard day."""
+    race_day = (TODAY.fromordinal(TODAY.toordinal() - RACE_DAYS_AGO)).isoformat()
+    assert scenario["hard_days"] == [race_day]
+
+
+def test_form_curve_state(scenario):
+    """Form curve after 10 days of rest: fatigue below fitness, positive form (state fresh), fitness slipping, form of a day = fitness - fatigue of the day before."""
+    form = scenario["form"]
+    assert form["available"]
+    last = form["series"][-1]
+    assert last["date"] == TODAY.isoformat()
+    assert 0 < last["atl"] < last["ctl"]  # 10 days of rest: fatigue (fast) below fitness (slow)
+    assert last["tsb"] > 0 and form["today"]["state"] == "fresh"
+    assert form["today"]["ctl_change_28d"] < 0  # fitness slips during the rest
+    assert all(p["tsb"] == pytest.approx(prev["ctl"] - prev["atl"], abs=0.2)
+               for prev, p in zip(form["series"], form["series"][1:], strict=False))
+
+
+def test_level_comes_from_the_reference_race(scenario):
+    """The level comes from the reference race (10 km in 45:00), with high confidence and a consistent MAS."""
+    level = scenario["level"]
+    expected = vdot.compute_vdot(RACE_KM, RACE_S)
+    assert level["fitness"]["race_vdot"] == pytest.approx(expected, abs=0.3)
+    assert level["raw_vdot"] == pytest.approx(expected, abs=1.5)
+    assert level["fitness"]["detected"][0]["role"] == "reference"
+    assert level["fitness"]["confidence"] == "high"
+    assert level["mas"] == pytest.approx(vdot.mas_kmh(level["vdot"]), abs=0.1)
+
+
+def test_prediction_ordered_and_coherent(scenario):
+    """Race predictions grow with the distance, low <= middle <= high, and the 10 km prediction stays close to the real race time."""
+    pred = scenario["prediction"]
+    assert pred["available"] and pred["weekly_km"] > 0 and pred["longest_km"] == 16.0
+    races = {r["key"]: r for r in pred["races"]}
+    assert list(races) == ["5k", "10k", "half", "marathon"]
+    for r in races.values():
+        assert r["low_s"] <= r["mid_s"] <= r["high_s"]
+    mids = [races[k]["mid_s"] for k in ("5k", "10k", "half", "marathon")]
+    assert mids == sorted(mids)
+    # the 10 km prediction stays close to the race run 3 weeks ago (45:00)
+    assert races["10k"]["mid_s"] == pytest.approx(RACE_S, rel=0.06)
+
+
+def test_training_week_without_plan(scenario):
+    """Without a saved plan there is no training week."""
+    assert scenario["training_week"] == {"available": False}
+
+
+def test_pace_zones_are_the_same_in_every_tab():
+    """The % of MAS of each zone is defined once: the Analysis / coach paces and the plan workouts use the same ranges."""
+    from app.workouts.intensities import INTENSITIES
+    for key, (_, family, pct) in INTENSITIES.items():
+        if family == "mas_range":
+            assert tuple(pct) == vdot.PACE_PCT_MAS[key], key
+    assert set(vdot.ZONE_LABELS) <= set(INTENSITIES)

@@ -1,0 +1,10 @@
+flowchart LR
+    A["GET /api/fitness/summary?weeks=12"] --> B["routes_fitness.py<br/>db: DbSession"]
+    B --> C["fitness/dashboard.py<br/>get_dashboard()"]
+    C --> D[("activities")]
+    C --> E["activity_types.py<br/>RUN / RIDE / HIKE"]
+    C --> F["JSON: totals, trend,<br/>consistency, weekly series"]
+    F --> G["dashboard.js<br/>Chart.js charts"]
+
+    classDef key fill:#ffffff,stroke:#1f1f1f,stroke-width:2px,color:#1f1f1f
+    class D,G key

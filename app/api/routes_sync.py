@@ -1,0 +1,221 @@
+"""Routes shared by all sources: connection status, sync, activity list."""
+
+import logging
+import threading
+from datetime import datetime
+
+import requests
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field
+from sqlalchemy.exc import OperationalError
+
+from app import sources
+from app.api.deps import DbSession
+from app.config import ATHLETE_NAME, ATHLETE_PHOTO_URL
+from app.db.models import Activity, ActivityFeedback, SavedPlan
+from app.fitness import cache as fitness_cache
+from app.fitness.activity_detail import activity_detail
+from app.fitness.activity_types import RUN_TYPES
+from app.fitness.run_type import run_type_info
+from app.garmin.client import GarminAuthError
+from app.imports.service import import_upload
+from app.plan.service import warm_cache_in_background
+from app.sources import sync_progress
+from app.sources.deadline import deadline as source_deadline
+from app.sources.sync_state import (
+    DEFAULT_FIRST_SYNC_WEEKS,
+    IMPORT_SOURCE,
+    history_start,
+    is_first_sync,
+    last_sync,
+    set_history_weeks,
+)
+from app.wellness.service import sync_wellness
+
+log = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api")
+
+# Maximum duration of a sync (activities, then health): beyond it, clean stop with a message
+# (see app.sources.deadline); the interface gives up on its side a little later.
+SYNC_DEADLINE_S = 240
+# Only one sync at a time: a second one (another window, a retry after the interface gave up
+# while the server finishes the first) collided with the writes of the first
+# (locked database) and ended in error.
+_sync_lock = threading.Lock()
+# Settings to check when a source refuses its credentials
+AUTH_SETTINGS = {"garmin": "GARMIN_API_KEY"}
+
+
+def _athlete(source) -> dict:
+    """Source profile, name / photo replaced by ATHLETE_NAME / ATHLETE_PHOTO_URL if they
+    are set in private/.env."""
+    athlete = source.athlete() or {"athlete_id": None, "firstname": None, "lastname": None, "profile_picture": None}
+    if ATHLETE_NAME:
+        athlete.update(firstname=ATHLETE_NAME, lastname=None)
+    if ATHLETE_PHOTO_URL:
+        athlete["profile_picture"] = ATHLETE_PHOTO_URL
+    return athlete
+
+
+@router.get("/source/status")
+def source_status():
+    """Configured source, connection, displayed profile and last sync date."""
+    source = sources.current()
+    connected = source.is_connected()
+    return {
+        "source": source.NAME,
+        "connected": connected,
+        "hint": None if connected else source.connect_hint(),
+        "athlete": _athlete(source) if connected else None,
+        "last_sync": last_sync(),
+        "first_sync": is_first_sync(),
+        "default_weeks": DEFAULT_FIRST_SYNC_WEEKS,
+        "history_start": history_start(),
+    }
+
+
+@router.post("/sync")
+def sync(db: DbSession, weeks: int | None = Query(default=None, ge=1, le=520)):
+    """Activities, then health data. Saved plans are not recomputed: the Plan tab
+    flags new runs and the update is done on request (versions).
+
+    `weeks`: period to import, on any sync (the calendar button of the sidebar): it sets the start of
+    the history for this and the subsequent syncs. A shorter period keeps the activities already
+    imported; a longer one fetches the older ones. Any error comes back with a
+    readable message (never a 500 error without detail)."""
+    if not _sync_lock.acquire(blocking=False):
+        raise HTTPException(409, "a sync is already running, wait a few moments")
+    sync_progress.start()
+    try:
+        return _sync(db, weeks)
+    except HTTPException:
+        raise
+    except requests.RequestException as e:  # network down, timeout, API error response
+        log.warning("Sync: network error: %s", e)
+        raise HTTPException(502, f"source unreachable or API error ({type(e).__name__}), try again") from e
+    except OperationalError as e:  # database locked by another write
+        log.warning("Sync: database busy: %s", e)
+        raise HTTPException(503, "database busy, try again in a moment") from e
+    except Exception as e:
+        log.exception("Sync failed")
+        raise HTTPException(500, f"unexpected error ({type(e).__name__}: {e})") from e
+    finally:
+        sync_progress.finish()
+        _sync_lock.release()
+
+
+@router.post("/import")
+async def import_activities(request: Request, db: DbSession, filename: str = Query(min_length=1, max_length=255)):
+    """Add activities from a file: the raw request body is a `.fit`, `.tcx` or `.gpx` file (or a `.gz` /
+    `.zip` of them), `filename` its name. Works with or without a connected source; a later sync never
+    deletes what is imported here. Answer: one result per activity file (imported / duplicate / error)."""
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "empty file")
+    if not _sync_lock.acquire(blocking=False):  # same lock as the sync: one writer at a time
+        raise HTTPException(409, "a sync or an import is already running, wait a few moments")
+    try:
+        results = await run_in_threadpool(import_upload, db, filename, data)
+    except OperationalError as e:
+        raise HTTPException(503, "database busy, try again in a moment") from e
+    finally:
+        _sync_lock.release()
+    imported = sum(r["status"] == "imported" for r in results)
+    if imported:
+        fitness_cache.invalidate()
+    return {
+        "imported": imported,
+        "duplicates": sum(r["status"] == "duplicate" for r in results),
+        "errors": sum(r["status"] == "error" for r in results),
+        "results": results,
+        "last_sync": last_sync(),
+        "saved_plans": db.query(SavedPlan).count(),
+    }
+
+
+@router.get("/sync/progress")
+def sync_progress_state():
+    """Running sync: new activities stored so far (polled by the interface during a long sync)."""
+    return sync_progress.snapshot()
+
+
+def _sync(db, weeks: int | None) -> dict:
+    """Sync body (see sync)."""
+    source = sources.current()
+    if not source.is_connected():
+        raise HTTPException(400, source.connect_hint())
+    if weeks:
+        set_history_weeks(weeks)
+    with source_deadline(SYNC_DEADLINE_S):
+        try:
+            count = source.sync_activities()
+        except GarminAuthError as e:  # missing, refused or revoked credentials: readable message, no 500
+            raise HTTPException(401, f"{e}. Check {AUTH_SETTINGS.get(source.NAME, 'the credentials')} in private/.env.") from e
+        except RuntimeError as e:  # API quota reached or sync too long
+            raise HTTPException(429, str(e)) from e
+        finally:
+            fitness_cache.invalidate()  # race times, level and history recomputed on next access
+        # Health data as a complement: a failure must not fail the activity sync
+        try:
+            wellness_days = sync_wellness()
+        except Exception as e:
+            log.warning("Health data sync failed: %s", e)
+            wellness_days = 0
+    warm_cache_in_background()  # fast first display of the plan after the sync
+    plans = db.query(SavedPlan).count()
+    return {"synced": count, "wellness_days": wellness_days, "last_sync": last_sync(), "saved_plans": plans}
+
+
+class FeedbackBody(BaseModel):
+    rpe: int | None = Field(default=None, ge=1, le=10)  # session perceived effort (Foster 2001)
+    pain: bool = False  # pain during or after the workout
+
+
+@router.put("/activities/{activity_id}/feedback")
+def set_activity_feedback(activity_id: int, body: FeedbackBody, db: DbSession):
+    """Feedback on a completed workout (RPE 1-10, pain); without RPE nor pain: removed."""
+    if not db.get(Activity, activity_id):
+        raise HTTPException(404, "activity not found")
+    row = db.get(ActivityFeedback, activity_id)
+    if body.rpe is None and not body.pain:
+        if row:
+            db.delete(row)
+    else:
+        row = row or ActivityFeedback(activity_id=activity_id)
+        row.rpe, row.pain, row.updated_at = body.rpe, body.pain, datetime.now()
+        db.add(row)
+    db.commit()
+    return {"activity_id": activity_id, "rpe": body.rpe, "pain": body.pain}
+
+
+@router.get("/activities/{activity_id}/detail")
+def get_activity_detail(activity_id: int, db: DbSession):
+    """Activity detail (Overview tab window): summary and watch laps."""
+    detail = activity_detail(db, activity_id)
+    if detail is None:
+        raise HTTPException(404, "activity not found")
+    return detail
+
+
+@router.get("/activities")
+def get_activities(db: DbSession, limit: int = 50, offset: int = 0):
+    """Most recent activities first, all sports (Database tab), paginated; `origin`: "sync" or "import"."""
+    rows = db.query(Activity).order_by(Activity.start_date_local.desc()).offset(max(offset, 0)).limit(limit).all()
+    return [
+        {
+            "id": a.id,
+            "name": a.name,
+            "type": a.type,
+            "start_date_local": a.start_date_local.isoformat() if a.start_date_local else None,
+            "distance_km": round((a.distance_m or 0) / 1000, 2),
+            "moving_time_min": round((a.moving_time_s or 0) / 60, 1),
+            "average_heartrate": a.average_heartrate,
+            "total_elevation_gain": a.total_elevation_gain,
+            "run_type": run_type_info(a)["label"] if a.type in RUN_TYPES else None,
+            "source": a.source or "strava",  # NULL = Strava (synced before Garmin was added)
+            "origin": "import" if a.source == IMPORT_SOURCE else "sync",
+        }
+        for a in rows
+    ]

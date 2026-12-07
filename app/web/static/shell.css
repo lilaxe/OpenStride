@@ -1,0 +1,823 @@
+/* Application frame: sidebar (brand, tabs, source, profile) and page
+   header. Below 1000 px wide, the sidebar disappears and the tabs become a
+   floating bar at the bottom of the screen. */
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 28px 16px 18px;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--glass-border);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  overflow-y: auto;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 10px 22px;
+}
+
+.brand-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.brand-name svg {
+  width: 11px;
+  height: 11px;
+  fill: var(--accent);
+}
+
+.brand-sub {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.sidebar .tab-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar .tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-base);
+  font-weight: 500;
+  text-align: left;
+}
+
+.tab-btn svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tab-btn:hover {
+  background: rgba(var(--ink-rgb), 0.05);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.sidebar .tab-btn.active {
+  background: var(--accent-soft);
+  border-color: rgba(var(--accent-rgb), 0.28);
+  color: var(--accent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+/* Activity source: name, account, last sync, button */
+.device-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 10px;
+  margin: auto 0 0; /* pushed to the bottom of the sidebar, just above the profile */
+  padding: 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--glass);
+  font-size: var(--fs-sm);
+}
+
+.device-card > svg {
+  align-self: center; /* centred on the source name and status */
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.6;
+}
+
+.device-card strong {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.device-card span {
+  color: var(--text-faint);
+}
+
+#source-connected {
+  color: var(--green-text);
+}
+
+/* connection state on the left, activities detected by a running sync on the right */
+.source-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.device-card .sync-count {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-status {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-status:not(:empty)::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.device-card button {
+  grid-column: 1 / -1;
+  padding: 7px 12px;
+  font-size: var(--fs-sm);
+}
+
+/* Sync + calendar (period to import) + Import on one compact row; Import alone without a connected source */
+.source-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 4px;
+}
+
+.sync-actions {
+  flex: 2;
+  display: flex;
+  gap: 4px;
+}
+
+.sync-actions[hidden] {
+  display: none;
+}
+
+.device-card .source-actions button {
+  padding: 3px 8px; /* compact: 24px, as the other list / card buttons */
+  font-size: var(--fs-sm);
+}
+
+.sync-actions #btn-sync {
+  flex: 1;
+}
+
+.source-actions #btn-import {
+  flex: 1;
+}
+
+.device-card .source-actions .sync-period {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 6px;
+}
+
+/* same calendar drawing and stroke as the date fields (style.css, input[type="date"]) */
+.sync-actions .sync-period svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.sync-actions .sync-period:hover svg {
+  stroke: var(--text);
+}
+
+.device-card button.is-busy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 0.85;
+  cursor: progress;
+}
+
+/* Modal window (first sync) */
+dialog.app-dialog {
+  max-width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px); /* a long dialog scrolls instead of leaving the window */
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 20px 22px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--popover-bg);
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+
+dialog.app-dialog::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(3px);
+}
+
+dialog.app-dialog h3 {
+  margin: 0 0 8px;
+  font-size: var(--fs-lg);
+}
+
+dialog.app-dialog p {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+/* Detail of a plan workout (plan_session.js) */
+dialog.plan-session-dialog {
+  width: min(980px, 94vw);
+  max-width: none;
+}
+
+dialog.plan-session-dialog.psd-single {
+  width: min(620px, 94vw);
+}
+
+.psd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.psd-close {
+  padding: 2px 10px;
+  font-size: var(--fs-lg);
+}
+
+.psd-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 22px;
+}
+
+@media (max-width: 760px) {
+  .psd-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.psd-col h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+
+.psd-col h4 .info-bubble {
+  width: 340px;
+  font-weight: 400;
+}
+
+.psd-desc {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.psd-run {
+  margin: 6px 0;
+}
+
+.psd-run-box + .psd-run-box {
+  margin-top: 14px;
+}
+
+.psd-mismatch {
+  margin: 2px 0 6px;
+  color: var(--amber-text);
+  font-size: var(--fs-sm);
+}
+
+.psd-summary {
+  margin: 4px 0 8px;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.psd-laps {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.psd-laps th,
+.psd-laps td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--row-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.psd-laps th {
+  color: var(--text-faint);
+  font-weight: 500;
+}
+
+.psd-laps tr:not(.psd-effort) td {
+  color: var(--text-muted);
+}
+
+.psd-laps tr.psd-effort td:first-child {
+  box-shadow: inset 3px 0 0 var(--data-amber);
+}
+
+.psd-laps td.psd-ok { color: var(--green-text); }
+.psd-laps td.psd-fast { color: var(--amber-text); }
+.psd-laps td.psd-slow { color: var(--red-text); }
+
+.first-sync-weeks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.first-sync-weeks input {
+  width: 90px;
+}
+
+.first-sync-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 16px;
+}
+
+.first-sync-presets button {
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+}
+
+.app-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn-ghost {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text);
+  border: 1px solid var(--glass-border);
+}
+
+.btn-ghost:hover {
+  background: rgba(var(--ink-rgb), 0.1);
+  box-shadow: none;
+}
+
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 14px 8px 0;
+  border-top: 1px solid var(--glass-border);
+  font-size: var(--fs-xs);
+}
+
+.profile strong {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.profile span {
+  color: var(--text-faint);
+}
+
+.profile-avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: rgba(var(--accent-rgb), 0.18);
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-avatar img:not([hidden]) + span {
+  display: none;
+}
+
+/* reset button, at the right end of the profile line */
+.profile-reset {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-faint);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.profile-reset svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.profile-reset:hover {
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--red);
+}
+
+/* ---------- Zone principale ---------- */
+
+.main {
+  min-width: 0;
+  padding: 22px 32px 40px;
+}
+
+.app-header {
+  position: relative;
+  margin-bottom: 20px;
+}
+
+/* Theme colour: discreet button at the top right, floating bubble (accent.js) */
+.accent-picker {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  gap: 8px;
+}
+
+/* Refresh tab (tabs.js): icon spinning during the reload, tick at the end */
+button.tab-refresh-btn.is-busy {
+  color: var(--accent);
+  cursor: progress;
+}
+
+button.tab-refresh-btn.is-busy svg {
+  animation: plan-spin 0.9s linear infinite;
+}
+
+button.tab-refresh-btn.is-done {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 45%, transparent);
+}
+
+button.tab-refresh-btn.is-error {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+}
+
+button.accent-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: var(--glass);
+  color: var(--text);
+  box-shadow: none;
+}
+
+button.accent-btn:hover,
+button.accent-btn[aria-expanded="true"] {
+  border-color: rgba(var(--accent-rgb), 0.4);
+  background: var(--glass-strong);
+}
+
+.accent-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* limitation of the open tab, right-aligned on the same line as the page subtitle */
+.header-note {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  max-width: 50%;
+  margin: 0;
+  font-size: var(--fs-base);
+  font-style: italic;
+  text-align: right;
+  color: var(--accent);
+}
+
+.accent-pop {
+  position: absolute;
+  top: 40px;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+  padding: 8px;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--popover-bg);
+  box-shadow: 0 12px 32px rgba(var(--shadow-rgb), calc(0.45 * var(--shadow-k)));
+}
+
+.accent-pop-title {
+  padding: 2px 8px 6px;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+button.accent-swatch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  text-align: left;
+  box-shadow: none;
+}
+
+button.accent-swatch:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text);
+}
+
+button.accent-swatch[aria-checked="true"] {
+  border-color: rgba(var(--accent-rgb), 0.45);
+  color: var(--text);
+}
+
+/* three dots per theme: accent, then data colours (ride, hike) */
+.accent-dots {
+  display: inline-flex;
+  flex: none;
+}
+
+.accent-swatch i {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--popover-bg);
+}
+
+.accent-swatch i + i {
+  margin-left: -4px;
+}
+
+.app-header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.header-status {
+  margin: 0 0 10px;
+  font-size: var(--fs-sm);
+}
+
+/* connection status: already in the sidebar card; shown only when
+   the latter is hidden (small screen, see media query below) */
+.header-status {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+#status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+#status-dot.on {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.14);
+}
+
+.app-header h1 {
+  margin: 0 0 6px;
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.page-subtitle {
+  margin: 0;
+  font-size: var(--fs-base);
+  color: var(--text-muted);
+}
+
+/* ---------- Mobile : onglets en barre flottante en bas ---------- */
+
+@media (max-width: 999px) {
+  .app-shell {
+    display: block;
+  }
+
+  /* no backdrop-filter here: it would make the sidebar the containing block of position:fixed */
+  .sidebar {
+    position: static;
+    height: auto;
+    padding: 0;
+    background: none;
+    border: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .sidebar > :not(.tab-nav) {
+    display: none;
+  }
+
+  /* connection card hidden with the sidebar: the status moves to the header */
+  .header-status {
+    display: flex;
+  }
+
+  .sidebar .tab-nav {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    flex-direction: row;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    overflow-x: auto;
+    box-sizing: border-box;
+    padding: 6px;
+    border-radius: 22px;
+    background: var(--sidebar-bg-narrow);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: 0 8px 24px rgba(var(--shadow-rgb), calc(0.4 * var(--shadow-k)));
+  }
+
+  .sidebar .tab-btn {
+    flex-direction: column;
+    gap: 3px;
+    width: auto;
+    min-width: 64px;
+    padding: 7px 8px 6px;
+    font-size: var(--fs-xs);
+    text-align: center;
+  }
+
+  .main {
+    padding: 16px 16px 108px;
+  }
+
+  .app-header h1 {
+    margin-top: 14px;
+    font-size: 26px;
+  }
+}
+
+/* Detail of an activity (Overview tab, activity_detail.js): same window as the plan */
+.ad-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.ad-when::first-letter {
+  text-transform: uppercase;
+}
+
+.ad-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.ad-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--card-border);
+  border-left: 3px solid var(--ad-color, var(--accent));
+  border-radius: var(--radius-sm);
+  background: var(--stat-bg);
+}
+
+.ad-fact-value {
+  font-size: var(--fs-lg);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.ad-fact-label {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+/* syncing: ". .. ..." after "Sync", out of the flow so that the button and the panel do not move */
+.sync-label {
+  position: relative;
+}
+
+.sync-dots {
+  position: absolute;
+  left: 100%;
+  bottom: 0;
+  width: 1.2em;
+  text-align: left;
+}
+
+.sync-dots::after {
+  content: ".";
+  animation: sync-dots 1.2s steps(1) infinite;
+}
+
+@keyframes sync-dots {
+  0% { content: "."; }
+  33% { content: ".."; }
+  66% { content: "..."; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-dots::after { animation: none; content: "…"; }
+}

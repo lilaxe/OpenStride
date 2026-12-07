@@ -1,0 +1,196 @@
+"""Versions of a saved plan: update history, comparison, rollback.
+
+Model: each version (saved_plan_versions table) keeps the generated plan (`payload_json`) AND
+the schedule changes (`overrides_json`) at that time. The most recent one is the current
+version, copied into SavedPlan (read by the display). Linear history:
+- plan creation -> v1; plan existing before versions -> v1 "migration" on first access;
+- "Update" (completed runs, generation options, tuning) -> new version if the displayed plan changes (otherwise the current
+  version is simply realigned, without a new entry);
+- "Restore" an old version -> new version, copy of the old one (nothing is
+  lost: a rollback can itself be rolled back);
+- schedule changes (drag and drop, workout type) are stored in the
+  current version, without creating a version: an update or a restore carries them over.
+Beyond MAX_VERSIONS, the oldest are deleted (never the current version).
+
+The comparison (plan_diff) is on the plan as displayed (changes applied), from
+the current week: km per week, changed workouts, level (VDOT), adaptations.
+"""
+
+import json
+from datetime import date, datetime, timedelta
+
+from sqlalchemy.orm import Session
+
+from app.db.models import SavedPlan, SavedPlanVersion
+from app.plan import overrides as ov
+
+MAX_VERSIONS = 20
+KM_CHANGE_MIN = 2  # km gap of a week below which it is not reported
+MAX_KM_GROUPS = 3  # groups of weeks mentioned in the summary of an update
+
+KIND_CREATED, KIND_MIGRATED, KIND_UPDATED, KIND_RESTORED = "creation", "migration", "update", "restore"
+
+
+def version_dict(v: SavedPlanVersion, head_number: int | None = None) -> dict:
+    return {"id": v.id, "number": v.number, "kind": v.kind, "summary": v.summary,
+            "created_at": v.created_at.isoformat(timespec="seconds"),
+            "computed_at": v.computed_at.isoformat(timespec="seconds"),
+            "details": json.loads(v.details_json) if v.details_json else None,
+            "has_overrides": not ov.is_empty(json.loads(v.overrides_json or "null")),
+            "current": head_number is not None and v.number == head_number}
+
+
+def head(db: Session, row: SavedPlan) -> SavedPlanVersion:
+    """Current version of the plan; a plan saved before versions becomes its v1."""
+    v = (db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id)
+         .order_by(SavedPlanVersion.number.desc()).first())
+    if v:
+        return v
+    return add(db, row, KIND_MIGRATED, "Initial version (plan existing before the version history)",
+               row.payload_json, row.overrides_json, computed_at=row.updated_at, created_at=row.updated_at)
+
+
+def add(db: Session, row: SavedPlan, kind: str, summary: str, payload_json: str, overrides_json: str | None,
+        details: dict | None = None, computed_at: datetime | None = None,
+        created_at: datetime | None = None) -> SavedPlanVersion:
+    """New current version: copied into the plan; old versions pruned."""
+    now = datetime.now()
+    last = (db.query(SavedPlanVersion.number).filter(SavedPlanVersion.plan_id == row.id)
+            .order_by(SavedPlanVersion.number.desc()).first())
+    v = SavedPlanVersion(plan_id=row.id, number=(last[0] if last else 0) + 1, kind=kind, summary=summary,
+                         details_json=json.dumps(details) if details else None, payload_json=payload_json,
+                         overrides_json=overrides_json, created_at=created_at or now, computed_at=computed_at or now)
+    db.add(v)
+    row.payload_json, row.overrides_json, row.updated_at = payload_json, overrides_json, now
+    db.flush()
+    old = (db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id)
+           .order_by(SavedPlanVersion.number.desc()).offset(MAX_VERSIONS).all())
+    for o in old:
+        db.delete(o)
+    db.commit()
+    return v
+
+
+def list_versions(db: Session, row: SavedPlan) -> list[dict]:
+    current = head(db, row)
+    rows = (db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id)
+            .order_by(SavedPlanVersion.number.desc()).all())
+    return [version_dict(v, current.number) for v in rows]
+
+
+def delete_all(db: Session, plan_id: int) -> None:
+    db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == plan_id).delete()
+
+
+# --- Comparaison ------------------------------------------------------------------------------
+
+def _signature(day: dict) -> list[tuple]:
+    return [(s["kind"], s.get("id"), round(s.get("total_km") or 0)) for s in day["sessions"]]
+
+
+def _ranges(indices: list[int]) -> str:
+    """[8, 9, 10, 12] -> "W8-W10, W12"."""
+    parts, start, prev = [], None, None
+    for i in indices + [None]:
+        if start is not None and (i is None or i != prev + 1):
+            parts.append(f"W{start}" if start == prev else f"W{start}-W{prev}")
+            start = None
+        if i is not None and start is None:
+            start = i
+        prev = i
+    return ", ".join(parts)
+
+
+def _num(x: float) -> str:
+    return f"{x:g}"
+
+
+def _km_groups(weeks: list[dict]) -> list[str]:
+    """Consecutive weeks changed in the same direction: "W8-W10 reduced (−20 %)"; the
+    MAX_KM_GROUPS largest gaps, in plan order."""
+    groups: list[list[dict]] = []
+    for w in weeks:
+        if not w["before_km"] or w["after_km"] is None or abs(w["after_km"] - w["before_km"]) < KM_CHANGE_MIN:
+            continue
+        up = w["after_km"] > w["before_km"]
+        last = groups[-1][-1] if groups else None
+        if last and last["index"] == w["index"] - 1 and (last["after_km"] > last["before_km"]) == up:
+            groups[-1].append(w)
+        else:
+            groups.append([w])
+    biggest = sorted(groups, key=lambda g: -abs(sum(w["after_km"] - w["before_km"] for w in g)))[:MAX_KM_GROUPS]
+    out = []
+    for g in groups:
+        if g not in biggest:
+            continue
+        before, after = sum(w["before_km"] for w in g), sum(w["after_km"] for w in g)
+        pct = round((after - before) / before * 100)
+        word = "increased" if after > before else "reduced"
+        out.append(f"{_ranges([w['index'] for w in g])} {word} ({'+' if pct >= 0 else '−'}{abs(pct)} %)")
+    others = sum(len(g) for g in groups if g not in biggest)
+    if others:
+        out.append(f"{others} other week(s) adjusted")
+    return out
+
+
+def plan_diff(old: dict, new: dict, today: date) -> dict:
+    """Differences between two displayed plans (payloads), from the current week to the race."""
+    current_monday = (today - timedelta(days=today.weekday())).isoformat()
+    old_weeks = {w["monday"]: w for w in old["plan"]["weeks"]}
+    new_weeks = {w["monday"]: w for w in new["plan"]["weeks"]}
+    weeks, changed_sessions = [], 0
+    for monday in sorted(set(old_weeks) | set(new_weeks)):
+        if monday < current_monday:
+            continue
+        a, b = old_weeks.get(monday), new_weeks.get(monday)
+        before = a["planned_km"] if a else None
+        after = b["planned_km"] if b else None
+        sessions = 0
+        if a and b:
+            old_days = {d["date"]: d for d in a["days"]}
+            for d in b["days"]:
+                if d["date"] >= today.isoformat() and d["date"] in old_days and _signature(d) != _signature(old_days[d["date"]]):
+                    sessions += 1
+        changed_sessions += sessions
+        if before != after or sessions:
+            weeks.append({"index": (b or a)["index"], "monday": monday, "before_km": before, "after_km": after,
+                          "sessions_changed": sessions, "phase": (b or a)["phase"]})
+
+    parts = []
+    old_adj = (old["plan"].get("trajectory") or {}).get("adjustments") or []
+    new_adj = (new["plan"].get("trajectory") or {}).get("adjustments") or []
+    for adj in new_adj[len(old_adj):]:
+        if adj.get("kind") == "down":
+            parts.append(f"volume adapted downwards from W{adj['from_week']} "
+                         f"(done {round(adj['done_ratio'] * 100)} % of planned)")
+        elif adj.get("kind") == "date":
+            parts.append("race date changed: progression realigned")
+    if not old["plan"].get("trajectory") and new["plan"].get("trajectory"):
+        parts.append("plan recomputed with the current generator (progression frozen from now on)")
+    parts += _km_groups(weeks)
+    added = [w for w in weeks if w["before_km"] is None]
+    removed = [w for w in weeks if w["after_km"] is None]
+    if added:
+        parts.append(f"{len(added)} week(s) added")
+    if removed:
+        parts.append(f"{len(removed)} week(s) removed")
+    vdot_before, vdot_after = old["plan"].get("vdot"), new["plan"].get("vdot")
+    if vdot_before and vdot_after and round(vdot_before, 1) != round(vdot_after, 1):
+        parts.append(f"paces realigned VDOT {_num(round(vdot_before, 1))}→{_num(round(vdot_after, 1))}")
+    if changed_sessions:
+        parts.append(f"{changed_sessions} workout{'s' if changed_sessions > 1 else ''} modified")
+    old_meta, new_meta = old["plan"].get("meta") or {}, new["plan"].get("meta") or {}
+    diff = {
+        "changed": bool(weeks) or bool(parts),
+        "summary": " ; ".join(parts) if parts else "aucun changement",
+        "weeks": weeks,
+        "sessions_changed": changed_sessions,
+        "vdot": {"before": vdot_before, "after": vdot_after},
+        "peak_km": {"before": old_meta.get("peak_km") or old["plan"].get("peak_km"),
+                    "after": new_meta.get("peak_km") or new["plan"].get("peak_km")},
+        "mp_km_last10w": {"before": old_meta.get("mp_km_last10w"), "after": new_meta.get("mp_km_last10w")},
+    }
+    if "race_pace_km" in new_meta:  # 5 km / 10 km / half: race-pace km of the specific block
+        diff["race_pace_km"] = {"before": old_meta.get("race_pace_km"), "after": new_meta["race_pace_km"],
+                                "label": new_meta.get("race_pace_label")}
+    return diff

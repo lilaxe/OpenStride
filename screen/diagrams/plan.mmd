@@ -1,0 +1,15 @@
+flowchart LR
+    H["fitness/history.py<br/>volumes per period,<br/>discounted capacity"] --> V
+    F["fitness/aerobic_fitness.py<br/>current level: race time on flat<br/>+ HR / pace efficiency"] --> S
+    G["race, target time, MAS,<br/>runs / week"] --> P
+    FB["plan/feedback.py<br/>RPE, workouts done,<br/>recovery → slider"] --> V
+    P["plan/periodization.py<br/>phases"] --> V["plan/volume.py<br/>volume trajectory"]
+    V --> L["plan/long_runs.py<br/>long runs"]
+    V --> S["plan/sessions.py<br/>quality workouts"]
+    L --> PL["plan/placement.py<br/>days of the week"]
+    S --> PL
+    PL --> O["plan/overrides.py<br/>schedule edits"]
+    O --> R["plan + meta<br/>+ estimate"]
+
+    classDef key fill:#ffffff,stroke:#1f1f1f,stroke-width:2px,color:#1f1f1f
+    class R key

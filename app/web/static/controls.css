@@ -1,0 +1,62 @@
+/* Shared states of every button of the app, loaded last so that it applies to all tabs.
+   - hover: no glow, no light top edge; a green button gets a lighter green, a neutral button a light grey;
+   - selected (toggle, filter, segmented choice): accent background, flat, the same as the sport filter
+     of the Overview;
+   - danger buttons (Delete): neutral, light grey on hover (the confirmation dialog marks the danger). */
+
+button:hover,
+#tab-plan button:hover {
+  box-shadow: none;
+}
+
+/* neutral buttons and unselected toggles: light grey on hover */
+button.wk-secondary:hover,
+button.wk-icon:hover,
+button.wk-danger:hover,
+.btn-ghost:hover,
+.mode-btn:not(.active):hover,
+.st-chip:not(.active):hover,
+.tn-cat:not([aria-pressed="true"]):hover,
+.tn-pill:not(.is-on):hover,
+button.pu-tab:not([aria-pressed="true"]):hover,
+.sport-filter button:not(.active):hover,
+#tab-plan button.plan-adjust-btn:not(.active):hover {
+  background: rgba(var(--ink-rgb), 0.1);
+  border-color: var(--input-border);
+  color: var(--text);
+  box-shadow: none;
+}
+
+/* unselected toggles: neutral (the accent is kept for the selected one) */
+.tn-pill:not(.is-on) {
+  background: var(--input-bg);
+  border-color: var(--input-border);
+  color: var(--text);
+}
+
+/* selected: accent background, flat */
+.mode-btn.active,
+.st-chip.active,
+.tn-cat[aria-pressed="true"],
+.tn-pill.is-on,
+button.pu-tab[aria-pressed="true"],
+.sport-filter button.active,
+button.plan-action-btn.plan-btn-active,
+button.plan-adjust-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+.mode-btn.active:hover,
+.st-chip.active:hover,
+.tn-cat[aria-pressed="true"]:hover,
+.tn-pill.is-on:hover,
+button.pu-tab[aria-pressed="true"]:hover,
+.sport-filter button.active:hover,
+button.plan-adjust-btn.active:hover {
+  background: var(--accent-hover, var(--accent));
+  border-color: var(--accent-hover, var(--accent));
+  color: var(--on-accent);
+}

@@ -1,0 +1,10 @@
+flowchart LR
+    A["coach_analysis.py<br/>computations"] --> B["build_facts()<br/>aggregates, no GPS"] --> C["Ollama<br/>enforced JSON"] --> D{"numbers<br/>sourced?"}
+    D -- yes --> E["cache + display"]
+    D -- "no (2 new attempts<br/>flagging the numbers)" --> C
+    D -- "no after 3 attempts" --> X["rejected,<br/>Retry button"]
+
+    classDef key fill:#ffffff,stroke:#1f1f1f,stroke-width:2px,color:#1f1f1f
+    classDef ext fill:#ffffff,stroke:#a8a8a8,color:#555555,stroke-dasharray:4 3
+    class E key
+    class X ext

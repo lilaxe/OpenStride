@@ -1,0 +1,7 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pywebview>=5.1
+python-dotenv>=1.0
+requests>=2.31
+SQLAlchemy>=2.0
+fitparse>=1.2

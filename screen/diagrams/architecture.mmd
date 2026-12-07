@@ -1,0 +1,28 @@
+flowchart LR
+    subgraph Window["pywebview window"]
+        UI["web/static<br/>HTML · JS · Chart.js · Leaflet"]
+    end
+
+    subgraph Server["FastAPI · 127.0.0.1:8000"]
+        API["api/<br/>routes"]
+        CALC["fitness/ · plan/ · goals/<br/>workouts/ · strength/ · wellness/"]
+        AI["ai/<br/>LLM coach"]
+    end
+
+    DB[("SQLite<br/>private/data/trainingapp.db")]
+    SRC["sources/<br/>Garmin or Strava"]
+    EXT["Open-Meteo · OSM tiles"]
+    OLL["Ollama<br/>(local, optional)"]
+
+    UI -- "fetch /api/..." --> API
+    API --> CALC
+    API --> AI
+    CALC --> DB
+    AI --> OLL
+    SRC -- "sync" --> DB
+    CALC -. "weather, maps<br/>(cached)" .-> EXT
+
+    classDef key fill:#ffffff,stroke:#1f1f1f,stroke-width:2px,color:#1f1f1f
+    classDef ext fill:#ffffff,stroke:#a8a8a8,color:#555555,stroke-dasharray:4 3
+    class DB key
+    class EXT,OLL ext

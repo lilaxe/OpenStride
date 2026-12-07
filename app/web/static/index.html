@@ -1,0 +1,1954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OpenStride</title>
+<script src="/static/colors.js"></script>
+<script>
+  // chosen theme and colour set (accent.js, theme.js; colours: colors.js), set before display to avoid a flash
+  try {
+    // one-time switch to the new default (Light paper, Forest); later choices are kept
+    if (localStorage.getItem("theme-default") !== "paper-forest") {
+      localStorage.setItem("theme-mode", "paper");
+      localStorage.setItem("accent-paper", "forest");
+      localStorage.setItem("theme-default", "paper-forest");
+    }
+    const mode = MODES[localStorage.getItem("theme-mode")] ? localStorage.getItem("theme-mode") : DEFAULT_MODE;
+    let a = localStorage.getItem(MODES[mode].store);
+    a = THEME_ALIASES[a] || a || DEFAULT_THEME_BY_MODE[mode];
+    document.documentElement.dataset.theme = mode;
+    // sets with their own CSS block (the base set of the theme has none)
+    if (THEMES[a] && THEMES[a].mode === mode && a !== CSS_BASE_THEME[mode]) document.documentElement.dataset.accent = a;
+  } catch (e) {
+    document.documentElement.dataset.theme = "paper"; // storage unavailable: default theme (Light paper, Forest)
+  }
+</script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="preload" href="/static/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="/static/style.css" />
+<link rel="stylesheet" href="/static/shell.css" />
+<link rel="stylesheet" href="/static/overview.css" />
+<link rel="stylesheet" href="/static/controls.css" />
+</head>
+<body>
+<div class="app-shell">
+
+<aside class="sidebar">
+  <div class="brand">
+    <span class="brand-name">OpenStride<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l5 9H1z"/></svg></span>
+  </div>
+
+  <nav id="tab-nav" class="tab-nav">
+    <button type="button" class="tab-btn active" data-tab="dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>Overview</button>
+    <button type="button" class="tab-btn" data-tab="coach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V5M19 20v-9"/></svg>Analysis</button>
+    <button type="button" class="tab-btn" data-tab="load"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Load</button>
+    <button type="button" class="tab-btn" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>Plan</button>
+    <button type="button" class="tab-btn" data-tab="performance"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.5"/></svg>Goals</button>
+    <button type="button" class="tab-btn" data-tab="health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg>Health</button>
+    <button type="button" class="tab-btn" data-tab="workouts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="5" r="2"/><path d="M6 11l4-3 4 2 2 3h3M11 9l-1 6-4 5M10 15l4 2 1 4"/></svg>Workouts</button>
+    <button type="button" class="tab-btn" data-tab="strength"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v10M4 9v6M17 7v10M20 9v6M7 12h10"/></svg>Strength</button>
+    <button type="button" class="tab-btn" data-tab="tuning"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h8M17 6h2M5 12h2M11 12h8M5 18h10M19 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>Tuning</button>
+    <button type="button" class="tab-btn" data-tab="info"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 16.8v.4"/></svg>Help</button>
+    <button type="button" class="tab-btn" data-tab="activities"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>Database</button>
+  </nav>
+
+  <div class="device-card">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="6" width="10" height="12" rx="3"/><path d="M9 6l1-3h4l1 3M9 18l1 3h4l1-3"/></svg>
+    <div>
+      <strong id="source-name">Source</strong>
+      <span class="source-line">
+        <span id="source-connected" hidden>connected</span>
+        <span id="sync-count" class="sync-count" hidden></span>
+      </span>
+      <span id="source-disconnected" hidden></span>
+    </div>
+    <p id="sync-status" class="sync-status"></p>
+    <div class="source-actions">
+      <div id="sync-actions" class="sync-actions" hidden>
+        <button id="btn-sync" class="btn-ghost">Sync</button>
+        <button id="btn-sync-period" class="btn-ghost sync-period" title="Choose the period to import" aria-label="Choose the sync period"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg></button>
+      </div>
+      <button id="btn-import" class="btn-ghost" title="Add activities from .fit, .tcx or .gpx files (also .zip or .gz of them). A sync never deletes them.">Import</button>
+      <input id="import-files" type="file" accept=".fit,.tcx,.gpx,.gz,.zip" multiple hidden />
+    </div>
+    <button id="btn-connect" hidden>Connect Strava</button>
+  </div>
+
+  <div class="profile">
+    <span class="profile-avatar">
+      <img id="athlete-avatar" alt="" width="36" height="36" hidden />
+      <span id="athlete-initials"></span>
+    </span>
+    <div>
+      <strong id="profile-name">Athlete</strong>
+      <span>Personal profile</span>
+    </div>
+    <button type="button" id="btn-reset-app" class="profile-reset" aria-label="Reset the application"
+      title="Reset the application: deletes settings, API keys and data, as after a fresh install">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4.5h4.5"/></svg>
+    </button>
+  </div>
+</aside>
+
+<main class="main">
+<header class="app-header">
+  <div class="app-header-top">
+    <p class="header-status"><i id="status-dot"></i><span id="header-status-text"></span></p>
+  </div>
+  <div class="accent-picker">
+    <button type="button" id="tab-refresh-btn" class="accent-btn tab-refresh-btn" aria-label="Refresh tab" title="Refresh tab (reloads its data)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5"/></svg>
+    </button>
+    <button type="button" id="accent-btn" class="accent-btn" aria-label="Theme" aria-haspopup="true" aria-expanded="false" title="Theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.5-.8 1.5-1.5 0-.9-.6-1.3-.6-2.1 0-.9.7-1.4 1.6-1.4H17a4 4 0 0 0 4-4c0-5-4-9-9-9z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="14.5" cy="7" r="1.2"/></svg>
+    </button>
+    <div id="accent-pop" class="accent-pop" role="menu" hidden></div>
+  </div>
+  <p id="header-note" class="header-note" hidden></p>
+  <h1 id="app-title">Overview</h1>
+  <p id="page-subtitle" class="page-subtitle"></p>
+</header>
+
+<section id="tab-dashboard" class="tab-panel">
+  <div class="overview-toolbar">
+    <div class="sport-filter" id="sport-filter">
+      <button type="button" data-sport="all" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></svg>All sports</button>
+      <button type="button" data-sport="run"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="5" r="2"/><path d="M6 11l4-3 4 2 2 3h3M11 9l-1 6-4 5M10 15l4 2 1 4"/></svg>Running</button>
+      <button type="button" data-sport="ride"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M13 6h3"/></svg>Cycling</button>
+      <button type="button" data-sport="hike"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M12 7l-1.5 6 3 3v5M10.5 13l-2.5 8M11.5 8.5l3.5 2.5M11 9l-3 3M17 11l1 10"/></svg>Hiking</button>
+      <button type="button" data-sport="swim"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="16" cy="6" r="2"/><path d="M3 17c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0 3-1 4.5 0M3 21c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0 3-1 4.5 0M6 13l4-4 3 3 3-2"/></svg>Swimming</button>
+      <button type="button" data-sport="other"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v10M4 9v6M17 7v10M20 9v6M7 12h10"/></svg>Other</button>
+    </div>
+    <div class="overview-period">
+      <div class="weeks-control period-pill">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+        <input type="range" id="weeks-slider" min="1" max="104" value="24" step="1" aria-label="Number of weeks" />
+        <span id="weeks-value">24 weeks</span>
+      </div>
+      <span id="period-range" class="period-range"></span>
+      <button type="button" id="range-reset" class="range-reset" hidden title="Back to the slider period (from today)">× Reset range</button>
+    </div>
+  </div>
+
+  <div class="kpi-grid" id="stats-global"></div>
+
+  <div id="run-section" class="card card-tight" hidden>
+    <h3 class="card-title">Running</h3>
+    <div class="stat-grid stat-grid-run sport-run" id="stats-run"></div>
+  </div>
+
+  <div id="sport-section" class="card card-tight" hidden>
+    <h3 class="card-title" id="sport-section-label"></h3>
+    <div class="stat-grid" id="stats-sport"></div>
+  </div>
+
+  <div class="overview-row" id="overview-charts">
+    <section class="card chart-card">
+      <div class="card-head">
+        <div>
+          <h3 id="weekly-subtitle" class="card-title"></h3>
+        </div>
+        <select id="weekly-metric" class="pill-select" aria-label="Weekly chart measure">
+          <option value="km">Distance</option>
+          <option value="hours">Time</option>
+        </select>
+      </div>
+      <div id="weekly-legend" class="chart-legend"></div>
+      <div class="weekly-chart-box" title="Click and drag: zoom on a range of weeks"><canvas id="weekly-chart"></canvas></div>
+      <div class="card-foot">
+        <span id="weekly-average" class="foot-average"></span>
+        <span id="weekly-current"></span>
+      </div>
+    </section>
+
+    <section class="card donut-card" id="global-section">
+      <div class="card-head">
+        <h3 class="card-title">Distribution</h3>
+      </div>
+      <div class="donut-box">
+        <canvas id="sports-donut"></canvas>
+        <div class="donut-center"><strong id="donut-count"></strong><span>activities</span></div>
+      </div>
+      <div id="sports-bar-box" class="sports-bar-box" hidden>
+        <div class="sports-bar-total"><strong id="bar-count"></strong> activities</div>
+        <div id="sports-bar" class="sports-bar"></div>
+      </div>
+      <div class="donut-table-head"><span>Time per sport</span><span>Share</span></div>
+      <div id="coach-sports"></div>
+    </section>
+  </div>
+
+  <div class="overview-row overview-row-map">
+    <section class="card map-card">
+      <div class="card-head">
+        <h3 class="card-title">Activity map</h3>
+      </div>
+      <div class="map-wrap">
+        <div id="recent-map" class="map-box"></div>
+        <p id="map-message" class="map-message" hidden></p>
+      </div>
+    </section>
+    <section class="card recent-card">
+      <div class="card-head">
+        <h3 class="card-title" title="Click an activity to show only its track on the map; double-click for its detail">Latest activities <span id="recent-count" class="recent-count"></span></h3>
+        <button type="button" id="recent-all" class="link-btn">See all <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></button>
+      </div>
+      <div id="activity-focus" class="activity-focus is-empty"><span>Click an activity to show only its track on the map · double-click for its detail</span></div>
+      <div class="recent-table-head"><span>Activity</span><span>Distance</span><span>Weather</span><span></span></div>
+      <ul id="recent-list" class="recent-list"></ul>
+    </section>
+
+  </div>
+</section>
+
+<section id="tab-coach" class="tab-panel" hidden>
+<div class="coach-page">
+  <div class="dashboard-header">
+    <div class="weeks-control period-pill">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+      <input type="range" id="coach-weeks-slider" min="1" max="104" value="24" step="1" aria-label="Number of weeks" />
+      <span id="coach-weeks-value">24 weeks</span>
+    </div>
+    <span class="period-range shared-period-range"></span>
+  </div>
+  <p id="coach-unavailable" class="load-note" hidden>
+    HR zones unavailable (connect your activity source and sync, or set zones in your Strava/Garmin profile).
+  </p>
+
+  <div id="coach-content">
+    <div class="coach-split coach-split-top">
+      <div class="coach-left">
+      <div id="race-prediction" class="status-tile race-prediction" hidden>
+        <span class="stat-label">Today's prediction
+          <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Today's prediction</span><span class="ib-lead">Time = distance ÷ (MAS × share of MAS held over the distance).</span><span class="ib-row">Estimated: share expected from your volume (4 wk) and longest run (30 d)</span><span class="ib-row">Fast / Cautious: upper / lower bound for the distance</span><span class="ib-row">Too fast? Lower the calibration (MAS / VO2max tile)</span><span id="race-prediction-anchor" class="ib-note">Order of magnitude, not a guaranteed time.</span></span></span></span>
+        <table class="race-prediction-table">
+          <thead><tr><th></th><th>Fast</th><th>Estimated</th><th>Cautious</th></tr></thead>
+          <tbody id="race-prediction-body"></tbody>
+        </table>
+      </div>
+        <div class="status-tile coach-tile">
+        <span class="stat-label">AI coach</span>
+        <p class="coach-mode coach-mode-bar"><label for="coach-mode-select">Goal:</label> <select id="coach-mode-select"></select> · <label for="coach-model-select">Model:</label> <select id="coach-model-select" title="Ollama model used by the analysis and the chat (any model installed with ollama pull)"><option value="">…</option></select> <label class="coach-bike-toggle" title="Ticked: the coach also suggests bike workouts (alternative to each workout: endurance, recovery, threshold, MAP)"><input type="checkbox" id="coach-bike"> Bike</label></p>
+        <div id="coach-window" class="coach-window">
+          <div id="coach-ai" class="coach-ai" hidden>
+            <p id="coach-ai-status" class="load-note"></p>
+            <p id="coach-ai-text"></p>
+            <ul id="coach-ai-priorities"></ul>
+            <p id="coach-ai-advice" class="coach-ai-advice"></p>
+          </div>
+          <div id="coach-chat-log" class="coach-chat-log" aria-live="polite"></div>
+        </div>
+        <form id="coach-chat-form" class="coach-chat-form" autocomplete="off">
+          <input type="text" id="coach-chat-input" maxlength="500" placeholder="Ask a question about your training…" />
+          <button type="submit" id="coach-chat-send">Send</button>
+        </form>
+        <p class="coach-prompt">Chat pre-prompt
+          <span class="info" id="coach-prompt-info" tabindex="0">ⓘ<span class="info-bubble coach-prompt-bubble"><span id="coach-prompt-text">Loading…</span></span></span>
+        </p>
+        </div>
+      </div>
+      <div class="coach-right">
+      <div class="status-tile" id="status-training">
+        <div class="tile-head">
+        <span class="stat-label">Training status
+          <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Training status</span><span class="ib-lead">Is your fitness progressing with the current load?</span><span class="ib-row">VO2max trend: last 28 d vs the 28 before</span><span class="ib-row">Cardio load: last 7 d vs 28-d average</span><span class="ib-note">Inspired by Garmin (Firstbeat).</span></span></span>
+        </span>
+        <strong id="status-label" class="status-label"></strong>
+        </div>
+        <span id="status-desc" class="status-desc"></span>
+        <span id="status-meta" class="status-meta"></span>
+        <div id="status-timeline" class="status-timeline" aria-label="Training status history"></div>
+        <div class="status-timeline-axis"><span id="status-timeline-start"></span><span id="status-timeline-span"></span><span>today</span></div>
+      </div>
+      <div class="status-tile">
+        <div class="tile-head">
+        <span class="stat-label">Heart rate zone distribution</span>
+        <details class="physio-form" id="physio-form">
+          <summary>Set max HR and zones</summary>
+          <div class="physio-pop">
+          <p class="status-meta">Empty: original values (watch zones, max HR from private/.env or derived from runs). Used everywhere: analysis, VO2max, plan level.</p>
+          <div class="physio-grid">
+            <label>Max HR <input type="number" id="physio-hrmax" min="120" max="230" aria-label="Max HR (bpm)"></label>
+            <label title="End of zone 1 (bpm)">Z1 ≤ <input type="number" id="physio-z1" min="60" max="229" aria-label="End of zone 1 (bpm)"></label>
+            <label title="End of zone 2 (bpm)">Z2 ≤ <input type="number" id="physio-z2" min="60" max="229" aria-label="End of zone 2 (bpm)"></label>
+            <label title="End of zone 3 (bpm)">Z3 ≤ <input type="number" id="physio-z3" min="60" max="229" aria-label="End of zone 3 (bpm)"></label>
+            <label title="End of zone 4 (Z5 beyond, bpm)">Z4 ≤ <input type="number" id="physio-z4" min="60" max="229" aria-label="End of zone 4 (bpm)"></label>
+          </div>
+          <div class="physio-actions">
+            <button type="button" id="physio-save">Save</button>
+            <button type="button" id="physio-reset" class="wk-secondary">Back to original values</button>
+            <span id="physio-msg" class="status-meta"></span>
+          </div>
+          </div>
+        </details>
+        </div>
+        <div id="coach-distribution"></div>
+      </div>
+      <div class="status-tile status-tile-vo2">
+        <span class="stat-label">MAS / VO2max estimation
+          <span class="info" tabindex="0">ⓘ<span class="info-bubble" id="vo2-title-bubble"><span class="ib-title">MAS / VO2max estimation</span><span class="ib-lead">MAS = speed at your VDOT; it drives the plan, the prediction and the paces.</span><span class="ib-row">Daniels VO2max: HR + pace of your easy runs (28 d)</span><span class="ib-row">Léger VO2max: 3.5 × MAS</span><span class="ib-row">A large gap between the two reflects running economy</span><span class="ib-sec">What updates them</span><span class="ib-row">Easy run (steady, flat): moves both, over a few runs</span><span class="ib-row">Intervals: ignored (HR / pace ratio distorted)</span><span class="ib-row">Race or road record: resets the MAS / VDOT</span><span id="vo2-info-details" class="info-bubble-details"></span></span></span>
+        </span>
+        <div class="vo2-row vo2-row-figs">
+          <label class="vo2-fig vo2-calib">
+            <span class="vo2-fig-label"><b class="vo2-fig-name">Calibration</b> <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Level calibration (%)</span><span class="ib-lead">One setting for the whole app: VO2max, MAS, prediction, plan and workout paces.</span><span class="ib-row">Negative if paces or predicted times feel too fast</span><span class="ib-row">To match your watch: (watch ÷ estimated VO2max − 1) × 100</span><span class="ib-note">Saved plan: applied at the next Update.</span></span></span></span>
+            <span class="vo2-calib-input"><input type="text" inputmode="decimal" id="vo2-calib" placeholder="0" title="−30 to +30 %; up / down arrows: ±0.1" aria-label="Calibration of the estimated VO2max (%)"> %</span>
+            <span id="vo2-calib-hint" class="status-meta"></span>
+          </label>
+          <div class="vo2-pair">
+            <div class="vo2-fig" id="vo2-vdot-fig" hidden><span class="vo2-fig-label"><b class="vo2-fig-name">VDOT</b> <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">VDOT (today's level)</span><span class="ib-lead">Level index: the VO2 of the MAS by Daniels' equation (same level as the MAS, in another unit).</span><span class="ib-row">Reference race time: recent races weigh more (a tagged race &lt; 8 wk dominates)</span><span class="ib-row">Aerobic efficiency: pace at 80 % max HR on easy runs (28 d)</span><span class="ib-sec">Counted runs</span><span class="ib-row">Road, ≥ 30 min, 65-82 % max HR, steady pace (speed variation &lt; 12 % per minute)</span><span class="ib-row">Intervals excluded; an efficiency gain counts for half, capped at +1.5 above the race</span><span id="vo2-vdot-info" class="info-bubble-details"></span></span></span></span><strong id="vo2-vdot" class="status-label"></strong></div>
+            <div class="vo2-fig" id="vo2-mas-fig" hidden><span class="vo2-fig-label"><b class="vo2-fig-name">MAS</b> <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">MAS (today's level)</span><span class="ib-lead">Maximal aerobic speed: the lowest speed that elicits VO2max; the VDOT expressed as a speed.</span><span class="ib-row">All training paces are a % of it</span></span></span></span><strong id="vo2-mas" class="status-label"></strong></div>
+          </div>
+          <div class="vo2-pair">
+            <div class="vo2-fig"><span class="vo2-fig-label"><b class="vo2-fig-name">Daniels</b> <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">"Daniels" VO2max</span><span class="ib-lead">From HR + pace: median of flat easy runs ≥ 20 min, last 28 d.</span><span class="ib-formula">VO2max = O₂ cost of the pace ÷ %HRR</span><span class="ib-row">Counted runs: ≥ 20 min, ≤ 15 m elevation per km, 55-95 % of HR reserve</span><span class="ib-row">Intervals excluded (activities tagged as a workout on the watch / Strava)</span><span class="ib-row">Used for the training status, not for the paces</span><span id="vo2-daniels-info" class="info-bubble-details"></span></span></span></span><strong id="vo2-value" class="status-label"></strong></div>
+            <div class="vo2-fig" id="vo2-leger-fig" hidden><span class="vo2-fig-label"><b class="vo2-fig-name">Léger</b> <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">"Léger" VO2max</span><span class="ib-lead">Estimated from the MAS alone, Léger's rule for an average running economy.</span><span class="ib-formula">VO2max ≈ 3.5 × MAS (km/h)</span></span></span></span><strong id="vo2-leger" class="status-label"></strong></div>
+          </div>
+        </div>
+        <div class="vo2-row vo2-row-bottom">
+          <div class="vo2-chart-box"><canvas id="chart-vo2"></canvas></div>
+          <div class="vo2-side">
+            <span id="vo2-sources" class="status-meta vo2-sources"></span>
+            <span id="vo2-meta" class="status-meta"></span>
+            <span id="vo2-note" class="status-meta" hidden></span>
+          </div>
+        </div>
+      </div>
+      <div class="status-tile" id="races-tile">
+        <div class="tile-head">
+        <span class="stat-label">Identified reference races
+          <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Identified reference races</span><span class="ib-lead">Candidates for the reference race time (VDOT).</span><span class="ib-row">race: tagged in Garmin / Strava</span><span class="ib-row">effort: steady best segment at near-max HR (intervals excluded)</span><span class="ib-row">entered: added by hand</span><span class="ib-note">Remove a wrong one: the level updates at once.</span></span></span>
+        </span>
+        <details class="physio-form races-add" id="races-add">
+          <summary>+ Add a race</summary>
+          <form class="physio-pop races-add-pop" id="races-add-form" autocomplete="off">
+            <p class="status-meta">Race missing from the synced runs or poorly measured: counted as a tagged race (less than 8 weeks old: it dominates the level).</p>
+            <div class="races-add-grid">
+              <label>Date <input type="date" id="races-add-date" required></label>
+              <label>Distance
+                <span class="races-add-dist"><input type="text" inputmode="decimal" id="races-add-km" list="races-add-km-list" placeholder="10" required aria-label="Distance (km)"> km</span>
+                <datalist id="races-add-km-list"><option value="5"></option><option value="10"></option><option value="21.0975"></option><option value="42.195"></option></datalist>
+              </label>
+              <label>Time <input type="text" id="races-add-time" placeholder="h:mm:ss or mm:ss" required aria-label="Time (h:mm:ss)"></label>
+              <label class="races-add-name">Name <input type="text" id="races-add-name" maxlength="80" placeholder="e.g. Paris 10K"></label>
+            </div>
+            <div class="physio-actions">
+              <button type="submit">Add</button>
+              <span id="races-add-msg" class="status-meta"></span>
+            </div>
+          </form>
+        </details>
+        </div>
+        <span id="detected-races-msg" class="status-meta"></span>
+        <ul id="detected-races" class="detected-races"></ul>
+      </div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<section id="tab-load" class="tab-panel" hidden>
+<div class="load-page">
+  <div class="dashboard-header">
+    <div class="weeks-control period-pill">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+      <input type="range" id="load-weeks-slider" min="1" max="104" value="24" step="1" aria-label="Number of weeks" />
+      <span id="load-weeks-value">24 weeks</span>
+    </div>
+    <span class="period-range shared-period-range"></span>
+  </div>
+  <div id="load-content">
+  <section class="card load-tile">
+    <h3 class="section-label">Running load</h3>
+    <div class="load-top">
+      <div id="coach-load-stats" class="stat-grid stat-grid-compact stat-grid-load"></div>
+      <div class="status-tile" id="status-readiness">
+        <div class="tile-head">
+        <span class="stat-label">Today's recovery
+          <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Today's recovery</span><span class="ib-lead">0-100 score from last night: HRV 35 %, sleep 25 %, Body Battery 20 %, resting HR 20 %.</span><span class="ib-row">Below 70: no intensity · below 45: recovery only</span><span class="ib-note">Inspired by Garmin.</span><span id="readiness-info-details" class="info-bubble-details"></span></span></span>
+        </span>
+        <strong id="readiness-label" class="status-label"></strong>
+        </div>
+        <span id="readiness-desc" class="status-desc"></span>
+        <span id="readiness-meta" class="status-meta"></span>
+        <div id="readiness-timeline" class="status-timeline" aria-label="Recovery of the last 14 days"></div>
+        <div class="status-timeline-axis"><span>14 days</span><span>today</span></div>
+      </div>
+    </div>
+    <div class="info-row">
+      <span class="info" tabindex="0">ⓘ ACWR<span class="info-bubble"><span class="ib-title">ACWR (Gabbett)</span><span class="ib-formula">km of the last 7 days ÷ weekly average over 28 d</span><span class="ib-sec">Guides</span><span class="ib-row">&lt; 0.8: low load</span><span class="ib-row">0.8 - 1.3: optimal zone</span><span class="ib-row">1.3 - 1.5: caution</span><span class="ib-row">&gt; 1.5: high risk</span><span id="coach-acwr-explainer" class="info-live"></span></span></span>
+      <span class="info" tabindex="0">ⓘ Monotony<span class="info-bubble"><span class="ib-title">Monotony (Foster)</span><span class="ib-formula">mean ÷ standard deviation of daily km (7 d)</span><span class="ib-row">&gt; 2: days too uniform, risk of overload</span></span></span>
+      <span class="info" tabindex="0">ⓘ Ramp rate<span class="info-bubble"><span class="ib-title">Weekly increase</span><span class="ib-lead">Volume of the week vs the previous one.</span><span class="ib-row">Beyond ~10-15 %: injury risk</span></span></span>
+    </div>
+    <div class="chart-box"><canvas id="chart-training-load"></canvas></div>
+  </section>
+  <section class="card load-tile">
+    <h3 class="section-label">Overall cardio load</h3>
+    <div class="info-row">
+      <span class="info" tabindex="0">ⓘ Cardio load<span class="info-bubble"><span class="ib-title">Cardio load (TRIMP)</span><span class="ib-formula">Σ minutes in zone × zone number (Z1 ×1 … Z5 ×5)</span><span class="ib-note">Edwards TRIMP style.</span></span></span>
+      <span class="info" tabindex="0">ⓘ Why HR<span class="info-bubble"><span class="ib-title">Why HR?</span><span class="ib-row">No power meter on the bike</span><span class="ib-row">HR remains comparable across sports: total cardio fatigue</span></span></span>
+      <span class="info" tabindex="0">ⓘ Ratio<span class="info-bubble"><span class="ib-title">Cardio load ratio</span><span class="ib-formula">load of the week ÷ average of the last 4</span><span class="ib-note">Does not replace the running ACWR (impact, injury).</span></span></span>
+    </div>
+    <div class="chart-box"><canvas id="chart-combined-load"></canvas></div>
+    <p id="combined-load-note" class="load-note" hidden></p>
+  </section>
+  <section class="card load-tile">
+    <div class="tile-head load-tile-head">
+    <h3 class="section-label">Fitness and fatigue
+      <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Fitness / fatigue (Banister, Coggan)</span><span class="ib-lead">Daily load = minutes × HR zone, for every sport.</span><span class="ib-note">In-house scale, not TrainingPeaks TSS: read the trends.</span></span></span></h3>
+    <div id="form-today" class="form-today form-compact"></div>
+    </div>
+    <div class="info-row">
+      <span class="info" tabindex="0">ⓘ CTL<span class="info-bubble"><span class="ib-title">Fitness (CTL)</span><span class="ib-formula">exponential average of the daily load over 42 d</span><span class="ib-row">Rises slowly with regular training</span></span></span>
+      <span class="info" tabindex="0">ⓘ ATL<span class="info-bubble"><span class="ib-title">Fatigue (ATL)</span><span class="ib-formula">exponential average of the daily load over 7 d</span><span class="ib-row">Reacts within days to a hard week</span></span></span>
+      <span class="info" tabindex="0">ⓘ TSB<span class="info-bubble"><span class="ib-title">Form (TSB)</span><span class="ib-formula">CTL − ATL of the previous day</span><span class="ib-sec">Guides (% of CTL)</span><span class="ib-row">&gt; +10 %: fresh, good time for a race</span><span class="ib-row">−10 to +10 %: balanced</span><span class="ib-row">−30 to −10 %: productive fatigue</span><span class="ib-row">&lt; −30 %: overload, ease off</span></span></span>
+    </div>
+    <div class="chart-box"><canvas id="chart-form"></canvas></div>
+  </section>
+  <section class="card load-tile">
+    <div class="tile-head load-tile-head">
+    <h3 class="section-label heat-heading">Easy runs and temperature
+      <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Effect of temperature on your easy runs</span><span class="ib-lead">Road easy runs over 2 years; temperature at the start (Open-Meteo).</span><span class="ib-row">Efficiency: speed at equal HR vs the surrounding 6 weeks</span><span class="ib-row">Cardiac drift: HR / speed, 2nd half vs 1st</span><span class="ib-note">Orders of magnitude.</span></span></span>
+      <span class="cal-zoom heat-toggle neutral-toggle" role="group" aria-label="Reading">
+        <button type="button" data-heat-view="pace" class="active">Pace at equal HR</button>
+        <button type="button" data-heat-view="hr">HR at equal pace</button>
+      </span>
+    </h3>
+    <div id="heat-figures" class="form-today form-compact"></div>
+    </div>
+    <div class="temp-chart-box"><canvas id="chart-env-scatter"></canvas></div>
+    <div class="temp-chart-box heat-drift-box"><canvas id="chart-heat-drift"></canvas></div>
+    <p id="coach-environment" class="load-note"></p>
+  </section>
+  </div>
+</div>
+</section>
+
+<section id="tab-health" class="tab-panel" hidden>
+<div class="health-page">
+  <div class="dashboard-header">
+    <div class="weeks-control period-pill">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+      <input type="range" id="health-weeks-slider" min="1" max="104" value="24" step="1" aria-label="Number of weeks" />
+      <span id="health-weeks-value">24 weeks</span>
+    </div>
+    <span class="period-range shared-period-range"></span>
+  </div>
+  <p id="health-unavailable" class="load-note" hidden>
+    No health data over the period: it comes from the watch via Garmin Connect (ACTIVITY_SOURCE=garmin), then Sync.
+  </p>
+
+  <div id="health-content">
+    <section class="card">
+      <div id="health-stats" class="stat-grid"></div>
+      <p id="health-note" class="load-note" style="font-style:normal"></p>
+    </section>
+
+    <section class="card">
+      <h3 class="section-label">Steps <span class="health-granularity"></span></h3>
+      <div class="health-chart-box"><canvas id="health-steps-chart"></canvas></div>
+    </section>
+
+    <section class="card">
+      <h3 class="section-label">Sleep <span class="health-granularity"></span></h3>
+      <div class="health-chart-box"><canvas id="health-sleep-chart"></canvas></div>
+    </section>
+
+    <div class="health-grid health-cards">
+      <section class="card">
+        <h3 class="section-label">Resting HR</h3>
+        <div class="health-chart-box"><canvas id="health-rhr-chart"></canvas></div>
+      </section>
+      <section class="card">
+        <h3 class="section-label">Overnight HRV</h3>
+        <div class="health-chart-box"><canvas id="health-hrv-chart"></canvas></div>
+      </section>
+      <section class="card">
+        <h3 class="section-label">Body Battery</h3>
+        <div class="health-chart-box"><canvas id="health-bb-chart"></canvas></div>
+      </section>
+      <section class="card">
+        <h3 class="section-label">Average stress</h3>
+        <div class="health-chart-box"><canvas id="health-stress-chart"></canvas></div>
+      </section>
+    </div>
+
+    <section id="health-load" class="card" hidden>
+      <h3 class="section-label">Load and recovery <span id="health-load-span" class="health-granularity"></span>
+        <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Load and recovery</span><span class="ib-row">Night after a hard day vs after an easy day</span><span class="ib-row">Load: activity minutes × HR zone</span><span class="ib-note">8 weeks minimum.</span></span></span></h3>
+      <div id="health-load-stats" class="stat-grid"></div>
+      <div class="health-grid">
+        <div>
+          <h3 class="section-label">Average HRV per week</h3>
+          <div class="health-chart-box"><canvas id="health-load-hrv-chart"></canvas></div>
+        </div>
+        <div>
+          <h3 class="section-label">Load ratio (acute / chronic)</h3>
+          <div class="health-chart-box"><canvas id="health-load-acwr-chart"></canvas></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+</section>
+
+<section id="tab-performance" class="tab-panel" hidden>
+<div class="performance-split">
+  <section class="card">
+    <h3 class="section-label">Running (road) — best times</h3>
+    <div class="stat-grid" id="records-bests"></div>
+    <p id="records-note" class="load-note" style="font-style:normal"></p>
+    <div id="prediction-box" class="prediction-box"></div>
+    <div id="records-sports"></div>
+  </section>
+
+  <section class="card">
+    <h3 class="section-label">Calendar</h3>
+    <div class="cal-header">
+      <button type="button" id="cal-prev" aria-label="Previous">‹</button>
+      <h3 id="cal-title" class="section-label"></h3>
+      <button type="button" id="cal-next" aria-label="Next">›</button>
+    </div>
+    <div class="cal-toolbar">
+      <div class="cal-zoom" role="group" aria-label="Calendar view">
+        <button type="button" data-cal-view="month" class="active">Month</button>
+        <button type="button" data-cal-view="year">Year</button>
+      </div>
+      <button type="button" id="cal-today" class="wk-secondary">Today</button>
+    </div>
+    <div id="cal-grid" class="cal-grid"></div>
+    <div id="cal-legend" class="map-legend cal-legend">
+      <button type="button" class="zone-legend-item" data-cal-kind="run" title="Show / hide"><i style="background:var(--sport-run)"></i>Run</button>
+      <button type="button" class="zone-legend-item" data-cal-kind="ride" title="Show / hide"><i style="background:var(--sport-ride)"></i>Ride</button>
+      <button type="button" class="zone-legend-item" data-cal-kind="hike" title="Show / hide"><i style="background:var(--sport-hike)"></i>Hike</button>
+      <button type="button" class="zone-legend-item" data-cal-kind="event" title="Show / hide"><i style="background:transparent;box-shadow:inset 0 0 0 1.5px var(--text)"></i>Race</button>
+    </div>
+
+    <h3 class="section-label">Races</h3>
+    <ul id="event-list" class="event-list"></ul>
+    <form id="event-form" class="event-form" autocomplete="off">
+      <input type="text" id="event-name" maxlength="80" placeholder="Name (e.g. Paris 10K)" required />
+      <input type="date" id="event-date" required />
+      <input type="number" id="event-distance" min="0" max="1000" step="0.1" placeholder="km" />
+      <button type="submit">Add</button>
+    </form>
+  </section>
+</div>
+</section>
+
+<section id="tab-plan" class="tab-panel" hidden>
+<div class="plan-manage-row">
+<section class="card plan-manage">
+  <div class="plan-manage-main">
+  <div class="plan-manage-head">
+    <div class="plan-picker">
+      <label><select id="plan-saved" aria-label="Saved plan"></select></label>
+      <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Saved plan or not</span><span class="ib-row">Not saved: recomputed at each opening</span><span class="ib-row">Saved: frozen, changed only via Update (preview, versions)</span></span></span>
+      <span id="plan-saved-box" class="plan-saved-actions" hidden>
+        <button type="button" id="plan-refresh-btn" class="plan-action-btn" title="Update the upcoming weeks: from the completed runs, with other generation options (quality workouts, weekly cap, runs per week), or with the current Tuning values. Each one previewed before confirming (new version). Syncing activities never changes the plan.">Update</button>
+        <button type="button" id="plan-versions-btn" class="plan-action-btn plan-versions-btn" title="Version history: view and compare an old version, or restore it (nothing is lost)">Versions</button>
+        <button type="button" id="plan-delete-btn" class="plan-action-btn wk-danger" title="Deletes this plan and all its versions (confirmation requested)">Delete</button>
+      </span>
+      <button type="button" id="plan-delete-all-btn" class="plan-action-btn plan-action-muted" title="Deletes all saved plans and their versions (confirmation requested)" hidden>Delete all</button>
+    </div>
+  </div>
+  <div id="plan-status" class="plan-status"></div>
+  <div id="plan-update-panel" class="plan-panel" hidden></div>
+  <div id="plan-versions-panel" class="plan-panel" hidden></div>
+  <div id="plan-loading" class="plan-loading" role="status" aria-live="polite" hidden>
+    <span class="plan-spinner" aria-hidden="true"></span><span id="plan-loading-text"></span>
+  </div>
+  <p class="plan-tuning-hint">Want to adapt the plan generation rules? See the <a href="#tuning" id="plan-tuning-link">Tuning</a> tab.</p>
+  </div>
+</section>
+<section id="plan-adjust-box" class="card plan-adjust-tile" hidden></section>
+</div>
+<section id="plan-setup" class="card plan-setup" hidden>
+  <div class="plan-setup-head">
+    <h3 class="section-label">New plan</h3>
+  </div>
+  <p id="plan-setup-hint" class="plan-status-hint"></p>
+  <div class="plan-controls">
+    <fieldset class="plan-step">
+      <legend><span class="plan-step-n">1</span> Race</legend>
+      <label><span class="pf-title">Race</span><select id="plan-event" aria-label="Race"></select></label>
+      <span id="plan-manual" class="plan-manual" hidden>
+        <label><span class="pf-title">Date</span><input type="date" id="plan-date" aria-label="Race date"></label>
+      </span>
+      <!-- distance and plan type in a single control; "Other" (custom date): free distance in km -->
+      <label class="plan-distance"><span class="pf-title">Distance</span><select id="plan-goal" aria-label="Distance and plan type" title="Auto: 5 km up to 6 km, 10 km up to 12, half marathon up to 25, marathon beyond; Trail / Triathlon plan not yet supported (more than 45 km or name containing &quot;trail&quot;)"></select>
+        <span id="plan-km-box" hidden><input type="number" id="plan-km" class="plan-km" min="1" max="300" step="0.1" aria-label="Distance (km)"><span class="pf-unit">km</span></span></label>
+      <label><span class="pf-title">Target time (h:mm:ss)</span><input type="text" id="plan-target" class="plan-target" placeholder="h:mm:ss" aria-label="Target time (h:mm:ss)" title="Optional: adjusts the workout paces and estimates your chances">
+        <span id="plan-target-pace" class="plan-target-pace"></span></label>
+      <label id="plan-maint-weeks-box" title="Maintenance cycle: recovery week every 4 weeks; once saved, it keeps its volume and follows your perceived effort (RPE, intensity slider)" hidden><span class="pf-title">Duration</span><select id="plan-maint-weeks" aria-label="Maintenance cycle duration">
+        <option value="4">4 weeks</option>
+        <option value="6">6 weeks</option>
+        <option value="8">8 weeks</option>
+        <option value="12">12 weeks</option>
+        <option value="16">16 weeks</option>
+      </select></label>
+      <label><span class="pf-title">Start</span><input type="date" id="plan-start" aria-label="Plan start (empty = this week)" title="Empty = the plan starts this week. A past date (12 weeks at most) starts the plan from that week: the elapsed weeks show planned versus completed runs."></label>
+    </fieldset>
+    <span class="plan-break" aria-hidden="true"></span><!-- Level and Availability under Race -->
+    <fieldset class="plan-step">
+      <legend><span class="plan-step-n">2</span> Level</legend>
+      <label><span class="pf-title">MAS</span><input type="number" id="plan-mas" class="plan-km" min="8" max="26" step="0.1" placeholder="auto" aria-label="Imposed MAS (km/h)" title="Optional: impose your MAS (km/h, field test or watch). Empty: level estimated from your race times and your efficiency. From a VO2max: MAS ≈ VO2max ÷ 3.5 (Léger's rule)."><span class="pf-unit">km/h</span></label>
+      <label id="plan-endurance-box" class="plan-endurance" hidden><span class="pf-title" id="plan-endurance-title">Actual endurance capacity</span><input type="number" id="plan-endurance" class="plan-km" step="0.5" placeholder="auto" aria-label="Share of MAS sustainable today over the distance (%)"><span class="pf-unit">% of MAS</span></label>
+      <label id="plan-race-pct-box" title="Share of your MAS you can hold on race day. Empty: value for the distance (5 km 95 %, 10 km 90 %, half marathon 85 %, marathon 80 %). Override it if you hold more (or less): the target MAS of the target time, the race pace and the success estimate derive from it (a race time also improves through this share, without a MAS gain)."><span class="pf-title" id="plan-race-pct-title">Targeted endurance capacity</span><input type="number" id="plan-race-pct" class="plan-km" min="60" max="100" step="0.5" placeholder="auto" aria-label="Share of MAS targeted on race day (%)"><span class="pf-unit">% of MAS</span></label>
+    </fieldset>
+    <fieldset class="plan-step">
+      <legend><span class="plan-step-n">3</span> Availability</legend>
+      <label><span class="pf-title">Runs / wk</span><select id="plan-runs" aria-label="Runs per week"></select></label>
+      <label title="Optional cap of the weekly volume (biggest week). Empty: peak suggested by the goal and your level. The peak, recovery and taper weeks, the long run and the success estimate follow the cap."><span class="pf-title">Max km / wk</span><input type="number" id="plan-max-km" class="plan-km" min="15" max="250" step="1" placeholder="auto" aria-label="Maximum weekly volume (km)"></label>
+      <label title="Quality workouts (intervals, threshold, race pace) per week, excluding the long run. 2: the normal plan. 0 or 1: fewer hard workouts, replaced by easy runs; with 1, the workout is drawn from the Q1 categories of each phase (Tuning table). 3: one more short workout on an easy run, when volume allows (load weeks, never during the taper), drawn from the Q1 and Q2 categories, preferably one the week does not have yet"><span class="pf-title">Quality</span><select id="plan-quality" aria-label="Quality workouts per week">
+        <option value="-2">0 (easy runs)</option>
+        <option value="-1">1</option>
+        <option value="0" selected>2 (normal)</option>
+        <option value="1">3</option>
+      </select></label>
+      <label class="plan-check"><input type="checkbox" id="plan-strength" checked> Strength</label>
+      <label class="plan-check"><input type="checkbox" id="plan-bike"> Easy runs by bike</label>
+      <label class="plan-check" title="Test races (10 km, half marathon) placed in recovery weeks, instead of the long run; that week keeps a light quality workout (lightest variant, as in a recovery week)"><input type="checkbox" id="plan-tests" checked> Test races</label>
+    </fieldset>
+    <span class="plan-break" aria-hidden="true"></span><!-- Layout and Save on the last row -->
+    <fieldset class="plan-step plan-layout-step">
+      <legend><span class="plan-step-n">4</span> Layout
+        <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Week layout</span><span class="ib-lead">Drag the long run, the quality workouts and the easy runs onto a day. Easy runs you do not move are spread automatically.</span><span class="ib-row">Auto: quality Tue / Thu, long run Sun</span><span class="ib-row">Two hard workouts on the same day or on consecutive days: flagged</span></span></span>
+        <button type="button" id="plan-layout-auto" class="plan-layout-auto" title="Back to the automatic layout" hidden>Auto</button></legend>
+      <!-- state of the layout (plan_layout.js): set by dragging the workouts of the preview -->
+      <div class="plan-layout-selects" hidden>
+      <input type="hidden" id="plan-easy-days" value="">
+      <label><span class="pf-title">Long run</span><select id="plan-long-day" aria-label="Long run day"></select></label>
+      <label><span class="pf-title">Quality</span><select id="plan-q1-day" aria-label="Day of the 1st quality workout"></select></label>
+      <label id="plan-q2-box"><span class="pf-title">Quality 2</span><select id="plan-q2-day" aria-label="Day of the 2nd quality workout"></select></label>
+      <label id="plan-q3-box" hidden title="3rd quality workout: placed on an easy run of the load weeks, when volume allows; drawn from the Q1 and Q2 categories of the phase (Tuning table). A day without an easy run that week: day chosen automatically."><span class="pf-title">Quality 3</span><select id="plan-q3-day" aria-label="Day of the 3rd quality workout"></select></label>
+      </div>
+      <div id="plan-week-preview" class="plan-week-preview" aria-label="Template week"></div>
+      <p id="plan-layout-warn" class="plan-layout-warn" hidden></p>
+    </fieldset>
+    <fieldset id="plan-save-box" class="plan-step plan-save-step">
+      <legend><span class="plan-step-n">5</span> Save</legend>
+      <input type="text" id="plan-save-name" class="plan-save-name" maxlength="80" placeholder="Plan name" aria-label="Plan name">
+      <button type="button" id="plan-save-btn" title="Freezes this plan: its progression is kept, it is only recomputed on request (update with preview, versions, manual layout)">Save</button>
+    </fieldset>
+  </div>
+</section>
+<section class="card plan-results">
+  <h3 class="section-label">Summary</h3>
+  <div id="plan-empty" class="load-note" style="font-style:normal" hidden></div>
+  <div class="plan-overview-grid">
+    <div class="plan-overview-main">
+      <div class="plan-overview">
+        <div id="plan-summary" class="stat-grid stat-grid-compact plan-summary"></div>
+        <section id="plan-intensity" class="plan-intensity" hidden></section>
+      </div>
+      <div id="plan-estimate" class="plan-estimate" hidden></div>
+    </div>
+  </div>
+  <div class="chart-box plan-chart-box"><canvas id="chart-plan"></canvas></div>
+  <div class="map-legend plan-legend" id="plan-phase-legend"></div>
+  <ul id="plan-note" class="plan-points"></ul>
+</section>
+<section class="card plan-results">
+  <div class="plan-weeks-head">
+    <h3 class="section-label">Week by week</h3>
+    <div id="plan-adherence" class="plan-adherence" aria-label="Adherence" hidden></div>
+    <button type="button" id="plan-export-btn" class="wk-secondary plan-export-btn" hidden title="Downloads a .zip of the upcoming workouts: one .fit file per running workout (to copy onto the Garmin watch via USB, GARMIN/NewFiles folder), a plan.ics calendar (Google, Outlook, phone) and a plan.txt summary (to email to yourself)">Export workouts</button>
+    <button type="button" id="plan-edit-btn2" class="plan-action-btn plan-edit-toggle" hidden title="Change the type or distance of a workout, set rest, add a workout to a day, template layout, workouts per week">Edit</button>
+  </div>
+  <div id="plan-edit-bar" class="plan-edit-bar" hidden></div>
+  <ul id="plan-override-notes" class="plan-override-notes" hidden></ul>
+  <div id="plan-weeks" class="plan-weeks"></div>
+</section>
+<section id="plan-explain" class="card plan-explain-tile" hidden></section>
+</section>
+
+<section id="tab-workouts" class="tab-panel" hidden>
+<section class="card">
+  <div class="wk-basis-head">
+  <h3 class="section-label">Pace calculation basis
+    <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Pace basis</span><span class="ib-lead">All paces are a % of your MAS.</span><span class="ib-row">Easy 60-70 · Marathon 75-80 · Half 83-87 · 10 km 88-92 · 5 km 93-97</span><span class="ib-row">Default MAS: from your best race time</span><span class="ib-note">App calibration, not a standard.</span></span></span>
+  </h3>
+  <div class="wk-basis-bar">
+    <div id="wk-basis" class="mode-picker" role="radiogroup" aria-label="Pace calculation basis"></div>
+    <div id="wk-manual-row" class="wk-manual-row is-off">
+      <label for="wk-manual" id="wk-manual-label">VO2</label>
+      <input type="number" id="wk-manual" />
+    </div>
+  </div>
+  </div>
+  <p id="wk-basis-note" class="load-note wk-basis-note"></p>
+  <div id="wk-intensities" class="stat-grid stat-grid-compact"></div>
+</section>
+
+<section class="card">
+    <h3 class="section-label">Workout library <span id="wk-count" class="recent-count"></span></h3>
+    <div class="wk-filters">
+      <input type="search" id="wk-search" placeholder="Search (threshold, 400 m, hills…)" />
+    </div>
+    <div class="wk-filter-sections">
+      <details class="wk-filter-section">
+        <summary class="wk-filter-title">Workout type <span class="wk-filter-current"></span></summary>
+        <div id="wk-categories" class="wk-filter-options"></div>
+      </details>
+      <details class="wk-filter-section">
+        <summary class="wk-filter-title">Goal <span class="wk-filter-current"></span></summary>
+        <div id="wk-goals" class="wk-filter-options"></div>
+      </details>
+      <details class="wk-filter-section">
+        <summary class="wk-filter-title">Level <span class="wk-filter-current"></span></summary>
+        <div id="wk-levels" class="wk-filter-options"></div>
+      </details>
+    </div>
+    <div id="wk-list" class="wk-list"></div>
+</section>
+
+<section class="card">
+    <h3 class="section-label">Create a workout</h3>
+    <form id="wk-form" class="wk-form" autocomplete="off">
+      <input type="text" id="wk-name" maxlength="80" placeholder="Workout name" required />
+      <select id="wk-category" aria-label="Category"></select>
+      <textarea id="wk-description" maxlength="400" rows="2" placeholder="Goal / instructions (optional)"></textarea>
+      <div id="wk-blocks" class="wk-blocks"></div>
+      <div class="wk-form-actions">
+        <button type="button" id="wk-add-block" class="wk-secondary">+ Block</button>
+        <button type="button" id="wk-add-wucd" class="wk-secondary">+ Warm-up / cool-down</button>
+        <button type="button" id="wk-reset" class="wk-secondary">Clear</button>
+      </div>
+      <h3 class="section-label">Preview with your paces</h3>
+      <div id="wk-preview" class="wk-preview"></div>
+      <button type="submit" id="wk-save">Save to my workouts</button>
+      <p id="wk-form-msg" class="load-note" style="font-style:normal"></p>
+    </form>
+</section>
+</section>
+
+<section id="tab-strength" class="tab-panel" hidden>
+<div class="performance-split st-split">
+  <section class="card">
+    <div class="tile-head st-muscles-head">
+    <h3 class="section-label">Choose the muscles to strengthen
+      <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Strength</span><span class="ib-row">Click body areas to select muscles</span><span class="ib-row">Exercises use only the ticked equipment</span><span class="ib-note">Sources: Blagrove 2018, Støren 2008, Alfredson 1998, van der Horst 2015, Harøy 2019, McGill.</span></span></span>
+    </h3>
+    <button type="button" id="st-clear" class="wk-secondary" style="visibility:hidden">Deselect all</button>
+    </div>
+    <div id="st-diagram" class="st-diagram"></div>
+    <div id="st-chips" class="st-chips"></div>
+  </section>
+
+  <section class="card">
+    <h3 class="section-label st-equipment-title" title="Body weight always included">Equipment</h3>
+    <div id="st-equipment" class="st-equipment"></div>
+    <h3 class="section-label">Exercises <span id="st-exercise-count" class="recent-count"></span></h3>
+    <div id="st-exercises" class="wk-list st-list"></div>
+    <h3 class="section-label" id="st-sessions-title">Template workouts</h3>
+    <div id="st-sessions" class="wk-list st-list st-templates"></div>
+  </section>
+</div>
+</section>
+
+<section id="tab-tuning" class="tab-panel" hidden>
+<div class="tn-page">
+  <div class="tn-toolbar">
+    <input type="text" id="tn-search" placeholder="Search a parameter" aria-label="Search a parameter" autocomplete="off">
+    <select id="tn-filter" aria-label="Filter">
+      <option value="all">All parameters</option>
+      <option value="modified">Modified</option>
+      <option value="outside">Outside the advised range</option>
+    </select>
+    <span id="tn-status" class="tn-status" role="status"></span>
+    <span class="tn-actions">
+      <span class="info" tabindex="0">ⓘ<span class="info-bubble"><span class="ib-title">Tuning</span><span class="ib-lead">A change applies to the plans generated from now on.</span><span class="ib-row">Plans already generated keep the values they were created with</span><span class="ib-sec">Limits</span><span class="ib-row">Bar: allowed range · tinted band: advised range</span><span class="ib-row">Tick: default · triangle: your value (drag it)</span></span></span>
+      <select id="tn-preset" aria-label="Preset" title="Replace the whole tuning with a preset"><option value="">Preset…</option></select>
+      <span id="tn-count" class="tn-count"></span><button type="button" id="tn-reset-all" class="wk-secondary" hidden>Reset all</button>
+    </span>
+  </div>
+  <div id="tn-groups"></div>
+</div>
+</section>
+
+<section id="tab-activities" class="tab-panel" hidden>
+<section class="card">
+  <p id="activities-count" class="activities-count"></p>
+  <div class="table-scroll" id="activities-scroll">
+  <table id="activities-table">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Name</th>
+        <th>Type</th>
+        <th title="Running: detected workout type (easy run, long run, intervals, threshold, race)">Workout</th>
+        <th>Distance</th>
+        <th>Duration</th>
+        <th>Avg HR</th>
+        <th>Elev.</th>
+        <th title="Sync: fetched from the connected source (Garmin, Strava); Import: added from a file">Source</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  </div>
+  <p id="activities-empty" hidden>No activity synced yet.</p>
+</section>
+</section>
+
+<section id="tab-info" class="tab-panel" hidden>
+<section class="card help-page">
+
+  <!-- ===== Get started ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h12M13 6l6 6-6 6"/></svg></span>
+      <span class="help-title">Get started</span>
+    </summary>
+    <ol class="help-steps" aria-label="Get started">
+      <li><span class="help-step-n">1</span><strong>Sync or Import</strong><span>Sync fetches your Garmin / Strava activities; Import adds <code>.fit</code>, <code>.tcx</code> or <code>.gpx</code> files (any device, no connection needed).</span></li>
+      <li><span class="help-step-n">2</span><strong>Monitor</strong><span>Overview, Analysis, Load: volume, VO2max, status, injury risk.</span></li>
+      <li><span class="help-step-n">3</span><strong>Plan</strong><span>Goals: add a race (date, distance, target time).</span></li>
+      <li><span class="help-step-n">4</span><strong>Build and follow a plan</strong><span>Plan: generate, save, rate the RPE of your runs, "Update › From performed workouts" every week.</span></li>
+    </ol>
+    <div class="help-grid">
+      <div class="help-card">
+        <h4>Garmin sync</h4>
+        <ul>
+          <li>Default source: <code>ACTIVITY_SOURCE=garmin</code> in <code>private/.env</code>.</li>
+          <li>Personal key <code>GARMIN_API_KEY</code>, created on Garmin Connect (Settings › Personal API Token).</li>
+          <li>Brings everything: activities, streams (HR, pace, altitude) and health data (HRV, sleep, Body Battery, resting HR) for the Health tab.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Strava sync</h4>
+        <ul>
+          <li>Requires a Strava API key: application to create at strava.com/settings/api (<code>STRAVA_CLIENT_ID</code> / <code>STRAVA_CLIENT_SECRET</code>, callback <code>127.0.0.1</code>).</li>
+          <li>To date, access to the Strava API requires a paid subscription.</li>
+          <li>Activities and streams only: no health data, the Health tab stays empty.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Import files</h4>
+        <ul>
+          <li>For a device without API (COROS, Suunto...), or to add one activity to a synced history: <strong>Import</strong> (bottom left), one or several <code>.fit</code>, <code>.tcx</code>, <code>.gpx</code> files, or a <code>.zip</code> / <code>.gz</code> of them (device or Strava export).</li>
+          <li>A sync never deletes an imported activity. A run imported then synced from the source is kept once (the synced one).</li>
+          <li>A file already imported, or a run already in the database (same start time), is skipped.</li>
+          <li>Missing data stays empty: a GPX has no laps, a file without HR has no HR streams (the matching features are unavailable for that run). Without a connected source, health data and HR zones are unavailable (zones can be set in the Analysis tab).</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Reading the help</h4>
+        <ul>
+          <li><span class="info-dot">ⓘ</span> on a tile: the short explanation; here, the detail.</li>
+          <li><span class="help-chip help-chip-warn">assumption</span> choice of the application, not a validated standard.</li>
+          <li><span class="help-chip help-chip-user">user</span> value you can set.</li>
+          <li><span class="help-chip help-chip-opt">optional</span> optional feature, the rest works without it.</li>
+          <li>All numbers are computed in Python; the AI coach only rephrases them.</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+
+  <!-- ===== Glossary ===== -->
+  <details class="help-section" id="help-glossary-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/></svg></span>
+      <span class="help-title">Glossary</span>
+    </summary>
+    <p class="help-text">Terms used in the Help and in the Plan tab, alphabetical. Underlined terms in Help &rsaquo; Plan link here.</p>
+    <div id="help-glossary"></div>
+  </details>
+
+  <!-- ===== Paces ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V6a2 2 0 0 1 2-2h13v14H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h13"/></svg></span>
+      <span class="help-title">Paces</span>
+    </summary>
+    <p class="help-note"><span class="help-chip help-chip-warn">assumption</span><span>Ranges in <strong>% of MAS</strong>: average guides, these thresholds vary from one runner to another (endurance, running economy, level). Perceived effort and HR help to realign them.</span></p>
+
+    <div class="help-ranges">
+      <div class="help-range" data-zone="recovery" style="--a:55;--b:60;--c:#7d8a83"><span>Recovery</span><i></i><b>55-60</b></div>
+      <div class="help-range" data-zone="easy_low" style="--a:60;--b:65;--c:#8fc95a"><span>Base endurance</span><i></i><b>60-65</b></div>
+      <div class="help-range" data-zone="easy" style="--a:65;--b:70;--c:#a6dd5c"><span>Aerobic endurance</span><i></i><b>65-70</b></div>
+      <div class="help-range" data-zone="aerobic" style="--a:70;--b:75;--c:#6fcfa8"><span>VT1</span><i></i><b>70-75</b></div>
+      <div class="help-range" data-zone="marathon" style="--a:75;--b:80;--c:#46b4e6"><span>Marathon</span><i></i><b>75-80</b></div>
+      <div class="help-range" data-zone="subthreshold" style="--a:80;--b:84;--c:#4fc3c7"><span>Sub-threshold</span><i></i><b>80-84</b></div>
+      <div class="help-range" data-zone="half" style="--a:84;--b:86;--c:#5aa0ff"><span>Half marathon</span><i></i><b>84-86</b></div>
+      <div class="help-range" data-zone="threshold" style="--a:86;--b:88;--c:#ffbe55"><span>Threshold</span><i></i><b>86-88</b></div>
+      <div class="help-range" data-zone="10k" style="--a:88;--b:92;--c:#ff9f43"><span>10 km</span><i></i><b>88-92</b></div>
+      <div class="help-range" data-zone="5k" style="--a:93;--b:97;--c:#ff7a59"><span>5 km</span><i></i><b>93-97</b></div>
+      <div class="help-range" data-zone="interval" style="--a:95;--b:100;--c:#ff5a5f"><span>VO2max</span><i></i><b>95-100</b></div>
+      <div class="help-range" data-zone="1500" style="--a:100;--b:104;--c:#e05cb0"><span>1500 m</span><i></i><b>100-104</b></div>
+      <div class="help-range" data-zone="repetition" style="--a:105;--b:115;--c:#c86bff"><span title="Daniels' R pace: short reps (200-400 m), speed and running economy">Speed (R)</span><i></i><b>105-115</b></div>
+    </div>
+  </details>
+
+  <!-- ===== Overview ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></span>
+      <span class="help-title">Overview</span>
+    </summary>
+    <div class="help-grid">
+      <div class="help-card">
+        <h4>What you see</h4>
+        <ul>
+          <li>Km and hours per week, per sport (run, ride, hike; walking counts as hiking).</li>
+          <li>Trend: chosen period vs the previous one of the same length.</li>
+          <li>Consistency, average running pace and HR.</li>
+          <li>Map of all the tracks of the period.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Tip</h4>
+        <ul>
+          <li>The week slider is shared by Overview, Analysis and Load.</li>
+          <li>Click a recent activity to see it on the map.</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+
+  <!-- ===== Analysis ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V5M19 20v-9"/></svg></span>
+      <span class="help-title">Analysis</span>
+    </summary>
+
+    <h4 class="help-sub">Level: from race time to paces</h4>
+    <div class="help-flow" aria-label="From race time to paces">
+      <span class="help-node">Race time<small>race or major workout</small></span><span class="help-arrow">→</span>
+      <span class="help-node">Adjusted to flat<small>elevation corrected</small></span><span class="help-arrow">→</span>
+      <span class="help-node">% MAS held<small>according to distance</small></span><span class="help-arrow">→</span>
+      <span class="help-node help-node-key">MAS<small>km/h</small></span><span class="help-arrow">→</span>
+      <span class="help-node">Paces<small>% of MAS</small></span>
+    </div>
+
+    <div class="help-grid">
+      <div class="help-card">
+        <h4>MAS</h4>
+        <ul>
+          <li>Maximal aerobic speed: the speed at which you reach your VO2max.</li>
+          <li>Held for about 4 to 7 minutes.</li>
+          <li>The app's "currency": all paces are a percentage of it.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>VDOT (Jack Daniels)</h4>
+        <ul>
+          <li>Jack Daniels: American physiologist and coach, author of Daniels' Running Formula (1998, several editions), the reference for training paces.</li>
+          <li>VDOT: "effective VO2max", drawn from a race time with the Daniels &amp; Gilbert equations (Oxygen Power, 1979): O₂ cost of the pace and share of VO2max sustainable according to effort duration.</li>
+          <li>Your level in ml/kg/min; includes your running economy (two runners with the same VO2max do not necessarily have the same VDOT).</li>
+          <li>Its tables give training paces and race time equivalences between distances.</li>
+        </ul>
+        <p class="help-formula">VO2 = −4.60 + 0.182258·v + 0.000104·v²<small>v: speed in m/min</small></p>
+      </div>
+      <div class="help-card">
+        <h4>VO2max</h4>
+        <ul>
+          <li>Maximal oxygen consumption: the "engine".</li>
+          <li>Daniels (VDOT) assumes a trained runner; Léger (shuttle test) an average runner.</li>
+          <li>Gap = running economy: up to 5 points or more for a beginner.</li>
+          <li>Same computation for women and men.</li>
+        </ul>
+        <p class="help-formula">VO2max ≈ 3.5 × MAS<small>Léger's rule · e.g. MAS 14 → 49 (Daniels: 43.6)</small></p>
+      </div>
+      <div class="help-card">
+        <h4>From race time to MAS <span class="help-chip help-chip-warn">assumption</span></h4>
+        <p class="help-text">Share of MAS held according to distance:</p>
+        <div class="help-chips">
+          <span class="help-chip">1.5 km · 102 %</span><span class="help-chip">5 km · 95 %</span><span class="help-chip">10 km · 90 %</span>
+          <span class="help-chip">half · 85 %</span><span class="help-chip">marathon · 77.5 %</span>
+        </div>
+      </div>
+      <div class="help-card">
+        <h4>Race time adjusted to flat <span class="help-chip help-chip-warn">assumption</span></h4>
+        <ul>
+          <li>Assumed slope cost: 1 m of climb ≈ 3.3 m of flat; 1 m of descent gives back 1.8.</li>
+          <li>The first 2 m/km are ignored (sensor noise).</li>
+          <li>Correction bounded from −3 % to +6 %. Garmin grade-adjusted pace used if provided.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Temperature and level <span class="help-chip help-chip-warn">assumption</span></h4>
+        <ul>
+          <li>Your level follows your recent efficiency (pace at equal HR on your easy runs): in strong heat, your easy runs slow down without your fitness dropping.</li>
+          <li>Heat is therefore removed from each easy run before the computation, according to your own measured sensitivity (Load › Easy runs and temperature): nothing in your neutral zone, loss per °C beyond (1 %/°C at most).</li>
+          <li>Result: a hot summer does not wrongly lower your level, nor your plan paces.</li>
+          <li>Without a measurement (too few easy runs): default correction, 0.2 %/°C above 15 °C.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Max HR and resting HR</h4>
+        <ul>
+          <li>Max HR: set in Analysis, otherwise derived (highest value confirmed by another within 3 bpm).</li>
+          <li>Resting HR: measured by the watch (7-day median).</li>
+        </ul>
+      </div>
+    </div>
+
+
+    <h4 class="help-sub">Fitness tracking</h4>
+    <div class="help-grid">
+      <div class="help-card help-card-wide">
+        <h4>Estimated VO2max</h4>
+        <p class="help-formula">VO2max = O₂ cost of the pace ÷ %HRR<small>%HRR = (HR − resting HR) ÷ (max HR − resting HR) · Swain &amp; Leutholtz 1997</small></p>
+        <ul>
+          <li>Computed on each clean endurance run: 20 min or more, 15 m of elevation per km at most, average HR between 55 and 95 % of the heart rate reserve.</li>
+          <li>O₂ cost: Daniels' equation, constant per km below 5:00/km (slow paces).</li>
+          <li>Displayed value: median of the last 28 days (2 runs at least); trend against the 28 days before, stable below 0.8 point.</li>
+          <li>Feeds the training status; the paces of the plan use the level (MAS) below.</li>
+        </ul>
+      </div>
+      <div class="help-card help-card-wide">
+        <h4>Level (VDOT / MAS)</h4>
+        <p class="help-formula">VDOT = blend of race VDOT and aerobic VDOT<small>aerobic VDOT: race MAS × (current pace at 80 % max HR ÷ pace at the time of the race)</small></p>
+        <ul>
+          <li>Race VDOT: best road time (5 km, 10 km, half, marathon, exact distance) or tagged race.</li>
+          <li>Aerobic efficiency: easy-run pace brought to 80 % max HR, rolling average over 28 days (each run weighs half as much every 9 days).</li>
+          <li>Counted runs: road, 30 min or more, 65-82 % max HR, steady pace (speed variation under 12 % per 60 s slice).</li>
+          <li>Weights: a race of less than 8 weeks dominates; full weight up to 12 weeks, then decreasing. Easy runs reach their full weight at 12 runs.</li>
+          <li>Bounds: an efficiency gain counts for half, at most +1.5 VDOT above the race; at most −10 below.</li>
+        </ul>
+      </div>
+      <div class="help-card help-card-wide">
+        <h4>Easy run, intervals, race: what moves what</h4>
+        <table class="info-table">
+          <thead><tr><th></th><th>Estimated VO2max</th><th>Level (VDOT / MAS)</th></tr></thead>
+          <tbody>
+            <tr><td>Easy run (steady, flat)</td><td>one more estimate in the 28-day median</td><td>updates the efficiency (pace at equal HR)</td></tr>
+            <tr><td>Intervals</td><td>ignored if tagged as a workout (watch / Strava)</td><td>ignored (tag or irregular pace)</td></tr>
+            <tr><td>Race / road record</td><td>counted if it fits the run criteria</td><td>new race VDOT, dominant for 8 weeks</td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li>Interval training raises VO2max, but the app sees it indirectly: faster easy runs at the same HR, or a better race time. A single session changes no figure the same day.</li>
+          <li>Tag interval sessions as a workout on the watch or in Strava: an untagged session is filtered by the steadiness test for the level, not for the estimated VO2max.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Settings <span class="help-chip help-chip-user">user</span></h4>
+        <ul>
+          <li><strong>Calibration</strong> (%): aligns the estimate with your watch's VO2max.</li>
+          <li><strong>Max HR and zones</strong>: under the zone distribution; used everywhere (analysis, VO2max, plan).</li>
+          <li>Empty = original values (watch, settings file).</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Training status</h4>
+        <p class="help-text">Crosses your VO2max trend and your cardio load (7 d ÷ 28-d average):</p>
+        <table class="help-matrix">
+          <thead><tr><th>Load</th><th>VO2 ↑</th><th>VO2 =</th><th>VO2 ↓</th></tr></thead>
+          <tbody>
+            <tr><td>&gt;&nbsp;1.5</td><td colspan="3" class="hm-bad">Overreaching</td></tr>
+            <tr><td>0.8&nbsp;–&nbsp;1.5</td><td class="hm-good">Productive</td><td>Maintaining</td><td class="hm-warn">Unpro&shy;ductive</td></tr>
+            <tr><td>0.6&nbsp;–&nbsp;0.8</td><td class="hm-good">Peaking</td><td>Maintaining</td><td class="hm-warn">De&shy;training</td></tr>
+            <tr><td>&lt;&nbsp;0.6</td><td colspan="3">Recovery</td></tr>
+          </tbody>
+        </table>
+        <p class="help-src">Inspired by Firstbeat / Garmin, not the official algorithm.</p>
+      </div>
+      <div class="help-card">
+        <h4>Zone distribution <span class="help-chip help-chip-warn">assumption</span></h4>
+        <div class="help-bar" aria-label="Target distribution">
+          <span style="flex:60;background:#a6dd5c">easy ≥ 70 %</span><span style="flex:26;background:#46b4e6">Z3 &lt; 20 %</span><span style="flex:14;background:#ffbe55">hard</span>
+        </div>
+        <ul>
+          <li>Time spent in each HR zone, second by second when a workout may hide a hard block.</li>
+          <li>Polarised target (Seiler): at least 70 % of the time in Z1-Z2, Z3 ("grey zone") below 20 %. Thresholds chosen by the application after Seiler, not validated for each runner.</li>
+          <li>Where it is used: Analysis tile verdict, strengths and alerts of the analysis, facts passed to the AI coach, maintenance plan (too little easy running or too much grey zone: a single quality per week).</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Suggested workouts</h4>
+        <ul>
+          <li>What is missing: threshold or MAS (fine up to 10 d, alert beyond 21 d), easy volume.</li>
+          <li>Filtered by today's recovery.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>AI coach (local) <span class="help-chip help-chip-opt">optional</span></h4>
+        <ul>
+          <li>Requires Ollama installed; without it, everything else works.</li>
+          <li>Model on your computer (Ollama): nothing goes to the internet. Choose any installed model in the Model menu (<code>ollama pull &lt;model&gt;</code> first).</li>
+          <li>Receives numbers already computed (including your one-year evolution) and rephrases them.</li>
+          <li>Answer with an invented number: rejected, can be retried.</li>
+          <li>Goal <strong>Training comment</strong>: the coach comments on your recent training and on the current week of your latest saved plan (workouts done, partial or missed, gaps in km, adherence) and on what is left to do this week. It does not prescribe anything new; without a saved plan, it comments on the recent training.</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+
+  <!-- ===== Load ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span>
+      <span class="help-title">Load</span>
+    </summary>
+    <p class="help-text">Purpose of the tab: compute indices that assess your training load (volume, progression, variety, cardio intensity), to spot an overly sharp increase before injury.</p>
+    <div class="help-grid">
+      <div class="help-card help-card-wide">
+        <h4>ACWR (Gabbett 2016)</h4>
+        <p class="help-formula">ACWR = km of the last 7 days ÷ weekly average of the last 28 days</p>
+        <div class="help-scale">
+          <span style="flex:8;background:#7d8a83">&lt; 0.8 low load</span>
+          <span style="flex:5;background:#a6dd5c">0.8 – 1.3 optimal</span>
+          <span style="flex:2;background:#ffbe55">1.3 – 1.5</span>
+          <span style="flex:5;background:#ff5a5f">&gt; 1.5 risk</span>
+        </div>
+        <p class="help-src">Running only: the literature is calibrated on an impact load.</p>
+      </div>
+      <div class="help-card">
+        <h4>Monotony (Foster 1996)</h4>
+        <p class="help-formula">mean ÷ standard deviation of daily km (7 d)</p>
+        <ul><li>Alert above 2: weeks too uniform.</li></ul>
+      </div>
+      <div class="help-card">
+        <h4>Weekly increase</h4>
+        <ul><li>Alert above +15 % vs the previous week (rule of thumb of ~10 %).</li></ul>
+      </div>
+      <div class="help-card">
+        <h4>Cardio load (Edwards TRIMP)</h4>
+        <p class="help-formula">Σ minutes in zone × zone number<small>Z1 × 1 … Z5 × 5</small></p>
+        <ul><li>Run + ride + hike: the heart does not know whether it is pedalling or running.</li></ul>
+      </div>
+      <div class="help-card">
+        <h4>Easy runs and temperature <span class="help-chip help-chip-warn">assumption</span></h4>
+        <ul>
+          <li>Road easy runs of 20 min or more, not very hilly, over 2 years; temperature: hourly weather at the start (Open-Meteo).</li>
+          <li>Efficiency: speed scaled to 75 % of max HR (heart rate reserve), grade-adjusted pace if provided.</li>
+          <li>Fitness effect removed: each easy run is compared with the median of the easy runs of the surrounding 6 weeks. Without this, summer fitness masks the heat.</li>
+          <li>Neutral zone: 5 °C bins within 1.5 points of the best difference; penalty per °C beyond, read as pace at equal HR (s/km) or HR at equal pace (bpm).</li>
+          <li>Cardiac drift: HR / speed ratio of the 2nd half of the easy run over the 1st, warm-up excluded.</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+
+  <!-- ===== Plan ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg></span>
+      <span class="help-title">Plan</span>
+    </summary>
+
+    <h4 class="help-sub" id="help-plan-pipeline-title">How the plan is computed</h4>
+    <p class="help-text">Seven stages, from your data to the checked plan, after <a href="#pp-start" class="pp-jump">your starting point</a>. Click a stage to open its block. <strong>Your data</strong> (blue): read from activities and settings. <strong>Assumptions</strong> (amber): application rules, with source or flagged inference. Underlined terms: hover for the definition, click to go to the Glossary.</p>
+    <div id="help-plan-pipeline" class="pp"></div>
+
+    <div class="pp-stages">
+
+    <!-- ===== Your starting point ===== -->
+    <details class="pp-stage" id="pp-start">
+      <summary><span class="pp-num">0</span> Your starting point <small>what plan knows before stage 1</small></summary>
+      <p class="help-text">Read from activities (Garmin / Strava) and settings. Level: VDOT, MAS, Léger VO2max (3.5 × MAS). "New plan" form: Race, Level, Availability, Layout, Save. No trail or triathlon plans.</p>
+      <div class="pp-lists">
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-data">Your data</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-user"><strong>Recent volume</strong>: km/week, last 4 weeks. Plan starts there.</li>
+            <li class="pe-user"><strong>Recoverable capacity</strong> (<code>fitness/history.py</code>): best 8-week block of last 18 months, discounted by break length. Below it, volume builds fast.</li>
+            <li class="pe-user"><strong>Longest run (30 d)</strong>: start of long runs.</li>
+            <li class="pe-user"><strong>Level</strong> (<code>fitness/aerobic_fitness.py</code>): VDOT = MAS, from reference race time (adjusted to flat) + efficiency (easy-run pace at 80 % max HR via HR reserve, heat removed), or MAS set in settings.</li>
+            <li class="pe-user"><strong>Recent speed</strong>: VDOT of recent fast efforts. Start of quality.</li>
+            <li class="pe-user"><strong>Target time</strong>: gives race pace. Quality paces rise towards it, at plausible progression rate.</li>
+            <li class="pe-user"><strong>Level calibration</strong> (Analysis tab) and <strong>starting endurance</strong> if set.</li>
+          </ul>
+        </div>
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-assume">Application assumptions</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-assume"><strong>Capacity retention after break</strong>: ~68 % at 4 weeks off, 52 % at 8, floor 35 %. Hand-calibrated (Daniels return table, not re-checked).</li>
+            <li class="pe-assume"><strong>Level confidence</strong>: race time weight full 12 weeks, ~1/3 at 6 months, ~1/10 at 1 year; rest from efficiency. Hand-calibrated.</li>
+            <li class="pe-assume"><strong>Heat defaults</strong>: neutral limit 15 °C, 0.2 %/°C loss, cap 1 %/°C.</li>
+            <li class="pe-assume"><strong>Cautious start</strong>: no recent fast effort → quality starts from lower of two values.</li>
+            <li class="pe-assume"><strong>Single MAS</strong> (<code>fitness/level.py</code>): used by plan, prediction, Workouts tab. Garmin VO2max overestimates: not used.</li>
+            <li class="pe-assume"><strong>Plausible progression</strong> (<code>plan/pace_ramp.py</code>): +0.3 VDOT/week below 45, +0.2 at 45-55, +0.12 beyond, 8 % max. Orders of magnitude.</li>
+            <li class="pe-assume"><strong>Gap to close</strong>: target VDOT vs plausible VDOT on race day. Paces capped at target. 5 km to half: gap raises race-pace volume (peak effect at 2-point gap, from build phase, one load week in two). Marathon: pace ramp only.</li>
+            <li class="pe-assume"><strong>Starting endurance</strong> (<code>fitness/endurance.py</code>): predicted share of MAS sustainable over distance, if not set.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== Stage 1: Macro phases ===== -->
+    <details class="pp-stage" id="pp-stage-1">
+      <summary><span class="pp-num">1</span> Macro phases <small>phases, recovery weeks, volume trajectory</small></summary>
+      <p class="help-text">Phases, recovery weeks, weekly volume from recent volume to peak, then taper (<code>plan/periodization.py</code>, <code>plan/volume.py</code>).</p>
+      <div class="help-phases" aria-label="Phases of a preparation">
+        <span style="flex:4;--c:#46b4e6"><strong>Base</strong>volume, short MAS, hills</span>
+        <span style="flex:4;--c:#a6dd5c"><strong>Build</strong>threshold, long MAS</span>
+        <span style="flex:5;--c:#ffbe55"><strong>Specific</strong>race pace, long runs</span>
+        <span style="flex:2;--c:#c86bff"><strong>Taper</strong>2-3 wk</span>
+      </div>
+      <div class="pp-lists">
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-data">Your data</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-user"><strong>Recent volume</strong>, <strong>recoverable capacity</strong>: trajectory start, fast-build ceiling.</li>
+            <li class="pe-user"><strong>Higher block held in last 12 months</strong>: raises peak (+15 % max).</li>
+            <li class="pe-user"><strong>Race date</strong>: prep duration, phase lengths.</li>
+            <li class="pe-user"><strong>Target time</strong>, <strong>runs per week</strong>: peak (3-6 runs marathon, 3-7 short races).</li>
+            <li class="pe-user"><strong>Max km / wk</strong> (optional) and <strong>recovery weeks imposed / removed</strong> (Edit).</li>
+          </ul>
+        </div>
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-assume">Application assumptions</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-assume"><strong>Phases</strong>: proportional to prep; extra weeks go to base. Specific ≈ 55 % of non-taper weeks. Useful prep: half 10-16 weeks, 10 km 8-12, 5 km 6-10 [inference].</li>
+            <li class="pe-assume"><strong>Recovery week</strong>: −20 %, intensity kept, after 3-4 load weeks (3 in specific), never first of a block.</li>
+            <li class="pe-assume"><strong>Increase</strong>: <span data-tune="return_increase" data-fmt="pct">+12 %</span>/week up to capacity, then <span data-tune="above_prior_increase" data-fmt="pct">+5 %</span> (<span data-tune="weekly_increase" data-fmt="pct">+10 %</span> no history). Peak <span data-tune="peak_lead_weeks" data-fmt="weeks">4 weeks</span> before taper, held.</li>
+            <li class="pe-assume"><strong>Peak</strong>: by target time and runs/week (marathon ≈ 55 km at 4 h, 80 km at 3 h, 90 km below 2 h 50), bounded by margin from current volume and prep length.</li>
+            <li class="pe-assume"><strong>Ramp smoothing</strong> (<code>generator.build_plan</code>): single forward pass. Volume really carried bounds next load week (<span data-tune="ramp_max_factor" data-fmt="over">+12 %</span> or <span data-tune="ramp_min_step_km" data-fmt="km">+3 km</span>). Recovery week &lt; 90 % of it.</li>
+            <li class="pe-assume"><strong>Taper</strong>: marathon <span data-tune="taper_weeks" data-fmt="weeks" data-goal="marathon">3 weeks</span> (−18, −39, −65 %), half −25, −50 %, 10 km / 5 km −15, −40 %. Intensity kept (Mujika &amp; Padilla 2000, Bosquet 2007). 10 km: no specific study.</li>
+            <li class="pe-assume"><strong>Low volume</strong> (5 km, 10 km, half; below ~25 / 28 / 34 km/week): lower minimums, long-run floor 40 / 45 / 60 min, short warm-up (<code>plan/road_goals.py</code>).</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== Stage 2: Week budget ===== -->
+    <details class="pp-stage" id="pp-stage-2">
+      <summary><span class="pp-num">2</span> Week budget <small>capacity, long run, quality budget, easy-run envelope</small></summary>
+      <p class="help-text">Per week: long run, quality slots, km budget per slot, easy-run envelope. Week capacity feeds back to stage 1 (<code>plan/long_runs.py</code>, <code>plan/generator.py</code>).</p>
+      <div class="pp-lists">
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-data">Your data</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-user"><strong>Longest run</strong>: last 30 days, then 4 previous plan weeks.</li>
+            <li class="pe-user"><strong>Runs per week</strong>, <strong>quality workouts per week</strong> (0-3; 3rd never in taper or recovery week).</li>
+            <li class="pe-user"><strong>Week volume</strong> (stage 1).</li>
+          </ul>
+        </div>
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-assume">Application assumptions</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-assume"><strong>Capacity</strong>: long run + quality (min-max) + easy runs (min-cap). Week unable to carry target lowers later weeks (one pass; residual &gt; 5 % → warning).</li>
+            <li class="pe-assume"><strong>Long run</strong>: ~<span data-tune="long_share" data-fmt="pct">30 %</span> of volume (<span data-tune="long_share_peak" data-fmt="pct" data-goal="marathon">40 %</span> specific), ≤ <span data-tune="long_step" data-fmt="pct">110 %</span> of longest of last 4 weeks (Garmin-RUNSAFE: +10 % over 30-day longest = more injuries). One in two fully easy; recovery, taper, test, race weeks easy.</li>
+            <li class="pe-assume"><strong>Quality budget</strong>: 2 slots (1 below 35 km/week or ≤ 3 runs; 5 km-half keep 2), together ≤ 40 % of volume. Budget includes warm-up / cool-down.</li>
+            <li class="pe-assume"><strong>Easy-run envelope</strong>: min 30 min marathon (28 half, 25 else); cap 25 % of week, 80 % of long run, 20 km.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== Stage 3: Week training needs ===== -->
+    <details class="pp-stage" id="pp-stage-3">
+      <summary><span class="pp-num">3</span> Week training needs <small>domain + dose per quality slot</small></summary>
+      <p class="help-text">Need = (domain, role, target dose) (<code>plan/needs.py</code>). Quality workouts are dosed structures, not fixed library entries.</p>
+      <div class="pp-lists">
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-data">Your data</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-user"><strong>Goal</strong> (distance or maintenance), <strong>level class</strong> (from target time), <strong>pace ramp</strong> (target vs plausible level), <strong>test races option</strong>.</li>
+          </ul>
+        </div>
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-assume">Application assumptions</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-assume"><strong>Emphasis</strong>: table below. 5 / 10 km: race pace one week in two from build. Sources: Daniels, Pfitzinger, Hansons, McMillan, French plans.</li>
+            <li class="pe-assume"><strong>Role</strong>: develop (first occurrence), progress (dose rises), sustain (specific), maintain (taper / recovery: dose cut, intensity kept).</li>
+            <li class="pe-assume"><strong>Target dose</strong>: level factor × (low + (peak − low) × ramp(w)). Factor 0.7 / 0.85 / 1. Recovery × 0.65; taper: fixed or shortest workouts, no dose window. Values: dosing table.</li>
+            <li class="pe-assume"><strong>Race-pace totals</strong> [inference, no source]: ~110 km at marathon pace over last 10 weeks, 30-50 km half, 15-24 km 10 km.</li>
+            <li class="pe-assume"><strong>Pace slots</strong>: half / marathon long run carries race-pace blocks from late build; counts as week's quality (stage 6).</li>
+            <li class="pe-assume"><strong>Test races</strong>: replace long run, light quality kept. 10 km + half before marathon, 10 km before half, 5 km before 10 km. Read with Riegel (1.06): predicted ≤ goal kept, ≤ +2 % paces realigned, else aim predicted. Riegel optimistic for amateurs (Vickers &amp; Vertosick 2016).</li>
+          </ul>
+        </div>
+      </div>
+      <table class="info-table">
+        <thead><tr><th>Goal</th><th>Base</th><th>Build</th><th>Specific</th><th>Taper</th></tr></thead>
+        <tbody>
+          <tr><td>Marathon</td><td>short MAS, hills</td><td>threshold, long MAS</td><td>marathon pace (weekday + long run), threshold</td><td>MP reminder, threshold</td></tr>
+          <tr><td>Half marathon</td><td>short MAS, hills</td><td>threshold, long MAS</td><td>half pace, threshold (MAS every other week)</td><td>half pace, threshold</td></tr>
+          <tr><td>10 km</td><td>threshold, hills, fartlek</td><td>threshold, VO2max (short MAS fading out)</td><td>10 km pace, long MAS / threshold</td><td>10 km pace, threshold</td></tr>
+          <tr><td>5 km</td><td>threshold, hills, fartlek</td><td>threshold, VO2max</td><td>5 km pace, long MAS</td><td>5 km pace</td></tr>
+        </tbody>
+      </table>
+    </details>
+
+    <!-- ===== Stage 4: Workout structure selection ===== -->
+    <details class="pp-stage" id="pp-stage-4">
+      <summary><span class="pp-num">4</span> Workout structure selection <small>library structure valid for the domain</small></summary>
+      <p class="help-text">Picks library structure (rep type, rep range, recovery rule) whose rep range meets domain range (<code>workouts/structures.py</code>, <code>plan/sessions.py</code>).</p>
+      <div class="pp-lists">
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-data">Your data</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-user"><strong>Structures already used</strong>, <strong>level class</strong> (minimum level for some), <strong>mix alternatives per week</strong> (0-3).</li>
+          </ul>
+        </div>
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-assume">Application assumptions</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-assume"><strong>Domain-valid reps</strong>: 1000 m valid at MAS, 5 km, 10 km, threshold; not marathon pace (starts ~3 km).</li>
+            <li class="pe-assume"><strong>Rotation</strong>: least used first; no repeat within 2 weeks; no shared main rep format in a week.</li>
+            <li class="pe-assume"><strong>Reps follow phase</strong>: short early, long later.</li>
+            <li class="pe-assume"><strong>Fallback</strong>: nothing fits budget → shortest structure at minimum dose, warning. If the minimum volume of the week's runs exceeds the target by more than 6 % + 1 km (low cap for the number of runs), the 2nd quality workout becomes an easy run, with a week warning.</li>
+            <li class="pe-assume"><strong>10 km, short MAS</strong>: all weeks in the first 35 % of build + specific, every other week until 70 %, none after (speed early, race pace later). Marathon and half: none after base.</li>
+            <li class="pe-assume"><strong>Warnings</strong>: any constraint or request not met is flagged on the week (volume above target or cap, 2nd quality dropped, 3 consecutive hard workouts) or on the plan (short preparation: below 6 / 8 / 10 / 12 weeks for 5 / 10 / 21 / 42 km).</li>
+            <li class="pe-assume"><strong>Not yet structures</strong>: speed, some hills, mixed workouts stay library entries (<code>workouts/library.py</code>).</li>
+            <li class="pe-assume"><strong>Canova race-pace entries</strong> (advanced level): 6 × 2 km at marathon pace (1 km recovery) for the marathon; 4 × 2 km at half marathon pace, adapted by inference, for the half marathon. Both are in the draw of the race-pace workout of the specific block.</li>
+            <li class="pe-assume"><strong>Mix alternative</strong>: multi-pace workout, same dominant stimulus, under a quality workout (Mona / Kenyan fartlek, 5-3-1, Hansons 6-4-2, Bangsbo 10-20-30, Canova). Not in recovery or taper weeks.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <!-- ===== Stage 5: Workout dosing ===== -->
+    <details class="pp-stage" id="pp-stage-5">
+      <summary><span class="pp-num">5</span> Workout dosing <small>reps, rep length, recovery, load index B</small></summary>
+      <p class="help-text">Sizes structure to domain, pace, budget (<code>plan/dosing.py</code>). Sized to budget, not trimmed after. Example: threshold 28 min half marathon → 6 × 1000 m, r 1'; marathon threshold 30 min → 4 × 2000 m, r 90".</p>
+      <div class="pp-lists">
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-data">Your data</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-user"><strong>VDOT / MAS</strong>, <strong>paces</strong> (% MAS), <strong>target time</strong> (race paces), <strong>weekly volume</strong> (caps), <strong>slot budget</strong> and <strong>target dose</strong> (stages 2-3).</li>
+          </ul>
+        </div>
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-assume">Application assumptions</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-assume"><strong>Rep length</strong>: usual values within structure ∩ domain bounds (200-3000 m; 30 s-20'). Phase length first.</li>
+            <li class="pe-assume"><strong>Reps</strong>: round(target work ÷ rep work), within structure range. <strong>Recovery</strong>: structure rule (Daniels work : recovery, cruise short).</li>
+            <li class="pe-assume"><strong>Warm-up / cool-down</strong>: 15 + 10 min (10 + 5 low volume).</li>
+            <li class="pe-assume"><strong>Fit to budget</strong>: fewer reps, then shorter reps, never below domain minimum, else other structure.</li>
+            <li class="pe-assume"><strong>Ranges</strong>: dosing table; orders of magnitude, mostly inference. Beginner = 0.7 × range start.</li>
+            <li class="pe-assume"><strong>Weekly caps</strong> (Daniels, secondary): session work ≤ 10 % of weekly volume at threshold (tempo ≤ 20 min), ≤ 8 % at I pace, ≤ 10 km. R pace caps not verified, not used.</li>
+            <li class="pe-assume"><strong>Progression</strong>: ≤ +15 %/load week for same structure.</li>
+            <li class="pe-assume"><strong>Target pace</strong>: rounded down to the second (3 h = 4:15/km).</li>
+            <li class="pe-assume"><strong>Load index B</strong>: workout cost for week balance (below). Quality B ≤ share of week B; ties go to closest target B.</li>
+          </ul>
+        </div>
+      </div>
+      <div id="pp-slot-dosing"></div>
+      <div id="pp-slot-loadb"></div>
+    </details>
+
+    <!-- ===== Stage 6: Assembly ===== -->
+    <details class="pp-stage" id="pp-stage-6">
+      <summary><span class="pp-num">6</span> Assembly <small>week layout, easy runs, long-run formats, perceived effort</small></summary>
+      <p class="help-text">Places long run, quality, easy runs on days; easy-run function; long-run format; spreads remaining km within caps (<code>plan/week_layout.py</code>, <code>placement.py</code>, <code>easy_runs.py</code>, <code>long_runs.py</code>, <code>feedback.py</code>). Misfit goes back to trajectory in one pass.</p>
+      <div class="pp-lists">
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-data">Your data</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-user"><strong>Layout</strong> (long / quality / easy run days, template week), strength, bike easy runs.</li>
+            <li class="pe-user"><strong>RPE</strong> (1-10, Foster 2001) per run; last 5 over 14 days vs expected. Perceived load = RPE × min.</li>
+            <li class="pe-user"><strong>Recent runs</strong>, <strong>recovery data</strong> (HRV, sleep, resting HR; score &lt; 45 allows swap), <strong>pain</strong>, <strong>intensity slider</strong>, <strong>edits</strong>.</li>
+          </ul>
+        </div>
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-assume">Application assumptions</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-assume"><strong>Layout</strong>: easy runs far from other runs unless you place them; back-to-back hard days flagged. 3 runs: 2 quality + long. Strength 2×/week (1× taper), never before long run.</li>
+            <li class="pe-assume"><strong>Last days</strong>, by days before race: last specific D-12 marathon (40' MP), D-10 half; long run D-14 / D-7; pace reminder D-5; strides D-2.</li>
+            <li class="pe-assume"><strong>Expected RPE</strong>: easy 2 or 4; long 4 (5 with race pace); quality 7; test race 9.</li>
+            <li class="pe-assume"><strong>RPE adaptation</strong>: at display time, saved plan untouched, quality untouched.</li>
+            <li class="pe-assume"><strong>Slider</strong> effects: table below [inference].</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="help-grid help-grid-spaced">
+      <div class="help-card help-card-full">
+        <h4>Easy runs by function <span class="help-chip help-chip-warn">assumption</span></h4>
+        <p class="help-src"><code>plan/easy_runs.py</code>. Run by feel (RPE); distance given, time estimated. Zones (% MAS): recovery 55-60, base 60-65, aerobic 65-70, VT1 70-75.</p>
+        <table class="info-table">
+          <thead><tr><th>Function</th><th>When</th><th>RPE (% MAS)</th><th>Duration</th></tr></thead>
+          <tbody>
+            <tr><td>Recovery</td><td>day after long run, test race, race</td><td>1-2 (55-60)</td><td>≈ 1.3 × min easy run</td></tr>
+            <tr><td>Assimilation</td><td>day after quality</td><td>1-2 (60-65)</td><td>1.15 × min (hardest) → 1.35 × (lightest)</td></tr>
+            <tr><td>Assimilation</td><td>day before quality; recovery, taper week</td><td>1-2 (60-65)</td><td>≤ 1.4 × min</td></tr>
+            <tr><td>Aerobic development</td><td>away from quality</td><td>3-4 (65-70)</td><td>longest: 1.5 × min, then rest</td></tr>
+            <tr><td>Stride</td><td>≤ 1×/week, day before quality</td><td>1-2 + 6 × 20 s</td><td>like assimilation</td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li>Hard workout next day: −10 %. VT1 never in an easy run.</li>
+          <li>Fill order: minimum for all, development to 1.5 ×, recovery / assimilation, rest within caps. Excess not run.</li>
+          <li><strong>RPE</strong> <span class="pp-tag pp-tag-data">your data</span>: fatigue (gap ≥ +1, two of last three ≥ +2, or pain) → next 9 days recovery / assimilation, −15 %, no strides. Well absorbed (last 3 ≤ expected) → development +10 %.</li>
+        </ul>
+      </div>
+      <div class="help-card help-card-full">
+        <h4>Long run formats <span class="help-chip help-chip-warn">assumption</span></h4>
+        <p class="help-src">Distance fixed (≈ 30 %, +10 % rule); blocks fit inside (<code>plan/long_runs.py</code>).</p>
+        <table class="info-table">
+          <thead><tr><th>Format</th><th>Content</th></tr></thead>
+          <tbody>
+            <tr><td>Easy</td><td>one in two; recovery, taper, test, race weeks</td></tr>
+            <tr><td>Progressive</td><td>half / marathon 65 % base → 20 % aerobic → 15 % VT1; 5 / 10 km 50 / 30 / 20</td></tr>
+            <tr><td>VT1 blocks</td><td>half / marathon 35 / 15 / 20 / 15 / 15 %; 5 / 10 km blocks 2-3 km at 70-75 %</td></tr>
+            <tr><td>Marathon pace blocks</td><td>45 % aerobic → MP block → 20 % aerobic → MP block (6 → 19 km at MP)</td></tr>
+            <tr><td>Threshold blocks</td><td>≈ 2 km blocks, 500 m jog; occasional, not beginners</td></tr>
+            <tr><td>Goal-pace blocks</td><td>second half: 5 km ≈ 0.5 km, 10 km ≈ 1 km, half ≈ 2 km</td></tr>
+            <tr><td>Brisk finish</td><td>VT1 finish (MP for half), 1 km easy</td></tr>
+          </tbody>
+        </table>
+        <table class="info-table">
+          <thead><tr><th>Goal</th><th>Base</th><th>Build</th><th>Specific</th></tr></thead>
+          <tbody>
+            <tr><td>5 / 10 km</td><td>progressive, VT1</td><td>threshold, progressive, brisk finish</td><td>goal pace (short), brisk finish</td></tr>
+            <tr><td>Half</td><td>progressive, VT1</td><td>progressive, VT1</td><td>half pace one in two</td></tr>
+            <tr><td>Marathon</td><td>progressive, VT1</td><td>progressive, VT1</td><td>MP one in two</td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li>Marathon: peak 32-34 km at D-28, then 30 km with 19 km MP at D-21; MP one in two from last 4 build weeks (start 6 km). Half: last 10 weeks, one in two.</li>
+          <li>Dose: intense part ≤ 25 % of run (15 % threshold), × 0.7 / 0.85 / 1; +15 % per new occurrence (4 max).</li>
+          <li>Heavy week (quality day before, 3 qualities, or quality load &gt; 1.15 × strongest of last 4): threshold / race pace → progressive, brisk finish → easy.</li>
+          <li><strong>RPE</strong> <span class="pp-tag pp-tag-data">your data</span>: above expected → intense part halved; accumulated fatigue → all base; well absorbed → +15 %.</li>
+        </ul>
+      </div>
+      <div class="help-card help-card-wide">
+        <h4>Intensity slider <span class="help-chip help-chip-warn">assumption</span></h4>
+        <p class="help-formula">perceived load = RPE × minutes<small>RPE 1-10 (Foster 2001)</small></p>
+        <table class="help-matrix">
+          <thead><tr><th>Slider</th><th>−2</th><th>−1</th><th>0</th><th>+1</th><th>+2</th></tr></thead>
+          <tbody>
+            <tr><td>Volume</td><td>−15&nbsp;%</td><td>−8&nbsp;%</td><td>=</td><td>+5&nbsp;%</td><td>+8&nbsp;%</td></tr>
+            <tr><td>Quality paces</td><td>−1</td><td>−0.5</td><td>=</td><td>+0.5</td><td>+1</td></tr>
+            <tr><td>Other</td><td>2nd quality → easy</td><td>shorter long run</td><td></td><td></td><td>never in taper</td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li>Weekly suggestion: pain or load × 1.35 → −2; load × 1.15, &lt; 60 % workouts done or recovery &lt; 45 → −1; two easy weeks → +1. Current week: provisional from 2 rated workouts, max +1; decreases win. Upcoming weeks only; each change = new version.</li>
+        </ul>
+      </div>
+      </div>
+    </details>
+
+    <!-- ===== Stage 7: Plan check ===== -->
+    <details class="pp-stage" id="pp-stage-7">
+      <summary><span class="pp-num">7</span> Plan check <small>invariants, tests, success estimate</small></summary>
+      <p class="help-text">Automated tests on random and reference plans (<code>tests/</code>), then success estimate (<code>plan/estimate.py</code>, <code>plan/live_estimate.py</code>). Test metrics: see "Test metrics" below.</p>
+      <div class="pp-lists">
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-data">Your data</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-user"><strong>Generated plan</strong> (weeks, workouts, settings, edits), <strong>current level</strong> (re-read at each display; past weeks act through it, not counted twice), <strong>recent volume and history</strong> (marathon: 30 km road run?), <strong>target time</strong> (VDOT vs expected on race day).</li>
+          </ul>
+        </div>
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-assume">Application assumptions</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-assume"><strong>Invariants</strong>: internal quality control, no source (table below).</li>
+            <li class="pe-assume"><strong>Success estimate</strong>: target VDOT vs VDOT expected on race day (level + plausible progression, 8 % max), minus penalties: low volume; marathon without 30 km road run (−2 % VDOT, indicative). Order of magnitude, not a prediction.</li>
+            <li class="pe-assume"><strong>Quality per week</strong> [inference]: progression × 0.4 (none), 0.75 (one), 1 (two), 1.15 (three); recovery weeks neutral.</li>
+            <li class="pe-assume"><strong>Slider</strong>: × 0.7 (−2), 0.85 (−1), 1.05 (+1), 1.1 (+2).</li>
+            <li class="pe-assume"><strong>Average</strong>: factors read per remaining week (<code>week_profile</code>), averaged. Volume acts on sustainable share of MAS, not MAS gain. Follows settings, sliders, edits.</li>
+            <li class="pe-assume"><strong>Remaining weeks only</strong> (<code>plan/live_estimate.py</code>): covered path is in current level. Missed workout of current week counts until level moves.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="help-src">Factors and assumptions also in the estimate gauge bubble (Plan tab).</p>
+    </details>
+
+    <!-- ===== Test metrics ===== -->
+    <details class="pp-stage" id="pp-tests">
+      <summary><span class="pp-num">+</span> Test metrics <small>indicators checked on generated plans</small></summary>
+      <p class="help-text">Two different counts: <strong>plans tested</strong> (generated plans, each one inspected in full) and <strong>automated tests</strong> (pytest functions, <code>tests/</code>). The crosscheck (<code>tests/plan/test_crosscheck.py</code>, <code>scripts/plan_check/invariants.py</code>) builds the plans once, then its tests each read the same plans. Structural indicator = must stay 0. Residual = ceiling set from the measure of 2026-12-01 + margin. CLI report: <code>python scripts/plan_check/cross.py N SEED</code>.</p>
+      <table class="info-table">
+        <thead><tr><th>Crosscheck run (2026-12-02)</th><th>Count</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>Plans tested</td><td>360</td><td>3 seeds × 120 random settings (goal, runs, weeks, start volume, level, cap, quality setting, VDOT, test races, slider): 93 half, 93 5 km, 89 marathon, 85 10 km; 5 to 30 weeks. Built without error: 360.</td></tr>
+          <tr><td>Weeks / workouts inspected</td><td>5,409 / 28,849</td><td>every week and workout of the 360 plans goes through the indicators below</td></tr>
+          <tr><td>Indicators per plan</td><td>16</td><td>10 structural + 6 residual (table below shows 15 rows: the 2 "planned above target" variants share one row)</td></tr>
+          <tr><td>Plan-level checks</td><td>5,760</td><td>360 plans × 16 indicators</td></tr>
+          <tr><td>Violations found</td><td>1</td><td>1 residual, in 1 plan (<code>taper_not_decreasing</code>, see below): 359 of 360 plans have no violation; all structural indicators at 0</td></tr>
+          <tr><td>Automated tests (pytest)</td><td><!--tests-crosscheck-->18<!--/tests-crosscheck--> of <!--tests-total-->542<!--/tests-total--></td><td>a different unit from the plans: 18 pytest tests (16 indicators + plans built + no unknown indicator) read the same 360 plans, built once; the other <!--tests-other-->524<!--/tests-other--> tests (all suites: Help &rsaquo; Tests) do not use these plans</td></tr>
+        </tbody>
+      </table>
+      <table class="info-table">
+        <thead><tr><th>Indicator</th><th>Checks</th><th>Tolerance</th><th>Bound</th><th>Plans passing</th></tr></thead>
+        <tbody>
+          <tr><td>bad_km</td><td>run km &gt; 0 and not NaN</td><td>–</td><td>0</td><td>360/360</td></tr>
+          <tr><td>pace_insane</td><td>workout pace in 150-600 s/km</td><td>–</td><td>0</td><td>360/360</td></tr>
+          <tr><td>too_many_runs</td><td>run days ≤ runs/week (+1 with 3 qualities)</td><td>race and test weeks skipped</td><td>0</td><td>360/360</td></tr>
+          <tr><td>session_after_race</td><td>no running workout after race date</td><td>–</td><td>0</td><td>360/360</td></tr>
+          <tr><td>no_race_on_date</td><td>race placed on its date</td><td>–</td><td>0</td><td>360/360</td></tr>
+          <tr><td>long_too_long</td><td>long run ≤ 24 / 28 / 32 / 38 km (5 km / 10 km / half / marathon)</td><td>–</td><td>0</td><td>360/360</td></tr>
+          <tr><td>long_gt_50pct</td><td>long run ≤ 50 % of week (60 % with 3 runs)</td><td>weeks ≥ 25 km (≥ 40 km marathon); no test or race week</td><td>0</td><td>360/360</td></tr>
+          <tr><td>taper_above_peak</td><td>taper volume ≤ load-week peak</td><td>–</td><td>0</td><td>360/360</td></tr>
+          <tr><td>volume_jump</td><td>load week ≤ +20 % over previous (or ≤ +5 km)</td><td>taper, recovery, test, race weeks skipped</td><td>0</td><td>360/360</td></tr>
+          <tr><td>planned_vs_sessions</td><td>planned km = sum of session km</td><td>±8 % or 2 km; taper, test, race weeks skipped</td><td>0</td><td>360/360</td></tr>
+          <tr><td>hard_adjacent</td><td>no hard (Q / T / L) workouts on consecutive days</td><td>ignored with 3 qualities and in race week</td><td>≤ 2</td><td>360/360</td></tr>
+          <tr><td>cap_exceeded</td><td>week ≤ Max km / wk</td><td>+5 % and +3 km</td><td>0</td><td>360/360</td></tr>
+          <tr><td>planned_gt_target</td><td>planned km ≤ target (also with cap)</td><td>+6 % + 1 km, and 3 km beyond</td><td>≤ 2 (0 with the cap)</td><td>360/360</td></tr>
+          <tr><td>long_jump</td><td>long run ≤ 1.35 × previous (or ≤ +3 km)</td><td>after a week bounded by ramp; recovery, test weeks skipped</td><td>≤ 2</td><td>360/360</td></tr>
+          <tr><td>taper_not_decreasing</td><td>taper weeks decreasing</td><td>+2 %; race Mon-Wed ignored</td><td>≤ 2</td><td class="pp-case" title="Seed 5. Marathon, 3 runs/week, 8 weeks (9 calendar weeks: the minimum), start 45 km, advanced, 3 qualities, race on a Sunday.&#10;Taper W7 / W8 / race week: 26 / 28 / 16 km.&#10;Cause: W7 nominal 38 km, but 3 runs carry 26 km (long run shortened to 12.5 km at D-14); W8 keeps its nominal 31 km, capped at 28 by its runs.&#10;Extreme case: very short marathon prep, taper = 3 of 9 weeks. Kept as is.">359/360</td></tr>
+        </tbody>
+      </table>
+      <p class="help-src">Plans passing: plans of the 360 without violation of the indicator. Hover a value below 360/360 for the failing case. Residual cause: Sunday marathon with taper volume capped by previous achievable week (26 → 28 km). A cap too low for the runs now drops the 2nd quality workout (week warning).</p>
+    </details>
+
+    <!-- ===== Updates ===== -->
+    <details class="pp-stage" id="pp-updates">
+      <summary><span class="pp-num">+</span> Updates, saved plans, tracking <small>after the plan is computed</small></summary>
+      <div class="pp-lists">
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-data">Your data</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-user"><strong>Synced runs</strong>: "Update › From performed workouts" recomputes upcoming weeks (preview, then new version); "Update › With new options" and "Update › With new generation parameters" regenerate them with other options or the current Tuning values.</li>
+            <li class="pe-user"><strong>Edits</strong> (<code>plan/overrides.py</code>, <code>web/static/plan_edit.js</code>): drag and drop (past week too, same-week swap), change type, add workout, usual days, workouts per week, per-week slider, recovery week. Day and type kept at update; impossible edit dropped with note.</li>
+            <li class="pe-user"><strong>Tracking</strong> (<code>plan/tracking.py</code>): planned run paired with run done; km gap, pace gap (quality only), early / late day.</li>
+            <li class="pe-user"><strong>Missed workouts</strong>: 3 of 7 days or whole week → shift one week, resume gently (−1), or skip.</li>
+            <li class="pe-user"><strong>Start in the past</strong> (12 weeks max); <strong>maintenance</strong> (4-16 weeks, saveable).</li>
+            <li class="pe-user"><strong>Detected type</strong> (<code>fitness/run_type.py</code>): easy, long, intervals, threshold, race, from structure, training effect, time in Z4-Z5. Edits stored by date.</li>
+          </ul>
+        </div>
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-assume">Application assumptions</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-assume"><strong>Not saved</strong>: recomputed at each opening. Saving freezes progression and volume trajectory; sync does not change it.</li>
+            <li class="pe-assume"><strong>Update</strong>: preview; changes → "Confirm" = new version; else "Recalibrate computation date".</li>
+            <li class="pe-assume"><strong>Volume only decreases</strong>: &lt; 75 % of planned over 2 weeks, then <span data-tune="weekly_increase" data-fmt="pct">+10 %</span>/week back. To aim higher, new plan.</li>
+            <li class="pe-assume"><strong>Versions</strong> (<code>plan/versions.py</code>): last 20; restore = new version.</li>
+            <li class="pe-assume"><strong>Pairing</strong>: same day, then day before / after (run of 50-200 % of planned km). Done ≥ 75 %, partial 25-75 %, missed &lt; 25 %; today pending.</li>
+            <li class="pe-assume"><strong>Adherence</strong>: per week, plan, last 4 weeks; km capped at planned. Strength, cycling not tracked.</li>
+            <li class="pe-assume"><strong>Reorganising</strong>: current / past week within itself; no move to another week.</li>
+            <li class="pe-assume"><strong>Recovery &lt; 45</strong>: hard workout today swaps with next easy run.</li>
+          </ul>
+        </div>
+      </div>
+      <ul>
+        <li><strong>Workout detail</strong> (<code>web/static/plan_session.js</code>, <code>plan/session_detail.py</code>, <code>fitness/laps.py</code>): click = structure, alternatives, export; past workout: laps from FIT, reps vs plan.</li>
+        <li><strong>Display</strong> (<code>plan/sessions.py</code>): training notation (<code>1'30</code>, <code>30"</code>, <code>@4:15</code>, <code>r</code>; recup, Base endur., Aerobic endur., VT1, Thresh., 42K, 21K, 10K, 5K, I, R; French in Help › Language); repeats grouped; pace at first occurrence.</li>
+        <li><strong>Export</strong> (<code>plan/export.py</code>, <code>workouts/fit_export.py</code>): .zip of upcoming workouts: one .fit per run, <code>plan.ics</code>, <code>plan.txt</code>. Copy .fit to watch via USB (<code>GARMIN/NewFiles</code>). Garmin Connect has no workout import; direct send needs Training API (Business only). Old plan: "Update › From performed workouts" first. Single workout: <code>POST /api/workouts/fit</code>.</li>
+      </ul>
+    </details>
+
+    <!-- ===== Intensity distribution ===== -->
+    <details class="pp-stage" id="pp-intensity">
+      <summary><span class="pp-num">+</span> Intensity distribution <small>reading of the plan, no effect on construction</small></summary>
+      <p class="help-text">Km per pace family, week by week (<code>plan/intensity.py</code>). Display only.</p>
+      <div class="pp-lists">
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-data">Your data</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-user"><strong>Planned km per pace family</strong>; <strong>marathon pace</strong> ≈ 78 % MAS, ≈ 89 % threshold speed.</li>
+          </ul>
+        </div>
+        <div class="pp-list">
+          <h5><span class="pp-key pp-key-assume">Application assumptions</span></h5>
+          <ul class="plan-explain-list">
+            <li class="pe-assume"><strong>Endurance</strong>: easy, long, warm-up, recovery. <strong>Race pace</strong>: goal pace (marathon also MP − 6 s/km, fartlek at MP). <strong>Threshold</strong>: sub-threshold, threshold, in-between paces. <strong>MAS / speed</strong>: faster than race pace, hills, Yasso. Test races: speed to 10 km, threshold beyond.</li>
+            <li class="pe-assume"><strong>Marathon</strong>: threshold every week from build; MAS short in base, longer in build, every other workout in specific.</li>
+            <li class="pe-assume"><strong>Guide, 2 quality/week</strong> [inference]: 10 km base threshold 70 / hills 30, build 50 / 50 VO2max, specific 10 km pace 50 / VO2max 30 / threshold 20; half base 80 / 20, build 60 / 40, specific half pace 50 / threshold 40 / VO2max 10.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+
+    <div id="pp-slot-limits"></div>
+
+    <details class="pp-stage" id="pp-sources">
+      <summary><span class="pp-num">+</span> Sources <small>books, papers, links</small></summary>
+        <p class="help-src">Links opened in the browser. What each source brings to the displayed plan: "How this plan is computed", under the plan. Book figures (Pfitzinger, Daniels, Hansons) come from secondary summaries, not from the books.</p>
+        <div id="help-plan-sources"></div>
+        <p class="help-src">Cited in the code only, not re-checked: Swain &amp; Leutholtz 1997 / Karvonen, Mujika &amp; Padilla 2000, Vickers &amp; Vertosick 2016, Daniels' return-to-training table. Also used by the pipeline design: Billat 2001, Casado 2021-2023, Bakken (Norwegian method).</p>
+    </details>
+
+    </div><!-- /pp-stages -->
+
+  </details>
+
+  <!-- ===== Goals ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.5"/></svg></span>
+      <span class="help-title">Goals</span>
+    </summary>
+    <div class="help-grid">
+      <div class="help-card">
+        <h4>Road records</h4>
+        <ul>
+          <li>5 km, 10 km, half marathon and marathon: fastest segment over the distance, even in the middle of a run. Marathon empty as long as no 42.2 km road run is detected.</li>
+          <li>Courses with more than 25 m/km of elevation gain excluded.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Projection (Riegel) <span class="help-chip help-chip-warn">assumption</span></h4>
+        <p class="help-formula">T₂ = T₁ × (D₂ ÷ D₁)^1.06<small>Riegel 1981; exponent 1.06 assumed the same for everyone</small></p>
+        <ul>
+          <li>Basis: the most recent record less than a year old (5 km, 10 km, half marathon or marathon).</li>
+          <li>Gives the other distances, in a collapsed menu under the records.</li>
+          <li>Optimistic for the marathon in amateurs with little endurance (Vickers &amp; Vertosick 2016).</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Races</h4>
+        <ul>
+          <li>Upcoming race: name, date, distance and goal as free text ("sub 1h40", "finish").</li>
+          <li>Added from this tab or with a click on a calendar day.</li>
+          <li>Offered as a target in the "New plan" form (date and distance taken over).</li>
+          <li>A past race is collapsed, not deleted.</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+
+  <!-- ===== Health ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg></span>
+      <span class="help-title">Health</span>
+    </summary>
+    <div class="help-grid">
+      <div class="help-card help-card-wide">
+        <h4>Recovery score (0-100)</h4>
+        <p class="help-text"><span class="help-chip help-chip-warn">Garmin API sync required</span> HRV, sleep, Body Battery and resting HR come from the Garmin API; with Strava, the tab stays empty.</p>
+        <div class="help-bar" aria-label="Signal weights">
+          <span style="flex:35;background:#46b4e6">HRV 35 %</span><span style="flex:25;background:#a6dd5c">Sleep 25 %</span>
+          <span style="flex:20;background:#ffbe55">Body Battery 20 %</span><span style="flex:20;background:#ff7a59">Resting HR 20 %</span>
+        </div>
+        <ul>
+          <li>Overnight HRV vs your usual zone (Plews 2013).</li>
+          <li>Sleep: Garmin score, otherwise duration vs 8 h.</li>
+          <li>Resting HR vs its 30-day median: −15 points per bpm beyond +1.</li>
+          <li>Missing signal: its weight is spread over the others.</li>
+        </ul>
+        <div class="help-chips"><span class="help-chip hm-good">≥ 70 ready</span><span class="help-chip hm-warn">45 – 69 moderate</span><span class="help-chip hm-bad">&lt; 45 rest</span></div>
+        <p class="help-src">Inspired by Garmin "Training Readiness".</p>
+      </div>
+    </div>
+  </details>
+
+  <!-- ===== Workouts ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="5" r="2"/><path d="M6 11l4-3 4 2 2 3h3M11 9l-1 6-4 5M10 15l4 2 1 4"/></svg></span>
+      <span class="help-title">Workouts</span>
+    </summary>
+    <div class="help-grid">
+      <div class="help-card">
+        <h4>Pace basis</h4>
+        <ul>
+          <li>By default: MAS from your best race times.</li>
+          <li>Or: estimated VO2max, entered VO2, entered MAS.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Specific guides</h4>
+        <ul>
+          <li>30/30 at 105 % MAS.</li>
+          <li>Yasso 800: time per 800 m = predicted marathon time (h:mm → min:s).</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Sources</h4>
+        <ul>
+          <li>Daniels' Running Formula, Pfitzinger (Advanced Marathoning), Hansons.</li>
+          <li>Helgerud 2007 (4 × 4 min), French plans, Kiprun plans.</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+
+  <!-- ===== Strength ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v10M4 9v6M17 7v10M20 9v6M7 12h10"/></svg></span>
+      <span class="help-title">Strength</span>
+    </summary>
+    <div class="help-grid">
+      <div class="help-card">
+        <h4>How it works</h4>
+        <ul><li>Choose the muscles, the equipment and your level: matching exercises and template workouts.</li></ul>
+      </div>
+      <div class="help-card help-card-wide">
+        <h4>Sources</h4>
+        <ul>
+          <li>Blagrove 2018: heavy strength training and plyometrics improve running economy.</li>
+          <li>Støren 2008 (heavy half squat), Alfredson 1998 (eccentric calf), van der Horst 2015 (Nordic hamstring).</li>
+          <li>Harøy 2019 (Copenhagen), McGill (core bracing), Fredericson (hip abductors).</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+
+  <!-- ===== Tuning ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h8M17 6h2M5 12h2M11 12h8M5 18h10M19 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
+      <span class="help-title">Tuning</span>
+    </summary>
+    <div class="help-grid">
+      <div class="help-card">
+        <h4>How it works</h4>
+        <ul>
+          <li>Table of the rules of the plan generation: what it is, effect of a higher / lower value, default, your value.</li>
+          <li>Saved automatically; applies to the plans generated afterwards.</li>
+          <li><strong>A saved plan keeps its values</strong>, and so do its updates (new version, sync, recalibration).</li>
+          <li>Outside the advised range: accepted, flagged on the plan. Outside the allowed range: refused.</li>
+          <li><strong>Presets</strong>: Cautious, Default or Ambitious replace the whole tuning (volume growth, peak, quality dose), after confirmation.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>What can be tuned</h4>
+        <ul>
+          <li>Macro phases: taper, peak volume, weekly increase, recovery week, specific block length.</li>
+          <li>Week budget: long run share, distances and progression.</li>
+          <li>Week training needs: quality workout size, speed work frequency, dose.</li>
+          <li>Advanced: taper volumes of the 5 km / 10 km / half (W-1, race week), peak volume of the short races, easy run limits, threshold and long-MAS caps per session, variants kept per workout structure.</li>
+          <li>Workout categories of Q1 and Q2 for each goal and phase.</li>
+          <li>Pace zones: range of each intensity in % of MAS (recovery, endurance, marathon, threshold, VO2max...), used to render the workouts of a plan. The Workouts tab keeps the default zones.</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Not tunable yet</h4>
+        <ul>
+          <li>Taper volume factors, volume of the short races by level, easy run limits, workout dosing ladders.</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+
+  <!-- ===== Database ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg></span>
+      <span class="help-title">Database</span>
+    </summary>
+    <div class="help-grid">
+      <div class="help-card">
+        <h4>Content</h4>
+        <ul>
+          <li>Synced and imported activities, most recent first; more load as you scroll.</li>
+          <li><strong>Source</strong> column: <em>Sync</em> with the service it came from (Garmin, Strava), or <em>Import</em> for an activity added from a file.</li>
+          <li>Stored on your computer (SQLite database, <code>private/</code> folder, never shared).</li>
+        </ul>
+      </div>
+      <div class="help-card">
+        <h4>Sync</h4>
+        <ul>
+          <li><strong>Progress</strong>: the Sync button shows the share of the history period read (Syncing N %), then the share of the GPS tracks of older activities downloaded (also shown as Syncing N %; a limited batch per sync, due to API limits, explained in the button tooltip).</li>
+          <li><strong>Interruption</strong>: a sync stopped by the source quota or a network error keeps what it read (saved every 50 activities) and resumes from the latest activity at the next one. A longer history period reads the older activities again.</li>
+          <li><strong>Unreadable track</strong> (corrupt FIT, GPX or zip file): the run is marked "no GPS" and is not requested again; the sync goes on.</li>
+          <li><strong>Heart rate zones</strong>: kept 7 days. An account without zones, or a failed refresh, is not asked again for 7 days, respectively 10 minutes; the zones already stored remain in use.</li>
+          <li><strong>Heart rate streams</strong> (Analysis tab): at most 8 downloads per request, 30 s each. The other runs are estimated from their average heart rate, then filled in by the next requests.</li>
+          <li><strong>Strava connection</strong>: the return address is checked (OAuth <code>state</code>), a forged or expired one is refused. A failed or cancelled authorisation shows its reason in the connection card. The connected status reads the stored token, without a network call.</li>
+          <li><strong>Garmin</strong>: a second refusal of the token (401) gives the message to check the key.</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+
+  <!-- ===== Tests ===== -->
+  <details class="help-section" id="help-tests-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg></span>
+      <span class="help-title">Tests</span>
+    </summary>
+    <p class="help-text">Automated tests (pytest, <code>tests/</code>) guard the computations, the routes and the plan generation, so that a change that breaks a result is caught before it reaches the interface. Run them with <code>.venv\Scripts\python -m pytest</code> (about one minute). They never read your data: each suite builds its own temporary database from fixed synthetic activities, outgoing requests (Garmin, Strava, weather, map tiles, Ollama) are disabled, and a missing prerequisite (SQLAlchemy, Chrome) skips the suite instead of failing it. The indicators checked on the generated plans are in Help &rsaquo; Plan &rsaquo; Test metrics.</p>
+    <div class="help-text">
+      <!-- tests-catalog:start -->
+      <p class="help-text"><strong>542 tests</strong> in 22 files, in 9 areas. Written by <code>scripts/test_catalog.py</code> from the test files: each test has a one-line description, and the Help is checked against the tests by <code>tests/test_help_catalog.py</code>.</p>
+      <table class="info-table tests-table"><thead><tr><th>Area</th><th>Tests</th><th>Guards; how it runs</th></tr></thead><tbody><tr><td>Plan generation</td><td>287</td><td>the plan pipeline: volume, needs, dosing, assembly, warnings, and the crosscheck of 360 random plans; pure functions and generated plans, no database</td></tr><tr><td>Fitness computations</td><td>24</td><td>level, paces, load, form, predictions; formulas, then a seeded temporary database (12 weeks of runs and one reference race)</td></tr><tr><td>Routes</td><td>171</td><td>every HTTP route of the application: status, effect of the writes, structure of the responses; one seeded temporary database, network disabled, source not configured</td></tr><tr><td>Sync</td><td>1</td><td>Garmin and Strava sync under quota errors, interruption and resume; temporary database, simulated source</td></tr><tr><td>Import</td><td>9</td><td>activity files (.gpx, .tcx, .zip, .gz) stored like synced activities, kept by a sync, never counted twice; temporary database, generated files</td></tr><tr><td>Reset</td><td>6</td><td>the Reset button empties private/ except the backup, the demo database and .gitkeep; a file still in use is deleted at the next start; temporary folder</td></tr><tr><td>Architecture</td><td>2</td><td>no import cycle between the files or the folders of app/; reads the source files</td></tr><tr><td>Interface</td><td>38</td><td>scroll smoothness of the longest page, and that every JavaScript file parses; headless Chrome or Edge (scroll test), Node.js (syntax test); skipped without them</td></tr><tr><td>Documentation</td><td>4</td><td>this Help section against the tests; reads the test files and the Help</td></tr></tbody></table>
+      <h4 class="help-sub tests-area">Plan generation</h4>
+      <p class="help-text"><strong><code>tests/plan/test_crosscheck.py</code></strong> &middot; 18 tests &middot; Crosscheck: invariants over seeded random plans (scripts/plan_check/invariants.py, CLI: cross.py).</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_all_plans_generated</code></td><td>1</td><td>The 360 plans are built without error.</td></tr><tr><td><code>test_structural_indicator_is_zero</code></td><td>10</td><td>Each of the 10 structural indicators is zero over the 360 plans.</td></tr><tr><td><code>test_residual_below_ceiling</code></td><td>6</td><td>Each of the 6 residual indicators stays under its ceiling.</td></tr><tr><td><code>test_no_unknown_indicator</code></td><td>1</td><td>No indicator outside the documented list.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/plan/test_dosing.py</code></strong> &middot; 10 tests &middot; Dosing of the workout structures and load index B (Help › Plan, stages 4-5, § 4).</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_every_structure_has_variants_at_its_level</code></td><td>1</td><td>Each workout structure has at least one dosed variant, whatever the VDOT bucket.</td></tr><tr><td><code>test_variants_respect_domain_bounds</code></td><td>1</td><td>Dosed variants stay within the bounds of their structure (number of reps, sets, rep length).</td></tr><tr><td><code>test_no_race_pace_rep_outside_its_domain</code></td><td>1</td><td>No short reps at marathon pace (1000 m at MP has no purpose): at least 3 km.</td></tr><tr><td><code>test_replaced_library_entries_exist</code></td><td>1</td><td>The library entries replaced by a dosed structure exist in the library.</td></tr><tr><td><code>test_variant_id_roundtrip</code></td><td>1</td><td>A variant id (for example thr-time:4x480) rebuilds the right workout; malformed ids are refused.</td></tr><tr><td><code>test_load_index_orders_sessions_like_coaching_practice</code></td><td>1</td><td>Load index B orders threshold, intervals, short reps and easy run as coaching practice does.</td></tr><tr><td><code>test_easy_run_never_exceeds_quality_of_same_duration</code></td><td>1</td><td>An easy run never has a load index above a quality workout of the same duration.</td></tr><tr><td><code>test_quality_load_ignores_endurance</code></td><td>1</td><td>The quality load counts the quality blocks only (3 x 10 min at threshold = 30).</td></tr><tr><td><code>test_rotation_turns_on_structures_not_sizes</code></td><td>1</td><td>Successive picks differ by structure, not only by size.</td></tr><tr><td><code>test_pool_replaces_fixed_entries_by_dosed_variants</code></td><td>1</td><td>The workout pool offers dosed variants instead of the fixed library entries; the library stays available for a manual choice.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/plan/test_load_balance.py</code></strong> &middot; 7 tests &middot; Week balance based on the load index B (Help › Plan, section 4).</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_session_view_carries_load_index</code></td><td>1</td><td>A workout view carries its load index B (quality part not above the total).</td></tr><tr><td><code>test_session_load_uses_b_for_quality_and_old_formula_without_it</code></td><td>1</td><td>The session load uses load index B for a quality workout, and the former formula when it is missing.</td></tr><tr><td><code>test_quality_loads_never_mix_units</code></td><td>1</td><td>A week never mixes load index B and the former formula.</td></tr><tr><td><code>test_test_session_has_load_index</code></td><td>1</td><td>A test race carries a load index.</td></tr><tr><td><code>test_week_quality_b</code></td><td>3</td><td>The quality load of each week equals the sum of its quality workouts, over several profiles.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/plan/test_needs.py</code></strong> &middot; 21 tests &middot; Dose ramp along the phase (Help › Plan, stage 3).</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_week_progress_is_monotone_and_bounded</code></td><td>16</td><td>Progress along a phase stays within 0-1 and never decreases over the load weeks.</td></tr><tr><td><code>test_week_progress_edges</code></td><td>1</td><td>Progress at the edges of a phase: first week, recovery week, last week.</td></tr><tr><td><code>test_dose_factor</code></td><td>1</td><td>Dose factor: 1 in a load week and in a taper week (no dose applies), 0.65 in a recovery week.</td></tr><tr><td><code>test_dose_window_formula</code></td><td>1</td><td>Dose window = level factor x position in the dose range x week factor, +/- 20 %.</td></tr><tr><td><code>test_variants_window_filters_threshold_and_keeps_race_pace</code></td><td>1</td><td>A dose window matching nothing keeps the closest variants (at least 4 per structure); race-pace variants are not filtered by it.</td></tr><tr><td><code>test_plan_dose_ramps_along_build_and_drops_in_recovery</code></td><td>1</td><td>In a generated half-marathon plan the dose of the quality workouts ramps along the build phase and drops in recovery weeks.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/plan/test_plan_generation.py</code></strong> &middot; 41 tests &middot; Generated plans: dosed quality workouts and basic invariants (Help › Plan, stage 7).</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_dosed_workouts_resolve_and_stay_in_bounds</code></td><td>7</td><td>The dosed workouts of a plan resolve to a known structure and stay within its bounds.</td></tr><tr><td><code>test_same_dosed_variant_not_repeated_in_consecutive_weeks</code></td><td>7</td><td>A dosed variant is repeated in consecutive weeks at most 3 times in a plan (race pace of the specific block may recur).</td></tr><tr><td><code>test_quality_workout_fits_the_weekly_volume</code></td><td>7</td><td>Quality workouts stay under 60 % of the weekly volume outside the taper.</td></tr><tr><td><code>test_test_race_week_has_a_light_quality_workout</code></td><td>6</td><td>A test-race week keeps only a light quality workout.</td></tr><tr><td><code>test_test_races_can_be_disabled</code></td><td>6</td><td>With test races disabled no test race is placed.</td></tr><tr><td><code>test_long_runs_carry_race_pace_before_the_specific_block</code></td><td>4</td><td>Long runs carry race pace in the build phase and at least twice in the specific phase.</td></tr><tr><td><code>test_marathon_plan_places_the_new_structures_in_their_phases</code></td><td>1</td><td>Marathon plan: short MAS only in base, hills in base or build, race-pace workouts in specific or taper, at least 3 marathon-pace weekday workouts in the specific block.</td></tr><tr><td><code>test_no_short_mas_in_the_specific_block</code></td><td>2</td><td>No short MAS reps in the specific block.</td></tr><tr><td><code>test_long_run_keeps_its_share_when_the_week_cannot_carry_the_volume</code></td><td>1</td><td>Marathon in 10 weeks, 4 runs, 65 km start: the first week cannot carry its volume (capped easy runs); the long run follows the achieved week (at most 45 %).</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/plan/test_quality_matrix.py</code></strong> &middot; 53 tests &middot; Quality workouts follow the Tuning table of categories per phase (periodization.quality_table): single-quality weeks, 3rd quality, speed work of the specific block, race pace of the build phase, fewer runs than asked.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_quality_categories_stay_within_the_table</code></td><td>36</td><td>Base, build and specific weeks: every quality workout belongs to the Q1 or Q2 categories of its phase
+(fartlek / mixed allowed: fallback when no workout of a category suits the level).</td></tr><tr><td><code>test_single_quality_is_drawn_from_q1_only</code></td><td>9</td><td>One quality chosen: the weekly workout is drawn from the Q1 categories of the phase, never from Q2.</td></tr><tr><td><code>test_marathon_single_quality_base_keeps_q1</code></td><td>1</td><td>Marathon, one quality: no hill sprints / strides of the Q2 family in place of the base workout.</td></tr><tr><td><code>test_alternation_setting_brings_the_q2_family_back</code></td><td>1</td><td>Single quality, alternate with Q2 on: the half base weeks with one quality also draw hills / speed.</td></tr><tr><td><code>test_one_quality_and_long_run_at_race_pace_leave_no_weekday_quality</code></td><td>1</td><td>Half, one quality: the week whose long run finishes at half pace has no weekday quality workout.</td></tr><tr><td><code>test_specific_speed_work_follows_the_q2_cell</code></td><td>1</td><td>Half specific block: VO2max / MAS in Q2 by default (speed 1 in N); removed from the cell, none is drawn.</td></tr><tr><td><code>test_build_race_pace_follows_the_q1_cell</code></td><td>1</td><td>10 km build: race-pace workouts by default (Race pace in Q1); removed from the cell, none before the specific block.</td></tr><tr><td><code>test_third_quality_draws_from_q1_and_q2</code></td><td>1</td><td>3 qualities: the 3rd workout of a week takes a category of Q1 or Q2, preferably one the week does not have yet.</td></tr><tr><td><code>test_fewer_runs_than_asked_are_flagged</code></td><td>1</td><td>5 runs asked with a very low volume cap: the weeks that leave easy runs out say so (runs_short).</td></tr><tr><td><code>test_tuned_values_replaced_by_the_road_table_are_listed</code></td><td>1</td><td>Short road race with 3 runs: a tuned 2nd-quality threshold is replaced by the race table and listed as such.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/plan/test_regeneration.py</code></strong> &middot; 1 test &middot; Regeneration of a saved plan with a new tuning (app.plan.saved.apply_tuning): the upcoming weeks get a new trajectory, so a tuned long-run cap applies to them; the frozen trajectory alone would keep the old distances.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_new_tuning_reaches_the_long_runs_only_with_a_new_trajectory</code></td><td>1</td><td>Marathon, 4 weeks in, long-run cap 32 -&gt; 30 km: the frozen trajectory keeps runs above 30 km, the regenerated
+upcoming weeks stay within 30 km and start from the volume planned this week.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/plan/test_tuning.py</code></strong> &middot; 80 tests &middot; Tuning of the plan generation (app/plan/tuning.py): registry, validation, effect of each parameter, isolation.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_registry_is_complete_and_consistent</code></td><td>1</td><td>Every parameter has a definition, the effect of a higher and of a lower value, a source, a stage, bounds around its default and its advised range.</td></tr><tr><td><code>test_every_parameter_is_read_by_the_generation</code></td><td>1</td><td>Each registered parameter is read with tuning.get() in the plan code (none is only displayed).</td></tr><tr><td><code>test_defaults_are_provided_where_read</code></td><td>1</td><td>Each default is declared once (tuning.provide) by a module that every reader of the parameter imports.</td></tr><tr><td><code>test_defaults_are_the_constants_of_the_modules</code></td><td>1</td><td>The default of a parameter is the value of the constant it replaces.</td></tr><tr><td><code>test_overrides_equal_to_the_defaults_give_the_same_plan</code></td><td>1</td><td>Setting every parameter to its own default changes nothing in the generated plans.</td></tr><tr><td><code>test_clean_keeps_only_valid_values_that_differ_from_the_default</code></td><td>1</td><td>Validation: values equal to the default are dropped; unknown keys, out-of-bounds, non-numbers and wrong shapes are errors.</td></tr><tr><td><code>test_quality_categories_matrix_is_validated</code></td><td>1</td><td>The table of categories per phase: unknown goal, phase or category, a missing Q1 and a wrong shape are errors; default cells are dropped.</td></tr><tr><td><code>test_outside_advised_range_is_flagged_not_refused</code></td><td>1</td><td>A value between the bounds and outside the advised range is accepted and listed.</td></tr><tr><td><code>test_context_is_restored_and_isolated</code></td><td>1</td><td>The overrides only apply inside `using`; outside, the defaults are read again.</td></tr><tr><td><code>test_each_parameter_changes_the_plan</code></td><td>40</td><td>Moving a parameter to its lower or upper bound changes the plan of at least one goal and history it applies to.</td></tr><tr><td><code>test_a_parameter_only_changes_the_goals_it_declares</code></td><td>7</td><td>The goals shown in the Race column are the goals the parameter changes: the others give the same plan at both bounds.</td></tr><tr><td><code>test_per_goal_parameters_list_their_goals_as_scope</code></td><td>1</td><td>A parameter with one value per goal shows those goals; the others show their `applies` list, within the known goals.</td></tr><tr><td><code>test_fewer_taper_weeks_gives_a_shorter_taper_and_more_load_weeks</code></td><td>1</td><td>Marathon with 2 taper weeks instead of 3: the taper is one week shorter and the plan keeps one more week before it.</td></tr><tr><td><code>test_long_run_cap_is_respected</code></td><td>1</td><td>The marathon long run never exceeds the tuned maximum and peak distances.</td></tr><tr><td><code>test_lower_recovery_factor_lowers_the_recovery_weeks</code></td><td>1</td><td>A lower recovery week factor lowers the volume of the recovery weeks and leaves the load weeks&#x27; ramp unchanged in shape.</td></tr><tr><td><code>test_higher_peak_without_target_raises_the_peak</code></td><td>1</td><td>Without a target time, the peak volume follows the tuned value (within the progression margin).</td></tr><tr><td><code>test_structural_indicators_stay_zero_under_a_random_tuning</code></td><td>1</td><td>120 random plans, each with a random tuning inside the advised ranges: no structural indicator is violated, except one already violated with the defaults or relaxed by a tuned parameter.</td></tr><tr><td><code>test_categories_matrix_decides_the_workouts_of_a_phase</code></td><td>1</td><td>Marathon specific block without race pace nor 2nd quality: no race-pace workout is drawn there, one quality per week.</td></tr><tr><td><code>test_pace_zones_are_validated</code></td><td>1</td><td>Pace zones: unknown intensity, a bound outside 40-130 % of MAS, slow bound not below the fast one, wrong shape are errors.</td></tr><tr><td><code>test_lower_recovery_zone_slows_the_recovery_runs_and_changes_the_plan</code></td><td>1</td><td>A lower recovery range in % of MAS gives a slower recovery pace, and the plan computed with it differs.</td></tr><tr><td><code>test_tuned_zones_do_not_leak_into_cached_workouts</code></td><td>1</td><td>The dosing ladders are cached per tuned zones: a plan computed after a tuned one is identical to the first default plan.</td></tr><tr><td><code>test_infinite_or_nan_values_are_refused_not_raised</code></td><td>1</td><td>Infinity and NaN (accepted by the JSON parser) are validation errors for whole and decimal parameters.</td></tr><tr><td><code>test_no_marathon_pace_in_the_long_runs_when_the_peak_is_zero</code></td><td>1</td><td>Marathon pace in long run = 0 removes it from every long run; a low peak never gives a decreasing progression.</td></tr><tr><td><code>test_sector_table_follows_the_tuned_zones</code></td><td>1</td><td>The sector table of a plan reports the tuned zone (%MAS and paces), not the default one.</td></tr><tr><td><code>test_ladder_cache_is_keyed_on_the_entered_sector_paces</code></td><td>1</td><td>Entered sector paces change the dosed variants; a ladder cached for other paces is not reused.</td></tr><tr><td><code>test_a_stored_plan_is_displayed_with_its_own_tuning</code></td><td>1</td><td>Display-time re-rendering of a saved plan enters the tuning stored with it.</td></tr><tr><td><code>test_advanced_defaults_are_the_constants_of_the_modules</code></td><td>1</td><td>The Advanced parameters default to the constants and tables they replace.</td></tr><tr><td><code>test_presets_are_valid_and_inside_the_advised_ranges</code></td><td>3</td><td>Each preset passes the validation unchanged and stays inside the advised ranges.</td></tr><tr><td><code>test_cautious_preset_gives_less_volume_than_ambitious</code></td><td>1</td><td>Cautious, Default and Ambitious order the total planned volume of a half marathon from a low start.</td></tr><tr><td><code>test_manual_quality_choice_reads_the_tuned_categories</code></td><td>1</td><td>A quality workout added by hand is drawn from the categories of the Tuning table, not the defaults.</td></tr><tr><td><code>test_fixed_paces_are_validated</code></td><td>1</td><td>Fixed paces: unknown intensity, a pace outside 2:00-12:00, fast pace not below the slow one, wrong shape are errors; a valid one is kept.</td></tr><tr><td><code>test_fixed_pace_and_percent_of_mas_are_two_views_of_the_same_zone</code></td><td>1</td><td>A fixed pace is shown with the % of MAS it equals at the MAS in use; a % range stays a % range and follows the MAS.</td></tr><tr><td><code>test_fixed_paces_reach_the_plan_and_are_part_of_its_tuning_snapshot</code></td><td>1</td><td>The paces fixed in the Tuning tab are read for the plan being computed and compared with those of a saved plan.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/plan/test_volume_ramp.py</code></strong> &middot; 49 tests &middot; Volume ramp of the load weeks (Help › Plan, stage 2): the weeks follow what they can carry.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_load_weeks_stay_within_the_ramp</code></td><td>48</td><td>Each load week stays within the maximum jump over the previous one (ratio or minimum step).</td></tr><tr><td><code>test_ramp_constants_are_consistent_with_the_trajectory</code></td><td>1</td><td>The ramp constants and the volume trajectory are consistent.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/plan/test_warnings.py</code></strong> &middot; 3 tests &middot; Alerts of a generated plan (app.plan.overrides.warn_plan) on the known extreme crosscheck cases.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_second_quality_dropped_with_warning_when_the_cap_is_too_low</code></td><td>1</td><td>A low Max km / wk drops the 2nd quality workout, with a warning.</td></tr><tr><td><code>test_week_above_the_cap_carries_a_warning</code></td><td>1</td><td>A week above the cap carries a warning.</td></tr><tr><td><code>test_short_preparation_is_flagged</code></td><td>1</td><td>A short preparation (marathon in 8 weeks) is flagged.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/plan/test_week_layout.py</code></strong> &middot; 4 tests &middot; Week layout (app/plan/week_layout.py): easy run days chosen by the user.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_chosen_easy_days_are_used</code></td><td>1</td><td>The easy runs go on the chosen days, next to the chosen long run and quality days.</td></tr><tr><td><code>test_easy_day_taken_by_a_hard_workout_is_replaced</code></td><td>1</td><td>An easy day that holds a hard workout is skipped; the missing easy run is placed automatically.</td></tr><tr><td><code>test_too_many_easy_days_keep_the_number_of_runs</code></td><td>1</td><td>More easy days than easy runs in the template: the week keeps its number of runs.</td></tr><tr><td><code>test_easy_days_alone_change_the_template</code></td><td>1</td><td>Easy days without a long or quality choice still reorganise the week; none: the template is unchanged.</td></tr></tbody></table>
+      <h4 class="help-sub tests-area">Fitness computations</h4>
+      <p class="help-text"><strong><code>tests/fitness/test_computations.py</code></strong> &middot; 19 tests &middot; fitness/ computations: reference formulas, then results on a seeded database (see _scenario.py).</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_race_time_inverts_compute_vdot</code></td><td>5</td><td>The race time computed from a level gives back the performance that produced it, from 1.5 km to the marathon.</td></tr><tr><td><code>test_mas_inverts_vdot_from_mas</code></td><td>1</td><td>MAS and level (VDOT) are the inverse of each other.</td></tr><tr><td><code>test_faster_race_gives_higher_level_and_mas</code></td><td>1</td><td>A faster race gives a higher level and a higher MAS.</td></tr><tr><td><code>test_race_time_grows_with_distance_and_pace_slows</code></td><td>1</td><td>Race time and pace both grow with the distance.</td></tr><tr><td><code>test_training_paces_ordered_from_easy_to_repetition</code></td><td>1</td><td>Training paces are ordered from easy to repetition; in each range the fast bound is below the slow bound.</td></tr><tr><td><code>test_fmt_pace</code></td><td>3</td><td>Pace display (m:ss).</td></tr><tr><td><code>test_daily_load_is_minutes_times_zone</code></td><td>1</td><td>Daily load is moving minutes x HR zone: identical easy days have identical loads, no load after today.</td></tr><tr><td><code>test_hard_day_is_the_race_only</code></td><td>1</td><td>On the seeded history only the race counts as a hard day.</td></tr><tr><td><code>test_form_curve_state</code></td><td>1</td><td>Form curve after 10 days of rest: fatigue below fitness, positive form (state fresh), fitness slipping, form of a day = fitness - fatigue of the day before.</td></tr><tr><td><code>test_level_comes_from_the_reference_race</code></td><td>1</td><td>The level comes from the reference race (10 km in 45:00), with high confidence and a consistent MAS.</td></tr><tr><td><code>test_prediction_ordered_and_coherent</code></td><td>1</td><td>Race predictions grow with the distance, low &lt;= middle &lt;= high, and the 10 km prediction stays close to the real race time.</td></tr><tr><td><code>test_training_week_without_plan</code></td><td>1</td><td>Without a saved plan there is no training week.</td></tr><tr><td><code>test_pace_zones_are_the_same_in_every_tab</code></td><td>1</td><td>The % of MAS of each zone is defined once: the Analysis / coach paces and the plan workouts use the same ranges.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/fitness/test_period.py</code></strong> &middot; 5 tests &middot; Week slider bounds (app/fitness/period.py): from the oldest activity to this week, in calendar weeks.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_no_activity_gives_the_minimum</code></td><td>1</td><td>Without any activity the slider keeps its minimum of 2 weeks.</td></tr><tr><td><code>test_weeks_run_from_the_monday_of_the_oldest_activity</code></td><td>1</td><td>Oldest activity on a Wednesday 10 weeks and 2 days before the Monday of this week: 11 calendar weeks.</td></tr><tr><td><code>test_a_very_short_history_still_gives_two_weeks</code></td><td>1</td><td>An oldest activity of the current week (one calendar week) still gives the 2-week minimum.</td></tr><tr><td><code>test_longer_than_two_years_is_not_cut_at_104</code></td><td>1</td><td>A history of more than two years gives more than 104 weeks.</td></tr><tr><td><code>test_period_is_bounded_by_the_safety_ceiling</code></td><td>1</td><td>A very old activity stops at the safety ceiling; the clamp keeps 1 week at least.</td></tr></tbody></table>
+      <h4 class="help-sub tests-area">Routes</h4>
+      <p class="help-text"><strong><code>tests/api/test_routes.py</code></strong> &middot; 171 tests &middot; All HTTP routes, called in sequence (tests/api/_scenario.py) on a seeded temporary database, offline: status of each call, effect of the writes, and structure of every JSON response (keys and types, not values) against a stored reference, to spot an unwanted change when refactoring.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_scenario_covers_the_table</code></td><td>1</td><td>The scenario and the table of expected statuses list the same calls, in the same order.</td></tr><tr><td><code>test_status</code></td><td>152</td><td>Each call answers with its expected status: 200, refusals of invalid input (400, 422), reset not sent by the application (403), missing items (404), conflict (409), Ollama absent (503), redirects.</td></tr><tr><td><code>test_every_route_of_the_application_is_called</code></td><td>1</td><td>A route added without a call in the scenario fails here.</td></tr><tr><td><code>test_settings_are_stored</code></td><td>1</td><td>Coach and physiology settings are stored and read back.</td></tr><tr><td><code>test_ollama_absent_is_reported_not_raised</code></td><td>1</td><td>Without Ollama the model list is empty and the writes answer 503, with no exception.</td></tr><tr><td><code>test_detected_race_exclusion_and_manual_race</code></td><td>1</td><td>A detected race can be excluded and restored; a manual race is added, then deleted.</td></tr><tr><td><code>test_activity_feedback_set_then_cleared</code></td><td>1</td><td>The RPE and pain feedback of an activity is stored, then removed.</td></tr><tr><td><code>test_activity_list_is_newest_first_and_paginated</code></td><td>1</td><td>The activity list is newest first and paginated.</td></tr><tr><td><code>test_not_connected_source_gives_a_hint_instead_of_an_error</code></td><td>1</td><td>A source without key answers with a hint to configure it (status, sync, Strava connection), not with an error.</td></tr><tr><td><code>test_strava_callback_redirects_with_the_reason</code></td><td>1</td><td>The Strava callback redirects to the application with the reason of a refusal or of a forged state.</td></tr><tr><td><code>test_goal_event_lifecycle</code></td><td>1</td><td>Training mode change, race added with its days left, listed, then deleted.</td></tr><tr><td><code>test_calendar_lists_the_month_and_the_year</code></td><td>1</td><td>The month and year calendars have the expected keys; the year has 12 months.</td></tr><tr><td><code>test_strength_log_lifecycle</code></td><td>1</td><td>A strength workout is logged, listed, then deleted.</td></tr><tr><td><code>test_custom_workout_lifecycle_and_exports</code></td><td>1</td><td>A custom workout is added with its blocks, then deleted; the watch .fit file and the .zip archives of a plan are produced.</td></tr><tr><td><code>test_saved_plan_lifecycle</code></td><td>1</td><td>A saved plan is created, listed, versioned (version 1, then new versions after changes), then deleted.</td></tr><tr><td><code>test_tuning_is_stored_and_reset</code></td><td>1</td><td>The tuning is stored (only the values that differ from the default), read back, and reset.</td></tr><tr><td><code>test_tuned_plan_follows_the_tuning_and_saved_plan_keeps_its_own</code></td><td>1</td><td>A plan uses the tuning in force; a plan saved then keeps it (and its update follows it) when the tuning is reset.</td></tr><tr><td><code>test_generation_options_update_only_the_upcoming_weeks</code></td><td>1</td><td>Generation options: the preview names what changes and stores nothing; applying them stores the option in the plan.</td></tr><tr><td><code>test_changed_tuning_is_detected_and_the_plan_regenerated_with_it</code></td><td>1</td><td>Tuning reset after saving: the plan says so and lists the values; regenerating takes the current tuning, then no change is left.</td></tr><tr><td><code>test_response_structure_unchanged</code></td><td>1</td><td>Keys and types of every JSON response equal the stored reference (route_shapes.json).</td></tr></tbody></table>
+      <h4 class="help-sub tests-area">Sync</h4>
+      <p class="help-text"><strong><code>tests/sync/test_sync_resilience.py</code></strong> &middot; 1 test &middot; Garmin sync: partial work kept on a quota error, resume, longer period, percentage of the period.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_garmin_sync_resilience</code></td><td>1</td><td>A quota error keeps the work done, the next sync resumes, a longer period fills the gap, and the progress percentage follows the period.</td></tr></tbody></table>
+      <h4 class="help-sub tests-area">Import</h4>
+      <p class="help-text"><strong><code>tests/imports/test_import.py</code></strong> &middot; 9 tests &middot; Import of activity files: stored like a synced activity, never purged by a sync, never counted twice.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_gpx_import_is_stored_with_streams_and_track</code></td><td>1</td><td>A GPX becomes an activity of source &quot;import&quot; (negative id, no sync date) with distance, HR, gain, track and HR stream.</td></tr><tr><td><code>test_missing_data_stays_empty_instead_of_failing</code></td><td>1</td><td>A GPX without HR is imported; its stream row exists but is empty (the source is never asked for it).</td></tr><tr><td><code>test_tcx_import</code></td><td>1</td><td>A TCX becomes a run with its distance and its laps.</td></tr><tr><td><code>test_unreadable_and_unsupported_files_are_reported</code></td><td>1</td><td>A corrupt FIT and a .txt file give an error result, not an exception.</td></tr><tr><td><code>test_zip_and_gz_are_expanded</code></td><td>1</td><td>A .zip is read file by file (a .gz inside too); files of another type are ignored.</td></tr><tr><td><code>test_same_file_twice_is_a_noop</code></td><td>1</td><td>Importing a file again reports a duplicate and adds nothing.</td></tr><tr><td><code>test_sync_never_purges_imports</code></td><td>1</td><td>The purge of other sources removes the Strava activity, not the imports.</td></tr><tr><td><code>test_run_synced_after_import_counts_once</code></td><td>1</td><td>The synced twin is kept, the imported copy (and its streams) is dropped; importing a run already synced is refused.</td></tr><tr><td><code>test_upload_route_and_origin_column</code></td><td>1</td><td>POST /api/import stores an uploaded file (then reports a duplicate, or an error for a corrupt one); the activity list tells &quot;import&quot; from &quot;sync&quot;.</td></tr></tbody></table>
+      <h4 class="help-sub tests-area">Reset</h4>
+      <p class="help-text"><strong><code>tests/reset/test_reset.py</code></strong> &middot; 6 tests &middot; Application reset (app/reset.py): what is deleted, what is kept, retry on a file still in use.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_nothing_deleted_without_a_request</code></td><td>1</td><td>Without a pending reset, starting the application deletes nothing.</td></tr><tr><td><code>test_reset_empties_private_but_keeps_backup_demo_and_gitkeep</code></td><td>1</td><td>A reset closes the window and empties private/, except the backup, the demo database and .gitkeep.</td></tr><tr><td><code>test_data_folder_outside_private_loses_only_the_application_files</code></td><td>1</td><td>With OPENSTRIDE_DATA_DIR elsewhere, its database and caches are deleted, its other files kept.</td></tr><tr><td><code>test_demo_data_folder_is_recognised</code></td><td>1</td><td>The demo database (OPENSTRIDE_DATA_DIR=private/demo) is recognised: the route refuses the reset.</td></tr><tr><td><code>test_entry_in_use_stays_listed_alone_for_the_next_start</code></td><td>1</td><td>A file still in use stays listed for the next start; settings written since then are never deleted.</td></tr><tr><td><code>test_unreadable_request_deletes_nothing</code></td><td>1</td><td>A damaged reset.json deletes nothing and is dropped.</td></tr></tbody></table>
+      <h4 class="help-sub tests-area">Architecture</h4>
+      <p class="help-text"><strong><code>tests/architecture/test_import_cycles.py</code></strong> &middot; 2 tests &middot; Imports of app/ form no cycle, neither between files nor between folders (deferred imports included).</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_no_import_cycle_between_files</code></td><td>1</td><td>No module of app/ imports, directly or through others, a module that imports it back.</td></tr><tr><td><code>test_no_import_cycle_between_folders</code></td><td>1</td><td>Folders of app/ (api, fitness, plan...) depend on each other in one direction only; the root
+package (main.py) counts as one folder.</td></tr></tbody></table>
+      <h4 class="help-sub tests-area">Interface</h4>
+      <p class="help-text"><strong><code>tests/ui/test_js_syntax.py</code></strong> &middot; 37 tests &middot; Every JavaScript file of the interface parses (a syntax error blanks the whole page).</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_javascript_file_parses</code></td><td>37</td><td>`node --check` accepts the file.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/ui/test_scroll_perf.py</code></strong> &middot; 1 test &middot; Scroll smoothness of the longest page (Help &gt; Plan, every block open) in a headless Chrome.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_help_plan_scroll_is_smooth</code></td><td>1</td><td>Scrolling Help &gt; Plan keeps the 95th percentile of the frame time under 26 ms in a headless Chrome (skipped without Chrome).</td></tr></tbody></table>
+      <h4 class="help-sub tests-area">Documentation</h4>
+      <p class="help-text"><strong><code>tests/test_help_catalog.py</code></strong> &middot; 2 tests &middot; Help &gt; Tests against the test files (catalogue written by scripts/test_catalog.py).</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_every_test_has_a_description</code></td><td>1</td><td>Every test function has a one-line docstring: it is the description shown in the Help.</td></tr><tr><td><code>test_help_lists_every_test</code></td><td>1</td><td>Help &gt; Tests and the totals of Help &gt; Plan &gt; Test metrics match the tests; fix with scripts/test_catalog.py.</td></tr></tbody></table>
+      <p class="help-text"><strong><code>tests/test_help_tuning.py</code></strong> &middot; 2 tests &middot; Help values that follow the Tuning tab (data-tune, data-zone in index.html) against the registry and the code.</p>
+      <table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead><tbody><tr><td><code>test_tuned_values_of_the_help_name_known_parameters</code></td><td>1</td><td>Each data-tune of the Help names a registered parameter, a known goal when given, and a known format.</td></tr><tr><td><code>test_help_pace_zones_are_the_zones_of_the_code</code></td><td>1</td><td>Help &gt; Paces lists the pace zones of the Tuning tab, with the default range of the code.</td></tr></tbody></table>
+      <!-- tests-catalog:end -->
+    </div>
+  </details>
+
+  <!-- ===== Language ===== -->
+  <details class="help-section">
+    <summary>
+      <span class="help-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg></span>
+      <span class="help-title">Language</span>
+    </summary>
+    <p class="help-text">Translation of the terms used in the interface, for reference to French plans and sources.</p>
+    <table class="info-table">
+      <thead><tr><th>English</th><th>Français</th><th>Note</th></tr></thead>
+      <tbody>
+        <tr><td>MAS (maximal aerobic speed)</td><td>VMA (vitesse maximale aérobie)</td><td>speed at VO2max; all paces are a % of it</td></tr>
+        <tr><td>Workout</td><td>Séance</td><td></td></tr>
+        <tr><td>Quality workout</td><td>Séance de qualité</td><td>intervals, threshold, race pace</td></tr>
+        <tr><td>Easy run</td><td>Footing</td><td></td></tr>
+        <tr><td>Long run</td><td>Sortie longue</td><td></td></tr>
+        <tr><td>Intervals / rep</td><td>Fractionné / fraction</td><td></td></tr>
+        <tr><td>Strides</td><td>Lignes droites</td><td></td></tr>
+        <tr><td>Hills</td><td>Côtes</td><td></td></tr>
+        <tr><td>Warm-up / cool-down</td><td>Échauffement / retour au calme</td><td></td></tr>
+        <tr><td>Recovery</td><td>Récupération</td><td></td></tr>
+        <tr><td>Base endur.</td><td>EF (endurance fondamentale)</td><td>60-65 % MAS</td></tr>
+        <tr><td>Aerobic endur.</td><td>EA (endurance active)</td><td>65-70 % MAS</td></tr>
+        <tr><td>VT1</td><td>SV1 (premier seuil ventilatoire)</td><td>70-75 % MAS</td></tr>
+        <tr><td>42K / MP (marathon pace)</td><td>AM (allure marathon)</td><td></td></tr>
+        <tr><td>21K</td><td>A21 (allure semi)</td><td>half marathon pace</td></tr>
+        <tr><td>Thresh. / sub-Thresh.</td><td>Seuil / sous-seuil</td><td></td></tr>
+        <tr><td>10K / 5K</td><td>A10 / A5</td><td>10 km / 5 km race pace</td></tr>
+        <tr><td>Race pace</td><td>Allure spécifique</td><td></td></tr>
+        <tr><td>Half marathon</td><td>Semi-marathon</td><td></td></tr>
+        <tr><td>Race (target race)</td><td>Échéance</td><td>calendar race</td></tr>
+        <tr><td>Test race</td><td>Course test</td><td></td></tr>
+        <tr><td>Base / build / specific / taper</td><td>Base / développement / spécifique / affûtage</td><td>preparation phases</td></tr>
+        <tr><td>Recovery week</td><td>Semaine allégée</td><td>−20 % volume</td></tr>
+        <tr><td>Load / load week</td><td>Charge / semaine de charge</td><td></td></tr>
+        <tr><td>Fitness / fatigue / form (CTL / ATL / TSB)</td><td>Forme / fatigue / fraîcheur</td><td></td></tr>
+        <tr><td>Perceived effort (RPE)</td><td>Ressenti (RPE)</td><td></td></tr>
+        <tr><td>Intensity slider</td><td>Curseur d'intensité</td><td></td></tr>
+        <tr><td>Race time</td><td>Chrono</td><td></td></tr>
+        <tr><td>Calibration</td><td>Recalage</td><td>VO2max calibration</td></tr>
+        <tr><td>Strength</td><td>Renfo (renforcement)</td><td></td></tr>
+        <tr><td>Fitness maintenance</td><td>Maintien de forme</td><td>plan without a race</td></tr>
+        <tr><td>HR / max HR / resting HR / %HRR</td><td>FC / FC max / FC repos / %FCR</td><td></td></tr>
+        <tr><td>Elevation gain</td><td>Dénivelé positif (D+)</td><td></td></tr>
+        <tr><td>Overview / Analysis / Load / Goals / Health / Workouts / Help</td><td>Bilan / Analyse / Charge / Objectif / Santé / Séances / Aide</td><td>tab names</td></tr>
+        <tr><td>W8 (week 8), D-7 (7 days before the race)</td><td>S8, J-7</td><td></td></tr>
+      </tbody>
+    </table>
+  </details>
+</section>
+</section>
+
+</main>
+</div>
+
+<!-- Detail of a plan workout: planned / done, watch laps (plan_session.js) -->
+<dialog id="plan-session-dialog" class="app-dialog plan-session-dialog">
+  <div class="psd-head">
+    <h3 id="psd-title"></h3>
+    <button type="button" class="btn-ghost psd-close" aria-label="Close">×</button>
+  </div>
+  <div id="psd-body"></div>
+</dialog>
+
+<!-- Sync period: first sync, or calendar button of the sidebar (app.js) -->
+<dialog id="tn-confirm" class="app-dialog">
+  <form method="dialog">
+    <h3>Reset the tuning</h3>
+    <p>Every parameter, category table and pace zone goes back to its default value. Saved plans keep their own values.</p>
+    <div class="app-dialog-actions">
+      <button type="submit" value="cancel" class="btn-ghost">Cancel</button>
+      <button type="submit" value="ok">Reset all</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="first-sync-dialog" class="app-dialog">
+  <form method="dialog">
+    <h3 id="first-sync-title">First sync</h3>
+    <p id="first-sync-text">History period to import. The longer it is, the longer the first import (≈ 15 min for 2 years on Garmin), but the plan and the analysis rely on the whole history.</p>
+    <label class="first-sync-weeks">
+      <input type="number" id="first-sync-weeks" min="1" max="520" step="1" value="104"> weeks
+    </label>
+    <div class="first-sync-presets">
+      <button type="button" class="btn-ghost" data-weeks="26">6 months</button>
+      <button type="button" class="btn-ghost" data-weeks="52">1 year</button>
+      <button type="button" class="btn-ghost" data-weeks="104">2 years</button>
+      <button type="button" class="btn-ghost" data-weeks="156">3 years</button>
+    </div>
+    <div class="app-dialog-actions">
+      <button type="submit" value="cancel" class="btn-ghost">Cancel</button>
+      <button type="submit" value="ok">Sync</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- First start (no sync yet): hand-drawn arrow towards the sync / connect button of the sidebar (app.js) -->
+<div id="sync-hint" class="sync-hint" hidden>
+  <p id="sync-hint-text" class="sync-hint-text"></p>
+  <svg class="sync-hint-arrow" viewBox="0 0 160 72" aria-hidden="true">
+    <defs>
+      <marker id="sync-hint-head" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path class="sync-hint-head" d="M0 0 L10 5 L0 10 z"/>
+      </marker>
+    </defs>
+    <path class="sync-hint-line" d="M64 4 C 64 34, 44 58, 8 64" marker-end="url(#sync-hint-head)"/>
+  </svg>
+</div>
+
+<script src="/static/theme.js"></script>
+<script src="/static/ui_states.js"></script>
+<script src="/static/app_dialog.js"></script>
+<script src="/static/chart_style.js"></script>
+<script src="/static/dashboard.js"></script>
+<script src="/static/coach.js"></script>
+<script src="/static/physio.js"></script>
+<script src="/static/detected_races.js"></script>
+<script src="/static/health.js"></script>
+<script src="/static/performance.js"></script>
+<script src="/static/workouts.js"></script>
+<script src="/static/strength.js"></script>
+<script src="/static/plan_sources.js"></script>
+<script src="/static/plan_explain.js"></script>
+<script src="/static/plan_pipeline.js"></script>
+<script src="/static/plan_intensity.js"></script>
+<script src="/static/plan_loading.js"></script>
+<script src="/static/plan.js"></script>
+<script src="/static/plan_layout.js"></script>
+<script src="/static/plan_endurance.js"></script>
+<script src="/static/plan_mas.js"></script>
+<script src="/static/plan_status.js"></script>
+<script src="/static/plan_edit.js"></script>
+<script src="/static/plan_feedback.js"></script>
+<script src="/static/plan_versions.js"></script>
+<script src="/static/plan_session.js"></script>
+<script src="/static/tuning.js"></script>
+<script src="/static/help_tuning.js"></script>
+<script src="/static/activity_detail.js"></script>
+<script src="/static/term_hints.js"></script>
+<script src="/static/note_tips.js"></script>
+<script src="/static/tooltip.js"></script>
+<script src="/static/tabs.js"></script>
+<script src="/static/accent.js"></script>
+<script src="/static/datepicker.js"></script>
+<script src="/static/app.js"></script>
+
+</body>
+</html>

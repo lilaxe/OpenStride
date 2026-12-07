@@ -1,0 +1,666 @@
+// Tuning tab: table of the parameters of the plan generation (/api/tuning): what it is, effect of a higher /
+// lower value, default and value, then the table of workout categories per phase. A change is saved after
+// a short pause; the values equal to the default are not kept. A saved plan keeps the tuning it was
+// created with. Server text always via textContent. `el()` is defined in performance.js (loaded before).
+
+const TN_GOAL_LABELS = { "5k": "5 km", "10k": "10 km", half: "Half", marathon: "Marathon" };
+const TN_PHASE_LABELS = { base: "Base", build: "Build", specific: "Specific", taper: "Taper" };
+const TN_CATEGORIES_TITLE = "Workout categories per phase";
+const TN_ZONES_TITLE = "Pace zones";
+const TN_SAVE_DELAY_MS = 600;
+
+let tnState = null; // { groups, goals, params: [...], matrix, outside_advised }
+let tnTimer = null;
+let tnLoaded = false;
+let tnGoal = "marathon"; // goal shown in the table of categories
+
+function tnFormat(value) {
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
+}
+
+function tnValues(param) {
+  return param.goals.length ? param.goals.map((g) => [g, param.value[g], param.default[g]]) : [[null, param.value, param.default]];
+}
+
+function tnIsModified(param) {
+  return tnValues(param).some(([, value, def]) => value !== def);
+}
+
+function tnOutsideAdvised(param) {
+  return tnValues(param).some(([, value]) => value < param.advised[0] || value > param.advised[1]);
+}
+
+function tnSameCell(a, b) {
+  return a.length === b.length && a.every((c) => b.includes(c));
+}
+
+function tnCellModified(goal, phase) {
+  const m = tnState.matrix;
+  return m.value[goal][phase].some((cats, i) => !tnSameCell(cats, m.default[goal][phase][i]));
+}
+
+function tnMatrixModified() {
+  const m = tnState.matrix;
+  return m.goals.some((g) => m.phases.some((p) => tnCellModified(g, p)));
+}
+
+function tnOverrides() {
+  const out = {};
+  tnState.params.forEach((p) => {
+    if (!tnIsModified(p)) return;
+    if (p.goals.length) {
+      out[p.key] = {};
+      p.goals.forEach((g) => { if (p.value[g] !== p.default[g]) out[p.key][g] = p.value[g]; });
+    } else {
+      out[p.key] = p.value;
+    }
+  });
+  tnState.zones.zones.forEach((zone) => {
+    if (!tnZoneModified(zone)) return;
+    // a pace set by hand is kept as a pace (fixed); otherwise the range in % of MAS
+    const key = zone.pace ? "pace_fixed" : tnState.zones.key;
+    out[key] = out[key] || {};
+    out[key][zone.key] = zone.pace || zone.value;
+  });
+  const m = tnState.matrix;
+  m.goals.forEach((g) => m.phases.forEach((p) => {
+    if (!tnCellModified(g, p)) return;
+    out[m.key] = out[m.key] || {};
+    out[m.key][g] = out[m.key][g] || {};
+    out[m.key][g][p] = m.value[g][p];
+  }));
+  return out;
+}
+
+// only errors are written (saving is automatic: "Saving…", "Saved" would be noise)
+function tnSetStatus(text, error) {
+  const node = document.getElementById("tn-status");
+  node.textContent = error ? text : "";
+  node.classList.toggle("tn-error", Boolean(error));
+}
+
+function tnRefreshRow(param) {
+  const body = document.querySelector(`tbody[data-tn-key="${param.key}"]`);
+  if (!body) return;
+  body.querySelectorAll("tr[data-tn-goal]").forEach((row) => {
+    const goal = row.dataset.tnGoal || null;
+    const value = goal ? param.value[goal] : param.value;
+    const def = goal ? param.default[goal] : param.default;
+    row.classList.toggle("tn-changed", value !== def);
+    row.classList.toggle("tn-outside", value < param.advised[0] || value > param.advised[1]);
+    row.querySelector(".tn-reset").hidden = value === def;
+    const mark = row.querySelector(".tn-mark");
+    if (mark) {
+      mark.style.left = `${tnPos(value, param.min, param.max)}%`;
+      mark.classList.toggle("tn-mark-out", value < param.advised[0] || value > param.advised[1]);
+    }
+  });
+}
+
+function tnRefreshCount() {
+  const n = tnState.params.filter(tnIsModified).length + (tnMatrixModified() ? 1 : 0)
+    + tnState.zones.zones.filter(tnZoneModified).length;
+  const count = document.getElementById("tn-count");
+  count.textContent = n ? `${n} modified` : "Defaults";
+  count.classList.toggle("tn-count-on", n > 0);
+  document.getElementById("tn-reset-all").hidden = n === 0;
+}
+
+async function tnSave() {
+  tnSetStatus("Saving…");
+  try {
+    const res = await fetch(`/api/tuning${tnQuery()}`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ overrides: tnOverrides() }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      tnSetStatus(typeof data.detail === "string" ? data.detail : "Value refused", true);
+      return;
+    }
+    tnSetStatus("Saved");
+  } catch (err) {
+    tnSetStatus("Not saved (server unreachable)", true);
+  }
+}
+
+function tnChanged() {
+  tnState.params.forEach(tnRefreshRow);
+  tnRefreshCount();
+  clearTimeout(tnTimer);
+  tnSetStatus("Not saved yet…");
+  tnTimer = setTimeout(() => { tnTimer = null; tnSave(); }, TN_SAVE_DELAY_MS);
+}
+
+// --- scalar parameters ------------------------------------------------------------------------
+
+function tnInput(param, goal, value) {
+  const input = el("input");
+  input.type = "number";
+  input.min = param.min;
+  input.max = param.max;
+  input.step = param.kind === "int" ? 1 : (param.max <= 3 ? 0.01 : 1);
+  input.value = tnFormat(value);
+  input.setAttribute("aria-label", goal ? `${param.label}, ${TN_GOAL_LABELS[goal] || goal}` : param.label);
+  input.addEventListener("input", () => {
+    const n = Number(input.value);
+    const valid = input.value !== "" && Number.isFinite(n) && n >= param.min && n <= param.max
+      && (param.kind !== "int" || Number.isInteger(n));
+    input.classList.toggle("tn-invalid", !valid);
+    if (!valid) { tnSetStatus(`Allowed: ${tnFormat(param.min)} to ${tnFormat(param.max)}`, true); return; }
+    if (goal) param.value[goal] = n; else param.value = n;
+    tnChanged();
+  });
+  return input;
+}
+
+function tnPos(value, min, max) {
+  return Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+}
+
+// "Limits" cell: bar of the allowed range, amber band = advised range, scale below (allowed min, advised, allowed max)
+function tnGauge(min, max, advised, fmt) {
+  const box = el("div", "tn-gauge");
+  const track = el("div", "tn-track");
+  const band = el("span", "tn-band");
+  band.style.left = `${tnPos(advised[0], min, max)}%`;
+  band.style.width = `${tnPos(advised[1], min, max) - tnPos(advised[0], min, max)}%`;
+  track.append(band);
+  const scale = el("div", "tn-scale");
+  scale.append(el("span", null, fmt(min)), el("span", "tn-scale-adv", `${fmt(advised[0])} – ${fmt(advised[1])}`), el("span", null, fmt(max)));
+  box.append(track, scale);
+  box.title = `Allowed ${fmt(min)} to ${fmt(max)}; advised ${fmt(advised[0])} to ${fmt(advised[1])}`;
+  return { box, track };
+}
+
+function tnRaces(goals) {
+  return goals.length ? goals.map((g) => TN_GOAL_LABELS[g] || g).join(", ") : "All";
+}
+
+// Triangle of a gauge: drag it (or click the bar) to set the value; the number follows
+function tnSnap(value, step, min, max) {
+  const decimals = (String(step).split(".")[1] || "").length;
+  return Math.min(max, Math.max(min, Number((Math.round(value / step) * step).toFixed(decimals))));
+}
+
+function tnValueAt(track, event, min, max, step) {
+  const rect = track.getBoundingClientRect();
+  return tnSnap(min + ((event.clientX - rect.left) / rect.width) * (max - min), step, min, max);
+}
+
+function tnDraggable(track, mark, min, max, step, onValue) {
+  mark.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    mark.setPointerCapture(e.pointerId);
+    mark.classList.add("tn-mark-drag");
+  });
+  mark.addEventListener("pointermove", (e) => {
+    if (mark.hasPointerCapture(e.pointerId)) onValue(tnValueAt(track, e, min, max, step));
+  });
+  ["pointerup", "pointercancel"].forEach((type) => mark.addEventListener(type, () => mark.classList.remove("tn-mark-drag")));
+}
+
+// One <tbody> per parameter: the description cells span one row per value (one per race, or a single one)
+function tnBody(param) {
+  const body = el("tbody", "tn-param");
+  body.dataset.tnKey = param.key;
+  const values = tnValues(param);
+  const span = values.length;
+  const spanned = (cell) => { cell.rowSpan = span; return cell; };
+  const name = spanned(el("td", "tn-name"));
+  const label = el("strong", null, param.label);
+  label.title = `Source: ${param.source}`;
+  const chips = el("span", "tn-chips");
+  chips.append(el("span", "tn-chip", param.unit));
+  name.append(label, chips);
+  values.forEach(([goal, value, def], i) => {
+    const tr = el("tr");
+    tr.dataset.tnGoal = goal || "";
+    if (i === 0) {
+      tr.append(name, spanned(el("td", "tn-what", param.definition)), spanned(el("td", "tn-effect", param.higher)),
+        spanned(el("td", "tn-effect", param.lower)));
+    }
+    tr.append(el("td", "tn-race", goal ? (TN_GOAL_LABELS[goal] || goal) : tnRaces(param.applies)));
+    const cell = el("td", "tn-value");
+    const field = el("span", "tn-field");
+    const input = tnInput(param, goal, value);
+    const reset = el("button", "tn-reset", "↺");
+    reset.type = "button";
+    reset.title = "Back to the default value";
+    reset.setAttribute("aria-label", `Reset ${param.label}`);
+    reset.addEventListener("click", () => {
+      if (goal) param.value[goal] = def; else param.value = def;
+      input.value = tnFormat(def);
+      input.classList.remove("tn-invalid");
+      tnChanged();
+    });
+    field.append(input, reset);
+    cell.append(field);
+    tr.append(cell, el("td", "tn-default", tnFormat(def)));
+    // one slider per row (per race when the parameter has one value per race)
+    const gauge = tnGauge(param.min, param.max, param.advised, tnFormat);
+    const tick = el("span", "tn-tick");
+    tick.style.left = `${tnPos(def, param.min, param.max)}%`;
+    gauge.track.append(tick);
+    const limits = el("td", "tn-limits");
+    limits.append(gauge.box);
+    tr.append(limits);
+    const mark = el("span", "tn-mark");
+    mark.dataset.tnGoal = goal || "";
+    gauge.track.append(mark);
+    const setValue = (v) => {
+      if (goal) param.value[goal] = v; else param.value = v;
+      input.value = tnFormat(v);
+      input.classList.remove("tn-invalid");
+      tnChanged();
+    };
+    const step = param.kind === "int" ? 1 : (param.max <= 3 ? 0.01 : 1);
+    tnDraggable(gauge.track, mark, param.min, param.max, step, setValue);
+    gauge.track.classList.add("tn-track-click");
+    gauge.track.addEventListener("pointerdown", (e) => setValue(tnValueAt(gauge.track, e, param.min, param.max, step)));
+    body.append(tr);
+  });
+  return body;
+}
+
+function tnTable(params) {
+  const table = el("table", "info-table tn-table");
+  const head = el("thead");
+  const hr = el("tr");
+  [["Parameter", ""], ["Definition", ""], ["Impact if higher", ""], ["Impact if lower", ""], ["Race", ""],
+    ["Your value", "tn-center"], ["Default", "tn-center"], ["Limits", "tn-center"]]
+    .forEach(([h, cls]) => hr.append(el("th", cls, h)));
+  head.append(hr);
+  table.append(head);
+  params.forEach((p) => table.append(tnBody(p)));
+  return table;
+}
+
+// --- table of workout categories per phase --------------------------------------------------------
+
+function tnChip(goal, phase, slot, category) {
+  const m = tnState.matrix;
+  const cats = m.value[goal][phase][slot];
+  const chip = el("button", "tn-cat", category);
+  chip.type = "button";
+  chip.setAttribute("aria-pressed", cats.includes(category) ? "true" : "false");
+  chip.classList.toggle("tn-cat-default", m.default[goal][phase][slot].includes(category));
+  chip.addEventListener("click", () => {
+    const on = !cats.includes(category);
+    if (!on && slot === 0 && cats.length === 1) { tnSetStatus("The 1st quality workout needs a category", true); return; }
+    m.value[goal][phase][slot] = on ? [...cats, category] : cats.filter((c) => c !== category);
+    tnRenderMatrixRows(goal);
+    tnChanged();
+  });
+  return chip;
+}
+
+function tnMatrixRow(goal, phase) {
+  const m = tnState.matrix;
+  const tr = el("tr");
+  tr.classList.toggle("tn-modified", tnCellModified(goal, phase));
+  tr.append(el("td", "tn-name", TN_PHASE_LABELS[phase] || phase));
+  [0, 1].forEach((slot) => {
+    const cell = el("td");
+    const chips = el("div", "tn-cats");
+    m.categories.forEach((c) => chips.append(tnChip(goal, phase, slot, c)));
+    if (slot === 1 && !m.value[goal][phase][1].length) chips.append(el("span", "tn-none", "none: one quality workout"));
+    cell.append(chips);
+    tr.append(cell);
+  });
+  const act = el("td", "tn-value");
+  // same round ↺ button as the other Tuning rows
+  const reset = el("button", "tn-reset", "↺");
+  reset.type = "button";
+  reset.title = "Back to the default workouts";
+  reset.setAttribute("aria-label", `Reset ${TN_PHASE_LABELS[phase] || phase} workouts`);
+  reset.hidden = !tnCellModified(goal, phase);
+  reset.addEventListener("click", () => {
+    m.value[goal][phase] = m.default[goal][phase].map((c) => [...c]);
+    tnRenderMatrixRows(goal);
+    tnChanged();
+  });
+  act.append(reset);
+  tr.append(act);
+  return tr;
+}
+
+function tnRenderMatrixRows(goal) {
+  const body = document.getElementById("tn-matrix-body");
+  if (body) body.replaceChildren(...tnState.matrix.phases.map((p) => tnMatrixRow(goal, p)));
+}
+
+function tnMatrix() {
+  const m = tnState.matrix;
+  const box = el("div", "tn-matrix");
+  const pills = el("div", "tn-pills");
+  m.goals.forEach((g) => {
+    const pill = el("button", "tn-pill", TN_GOAL_LABELS[g] || g);
+    pill.type = "button";
+    pill.classList.toggle("is-on", g === tnGoal);
+    pill.addEventListener("click", () => {
+      tnGoal = g;
+      pills.querySelectorAll(".tn-pill").forEach((p) => p.classList.toggle("is-on", p === pill));
+      tnRenderMatrixRows(g);
+    });
+    pills.append(pill);
+  });
+  box.append(pills);
+  const table = el("table", "info-table tn-table tn-matrix-table");
+  const head = el("thead");
+  const hr = el("tr");
+  ["Phase", "1st quality workout (Q1)", "2nd quality workout (Q2)", ""].forEach((h) => hr.append(el("th", null, h)));
+  head.append(hr);
+  const body = el("tbody");
+  body.id = "tn-matrix-body";
+  table.append(head, body);
+  box.append(table);
+  box.append(el("p", "tn-note", "Dotted outline: default. Filled: chosen. A category is also filtered by the phases it suits."));
+  return box;
+}
+
+// --- pace zones: % of MAS or min/km, two ways to set the same data -------------------------------------
+// A % range follows the MAS. A pace typed by hand is fixed (it does not follow the MAS, like any value set by
+// hand); the % shown beside it is what it equals at the MAS in use (imposed in the Plan tab, else estimated).
+
+const TN_ZONE_PRECISION = 10000;
+const TN_PACE_RE = /^(\d{1,2}):([0-5]\d)$/;
+
+// MAS (km/h) of the % <-> pace link, as the plan: imposed in the Plan tab if there is one
+function tnQuery() {
+  const prefs = typeof planLoadPrefs === "function" ? planLoadPrefs() : {};
+  const mas = parseFloat(prefs.mas);
+  return mas >= 8 && mas <= 26 ? `?mas=${mas}` : "";
+}
+
+function tnPct(fraction) {
+  return tnFormat(Math.round(fraction * 1000) / 10);
+}
+
+function tnPaceText(seconds) {
+  const total = Math.round(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+function tnParsePace(text) {
+  const m = TN_PACE_RE.exec(text.trim());
+  if (!m) return null;
+  const s = Number(m[1]) * 60 + Number(m[2]);
+  const [lo, hi] = tnState.zones.pace_limits;
+  return s >= lo && s <= hi ? s : null;
+}
+
+// (fast, slow) paces in s/km of a range in fraction of MAS (upper bound = fast pace)
+function tnZonePaces(zone) {
+  if (zone.pace) return zone.pace;
+  const mas = tnState.zones.mas;
+  return mas ? [3600 / (mas * zone.value[1]), 3600 / (mas * zone.value[0])] : null;
+}
+
+function tnZoneModified(zone) {
+  return Boolean(zone.pace) || zone.value.some((v, i) => Math.round(v * TN_ZONE_PRECISION) !== Math.round(zone.default[i] * TN_ZONE_PRECISION));
+}
+
+function tnZoneOutside(zone) {
+  return zone.value[0] < zone.advised[0] || zone.value[1] > zone.advised[1];
+}
+
+function tnZonesModified() {
+  return tnState.zones.zones.some(tnZoneModified);
+}
+
+function tnSegment(kind, range) {
+  const [min, max] = tnState.zones.limits;
+  const seg = el("span", `tn-seg tn-seg-${kind}`);
+  seg.style.left = `${tnPos(range[0], min, max)}%`;
+  seg.style.width = `${Math.max(tnPos(range[1], min, max) - tnPos(range[0], min, max), 1)}%`;
+  return seg;
+}
+
+function tnZoneInput(zone, index) {
+  const input = el("input");
+  input.type = "number";
+  input.min = tnState.zones.limits[0] * 100;
+  input.max = tnState.zones.limits[1] * 100;
+  input.step = 0.5;
+  input.value = tnPct(zone.value[index]);
+  input.setAttribute("aria-label", `${zone.label}, ${index ? "upper" : "lower"} value (% of MAS)`);
+  input.addEventListener("input", () => {
+    const n = Number(input.value) / 100;
+    const [lo, hi] = tnState.zones.limits;
+    const next = [...zone.value];
+    next[index] = n;
+    const valid = input.value !== "" && n >= lo && n <= hi && next[0] < next[1];
+    input.classList.toggle("tn-invalid", !valid);
+    if (!valid) { tnSetStatus(`Allowed: ${tnPct(lo)} to ${tnPct(hi)} % of MAS, lower value below upper value`, true); return; }
+    zone.value = next;
+    zone.pace = null; // set as a %: it follows the MAS again
+    tnZoneRefresh(zone);
+    tnChanged();
+  });
+  return input;
+}
+
+function tnPaceInput(zone, index) {
+  const input = el("input", "tn-pace-input");
+  input.type = "text";
+  input.inputMode = "numeric";
+  input.maxLength = 5;
+  input.setAttribute("aria-label", `${zone.label}, ${index ? "slow" : "fast"} pace (min:s per km)`);
+  input.addEventListener("input", () => {
+    const row = input.closest("tr");
+    const [fast, slow] = [...row.querySelectorAll(".tn-pace-input")].map((i) => tnParsePace(i.value));
+    const valid = fast !== null && slow !== null && fast < slow;
+    row.querySelectorAll(".tn-pace-input").forEach((i) => i.classList.toggle("tn-invalid", !valid && i.value !== "" && (tnParsePace(i.value) === null || i === input)));
+    if (!valid) { tnSetStatus("Paces as min:s per km (2:00 to 12:00), fast pace below slow pace", true); return; }
+    zone.pace = [fast, slow];
+    const mas = tnState.zones.mas;
+    if (mas) zone.value = [Math.round(3600 / (mas * slow) * 10000) / 10000, Math.round(3600 / (mas * fast) * 10000) / 10000];
+    tnZoneRefresh(zone);
+    tnChanged();
+  });
+  return input;
+}
+
+function tnZoneRefresh(zone) {
+  const row = document.querySelector(`tr[data-tn-zone="${zone.key}"]`);
+  if (!row) return;
+  // both forms of the range, whichever was edited (a field being typed in is left alone)
+  const paces = tnZonePaces(zone);
+  row.querySelector(".tn-pace").hidden = !paces;
+  row.querySelectorAll(".tn-pace-input").forEach((input, i) => {
+    if (paces && document.activeElement !== input && !input.classList.contains("tn-invalid")) input.value = tnPaceText(paces[i]);
+  });
+  row.querySelectorAll(".tn-pct-input").forEach((input, i) => {
+    if (document.activeElement !== input && !input.classList.contains("tn-invalid")) input.value = tnPct(zone.value[i]);
+  });
+  row.classList.toggle("tn-fixed", Boolean(zone.pace));
+  row.querySelector(".tn-pace").title = zone.pace
+    ? `Fixed pace: it does not follow the MAS (${tnPct(zone.value[0])}-${tnPct(zone.value[1])} % of MAS at ${tnState.zones.mas} km/h)`
+    : `Pace at ${tnState.zones.mas} km/h MAS: type a pace to fix it`;
+  row.classList.toggle("tn-changed", tnZoneModified(zone));
+  row.classList.toggle("tn-outside", tnZoneOutside(zone));
+  row.querySelector(".tn-reset").hidden = !tnZoneModified(zone);
+  const [min, max] = tnState.zones.limits;
+  row.querySelectorAll(".tn-mark").forEach((mark, i) => {
+    mark.style.left = `${tnPos(zone.value[i], min, max)}%`;
+    mark.classList.toggle("tn-mark-out", zone.value[i] < zone.advised[0] || zone.value[i] > zone.advised[1]);
+  });
+}
+
+function tnZoneRow(zone) {
+  const tr = el("tr");
+  const row = tr;
+  tr.dataset.tnZone = zone.key;
+  const name = el("td", "tn-name");
+  name.append(el("strong", null, zone.label));
+  const inputs = el("td", "tn-value");
+  const field = el("span", "tn-field tn-pct");
+  const lower = tnZoneInput(zone, 0);
+  const upper = tnZoneInput(zone, 1);
+  lower.classList.add("tn-pct-input");
+  upper.classList.add("tn-pct-input");
+  const paceField = el("span", "tn-field tn-pace");
+  paceField.append(tnPaceInput(zone, 0), el("span", "tn-dash", "–"), tnPaceInput(zone, 1), el("span", "tn-unit", "/km"));
+  const reset = el("button", "tn-reset", "↺");
+  reset.type = "button";
+  reset.title = "Back to the default range";
+  reset.setAttribute("aria-label", `Reset ${zone.label}`);
+  reset.addEventListener("click", () => {
+    zone.value = [...zone.default];
+    zone.pace = null;
+    lower.value = tnPct(zone.value[0]);
+    upper.value = tnPct(zone.value[1]);
+    row.querySelectorAll("input").forEach((i) => i.classList.remove("tn-invalid"));
+    tnZoneRefresh(zone);
+    tnChanged();
+  });
+  field.append(lower, el("span", "tn-dash", "–"), upper, el("span", "tn-unit", "%"), reset);
+  inputs.append(field, paceField);
+  const limits = el("td", "tn-limits");
+  const gauge = tnGauge(tnState.zones.limits[0], tnState.zones.limits[1], zone.advised, tnPct);
+  gauge.track.classList.add("tn-track-zone");
+  const marks = [el("span", "tn-mark"), el("span", "tn-mark")];
+  gauge.track.append(tnSegment("def", zone.default), ...marks);
+  const [min, max] = tnState.zones.limits;
+  const inputs2 = [lower, upper];
+  const setBound = (index, v) => {
+    const next = [...zone.value];
+    next[index] = v;
+    if (!(next[0] < next[1])) return; // the lower value stays below the upper value
+    zone.value = next;
+    zone.pace = null;
+    inputs2[index].value = tnPct(v);
+    inputs2[index].classList.remove("tn-invalid");
+    tnZoneRefresh(zone);
+    tnChanged();
+  };
+  marks.forEach((mark, i) => tnDraggable(gauge.track, mark, min, max, 0.005, (v) => setBound(i, v)));
+  gauge.track.classList.add("tn-track-click");
+  gauge.track.addEventListener("pointerdown", (e) => {
+    const v = tnValueAt(gauge.track, e, min, max, 0.005);
+    setBound(Math.abs(v - zone.value[0]) <= Math.abs(v - zone.value[1]) ? 0 : 1, v);
+  });
+  limits.append(gauge.box);
+  tr.append(name, inputs, el("td", "tn-default", `${tnPct(zone.default[0])} – ${tnPct(zone.default[1])}`), limits);
+  return tr;
+}
+
+function tnZoneTable(zones) {
+  const table = el("table", "info-table tn-table tn-zones-table");
+  const head = el("thead");
+  const hr = el("tr");
+  [["Zone", ""], ["% of MAS · min/km", "tn-center"], ["Default", "tn-center"], ["Limits", "tn-center"]]
+    .forEach(([h, cls]) => hr.append(el("th", cls, h)));
+  head.append(hr);
+  const body = el("tbody", "tn-param");
+  zones.forEach((zone) => body.append(tnZoneRow(zone)));
+  table.append(head, body);
+  return table;
+}
+
+// Two tables side by side on a wide window (one under the other on a narrow one)
+function tnZones(zones) {
+  const z = tnState.zones;
+  const box = el("div", "tn-matrix");
+  const grid = el("div", "tn-zones-grid");
+  const half = Math.ceil(zones.length / 2);
+  [zones.slice(0, half), zones.slice(half)].filter((part) => part.length).forEach((part) => grid.append(tnZoneTable(part)));
+  box.append(grid);
+  return box;
+}
+
+// --- page ------------------------------------------------------------------------------------------
+
+// info: { definition, tips } of the section, given in an ⓘ bubble next to its title (not on the page)
+function tnGroup(title, content, info = null) {
+  const wrap = el("section", "card tn-card tn-group");
+  const h = el("h4", "help-sub tn-title", title);
+  if (info) {
+    const frag = document.createDocumentFragment();
+    frag.append(el("span", "ib-title", title), el("span", "ib-lead", info.definition),
+      ...info.tips.map((t) => el("span", "ib-row", t)));
+    h.appendChild(planInfoBubble(frag)); // plan_status.js
+  }
+  wrap.append(h, content);
+  return wrap;
+}
+
+function tnRender() {
+  const search = document.getElementById("tn-search").value.trim().toLowerCase();
+  const filter = document.getElementById("tn-filter").value;
+  const host = document.getElementById("tn-groups");
+  host.replaceChildren();
+  tnState.groups.forEach((group) => {
+    const params = tnState.params.filter((p) => p.group === group
+      && (!search || `${p.label} ${p.definition} ${p.higher} ${p.lower}`.toLowerCase().includes(search))
+      && (filter !== "modified" || tnIsModified(p)) && (filter !== "outside" || tnOutsideAdvised(p)));
+    // parameters set per race at the end of their group (one row and one slider per race)
+    params.sort((a, b) => (a.goals.length > 1) - (b.goals.length > 1));
+    if (params.length) host.append(tnGroup(group, tnTable(params)));
+  });
+  const showMatrix = (!search || TN_CATEGORIES_TITLE.toLowerCase().includes(search)) && filter !== "outside"
+    && (filter !== "modified" || tnMatrixModified());
+  if (showMatrix) host.append(tnGroup(TN_CATEGORIES_TITLE, tnMatrix(), tnState.matrix));
+  const zones = tnState.zones.zones.filter((z) => (!search || `${TN_ZONES_TITLE} ${z.label}`.toLowerCase().includes(search))
+    && (filter !== "modified" || tnZoneModified(z)) && (filter !== "outside" || tnZoneOutside(z)));
+  if (zones.length) host.append(tnGroup(TN_ZONES_TITLE, tnZones(zones), tnState.zones));
+  if (!host.children.length) host.append(el("p", "help-text", "No parameter matches."));
+  tnRenderMatrixRows(tnGoal);
+  tnState.params.forEach(tnRefreshRow);
+  tnState.zones.zones.forEach(tnZoneRefresh);
+  tnRefreshCount();
+}
+
+// Presets (Cautious / Default / Ambitious): the whole tuning replaced, after confirmation
+function tnFillPresets() {
+  const select = document.getElementById("tn-preset");
+  select.replaceChildren(new Option("Preset…", ""), ...(tnState.presets || []).map((p) => {
+    const o = new Option(p.label, p.key);
+    o.title = p.hint;
+    return o;
+  }));
+}
+
+document.getElementById("tn-preset").addEventListener("change", async (e) => {
+  const preset = (tnState.presets || []).find((p) => p.key === e.target.value);
+  e.target.value = "";
+  if (!preset) return;
+  const ok = await appConfirm(`Replace the whole tuning with the ${preset.label} preset (${preset.hint})?`,
+    { title: `${preset.label} preset`, ok: "Apply" });
+  if (!ok) return;
+  clearTimeout(tnTimer);
+  tnTimer = null;
+  const res = await fetch(`/api/tuning/preset/${preset.key}${tnQuery()}`, { method: "PUT" });
+  if (!res.ok) {
+    tnSetStatus("Preset not applied", true);
+    return;
+  }
+  tnState = await res.json();
+  tnRender();
+  tnFillPresets();
+});
+
+async function loadTuning() {
+  if (tnTimer) return; // unsaved change pending: keep what is on screen
+  const res = await fetch(`/api/tuning${tnQuery()}`);
+  tnState = await res.json();
+  tnLoaded = true;
+  tnRender();
+  tnFillPresets();
+  tnSetStatus("");
+}
+
+document.getElementById("tn-search").addEventListener("input", () => { if (tnLoaded) tnRender(); });
+document.getElementById("tn-filter").addEventListener("change", () => { if (tnLoaded) tnRender(); });
+const tnConfirm = document.getElementById("tn-confirm");
+document.getElementById("tn-reset-all").addEventListener("click", () => tnConfirm.showModal());
+tnConfirm.addEventListener("close", async () => {
+  if (tnConfirm.returnValue !== "ok") return;
+  clearTimeout(tnTimer);
+  tnTimer = null;
+  const res = await fetch(`/api/tuning${tnQuery()}`, { method: "DELETE" });
+  tnState = await res.json();
+  tnRender();
+  tnSetStatus("Back to the defaults");
+});

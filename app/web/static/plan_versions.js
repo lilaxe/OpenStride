@@ -1,0 +1,197 @@
+// Plan tab, saved plan: versions. List (linear history, 20 kept), read-only view of an
+// old version with its comparison to the current version (km per week,
+// changed workouts), and restoring a version (creates a new version, a copy of the old one).
+// Uses el(), planDate(), planDateTime() (plan.js), planApi(), planPanelClose(),
+// planPanelToken(), planFmtDelta() (plan_edit.js), planRun(), planPanelLoading() (plan_loading.js).
+
+const PLAN_CMP_DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+async function planToggleVersions() {
+  const panel = document.getElementById("plan-versions-panel");
+  if (!panel.hidden) {
+    panel.hidden = true;
+    planPanelSeq++; // list being loaded abandoned
+    return;
+  }
+  document.getElementById("plan-update-panel").hidden = true;
+  panel.hidden = false;
+  await planRenderVersions(panel);
+}
+
+async function planRenderVersions(panel) {
+  const current = planPanelToken();
+  planPanelLoading(panel, "Loading versions…");
+  let versions;
+  try {
+    versions = await planApi("GET", "/versions");
+  } catch (e) {
+    if (current()) panel.replaceChildren(el("p", "load-note", `Failed: ${e.message}`), planPanelClose(panel));
+    return;
+  }
+  if (!current()) return;
+  const title = el("h4", "plan-panel-title", "Version history");
+  const info = el("span"); // plan_status.js planInfoBubble: notes of the history
+  info.append(
+    el("span", "ib-title", "Version history"),
+    el("span", "ib-row", "Created at each confirmed update or rollback"),
+    el("span", "ib-row", "Restoring creates a new version: nothing is lost"),
+    el("span", "ib-note", "Last 20 versions kept."),
+  );
+  title.appendChild(planInfoBubble(info));
+  panel.replaceChildren(title);
+  const list = el("ul", "plan-versions");
+  versions.forEach((v) => list.appendChild(planVersionItem(panel, v)));
+  panel.appendChild(list);
+  panel.appendChild(planPanelClose(panel));
+}
+
+function planVersionItem(panel, v) {
+  const li = el("li", "plan-version" + (v.current ? " plan-version-current" : ""));
+  const head = el("div", "plan-version-head");
+  head.appendChild(el("strong", null, `v${v.number}`));
+  head.appendChild(el("span", "wk-tag wk-tag-muted", v.kind));
+  head.appendChild(el("span", "plan-version-date", planDateTime(v.created_at)));
+    if (v.has_overrides) head.appendChild(el("span", "wk-tag wk-tag-muted", "schedule changes"));
+    if (v.current) head.appendChild(el("span", "wk-tag", "current version"));
+  li.appendChild(head);
+  if (!v.current) {
+    const actions = el("div", "plan-version-actions");
+    const view = el("button", "wk-secondary", "View / compare");
+    view.type = "button";
+    view.title = "Shows this version and its differences with the current version, without modifying anything";
+    view.addEventListener("click", () => planViewVersion(panel, v));
+    actions.append(view, planRestoreButton(panel, v));
+    li.appendChild(actions);
+  }
+  li.appendChild(el("div", "plan-version-summary", v.summary));
+  return li;
+}
+
+function planRestoreButton(panel, v) {
+  const btn = el("button", "wk-secondary", "Restore this version");
+  btn.type = "button";
+  btn.title = "Creates a new version, a copy of this one (nothing is lost)";
+  btn.addEventListener("click", async () => {
+    if (!(await appConfirm(`A new version (copy of v${v.number}) is created: nothing is lost.`,
+      { title: `Restore version ${v.number}`, ok: "Restore" }))) return;
+    try {
+      const shown = await planRun(`Restoring version ${v.number}…`, () => planApi("POST", `/versions/${v.id}/restore`));
+      if (shown) await planRenderVersions(panel);
+    } catch (e) {
+      appAlert(`Failed: ${e.message}`);
+    }
+  });
+  return btn;
+}
+
+// --- Version view and comparison ---------------------------------------------------------------
+
+async function planViewVersion(panel, v) {
+  const current = planPanelToken();
+  planPanelLoading(panel, `Loading version ${v.number}…`);
+  let view;
+  try {
+    view = await planApi("GET", `/versions/${v.id}`);
+  } catch (e) {
+    if (current()) panel.replaceChildren(el("p", "load-note", `Failed: ${e.message}`), planBackButton(panel));
+    return;
+  }
+  if (!current()) return;
+  const cur = view.current_number;
+  panel.replaceChildren();
+  const title = el("h4", "plan-panel-title", `Version ${v.number} · ${v.kind} of ${planDateTime(v.created_at)} `);
+  title.appendChild(el("span", "wk-tag wk-tag-muted", "read only"));
+  panel.appendChild(title);
+  panel.appendChild(el("p", "load-note", v.summary));
+
+  const d = view.diff;
+  panel.appendChild(el("p", "plan-panel-summary", d.changed
+    ? `From v${v.number} to the current version (v${cur}), from this week: ${d.summary}.`
+    : `Upcoming weeks identical to the current version (v${cur}).`));
+  const facts = [
+    ["Pic", planFmtDelta(d.peak_km.before, d.peak_km.after, " km")],
+    ["VDOT", planFmtDelta(planExplainNum(d.vdot.before), planExplainNum(d.vdot.after))],
+  ].filter(([, x]) => x);
+  if (facts.length) panel.appendChild(el("p", "load-note plan-panel-facts", facts.map(([k, x]) => `${k}: ${x}`).join(" · ")));
+
+  panel.appendChild(planCompareTable(view, v.number, cur));
+  panel.appendChild(planVersionWeeks(view));
+
+  const actions = el("div", "plan-panel-actions");
+  actions.append(planRestoreButton(panel, v), planBackButton(panel), planPanelClose(panel));
+  panel.appendChild(actions);
+}
+
+function planBackButton(panel) {
+  const back = el("button", "wk-secondary", "← Version list");
+  back.type = "button";
+  back.addEventListener("click", () => planRenderVersions(panel));
+  return back;
+}
+
+// km per week: this version / current version (past weeks: frozen, not compared).
+function planCompareTable(view, number, cur) {
+  const { plan, today, diff } = view;
+  const monday = new Date(`${today}T00:00:00`);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const currentMonday = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+  const changed = Object.fromEntries(diff.weeks.map((w) => [w.monday, w]));
+  const rows = plan.weeks.map((w) => {
+    const c = changed[w.monday];
+    const future = w.monday >= currentMonday;
+    return { index: w.index, monday: w.monday, phase: w.phase, before: w.planned_km,
+      after: !future ? null : c ? c.after_km : w.planned_km, sessions: c ? c.sessions_changed : 0, future };
+  });
+  diff.weeks.filter((w) => w.before_km == null).forEach((w) => rows.push(
+    { index: w.index, monday: w.monday, phase: w.phase, before: null, after: w.after_km, sessions: 0, future: true }));
+  const max = Math.max(1, ...rows.flatMap((r) => [r.before || 0, r.after || 0]));
+
+  const wrap = el("div", "plan-diff-wrap plan-cmp-wrap");
+  const table = el("table", "plan-diff plan-cmp");
+  const head = el("tr");
+  ["Week", "Phase", `v${number}`, `current (v${cur})`, "", "Changed workouts"].forEach((h) => head.appendChild(el("th", null, h)));
+  table.appendChild(head);
+  rows.forEach((r) => {
+    const tr = el("tr", r.future ? null : "plan-cmp-past");
+    const delta = r.before != null && r.after != null ? r.after - r.before : 0;
+    tr.appendChild(el("td", null, `W${r.index} · ${planDate(r.monday, { day: "2-digit", month: "2-digit" })}`));
+    tr.appendChild(el("td", null, r.phase));
+    tr.appendChild(el("td", null, r.before ?? "—"));
+    tr.appendChild(el("td", delta < 0 ? "plan-diff-down" : delta > 0 ? "plan-diff-up" : null,
+      r.future ? (r.after ?? "—") : "past"));
+    const bars = el("td", "plan-cmp-bars");
+    bars.appendChild(planCmpBar(r.before, max, "plan-cmp-old"));
+    if (r.future) bars.appendChild(planCmpBar(r.after, max, "plan-cmp-new"));
+    tr.appendChild(bars);
+    tr.appendChild(el("td", null, r.sessions || ""));
+    table.appendChild(tr);
+  });
+  wrap.appendChild(table);
+  return wrap;
+}
+
+function planCmpBar(km, max, cls) {
+  const bar = el("span", `plan-cmp-bar ${cls}`);
+  bar.style.width = `${Math.round(((km || 0) / max) * 100)}%`;
+  return bar;
+}
+
+// Workouts of this version, week by week (collapsed).
+function planVersionWeeks(view) {
+  const box = el("details", "plan-cmp-weeks");
+  box.appendChild(el("summary", null, "Workouts of this version, week by week"));
+  view.plan.weeks.forEach((w) => {
+    const week = el("details", "plan-cmp-week");
+    week.appendChild(el("summary", null,
+      `W${w.index} · ${planDate(w.monday, { day: "2-digit", month: "2-digit" })} · ${w.phase_label} · ${w.planned_km} km`));
+    const ul = el("ul");
+    w.days.forEach((d, i) => d.sessions.forEach((s) => {
+      const kind = PLAN_KIND[s.kind] || PLAN_KIND.E;
+      ul.appendChild(el("li", null, `${PLAN_CMP_DAY[i]} ${planDate(d.date, { day: "numeric" })} · ${kind.label} · ${s.name}` +
+        (s.total_text ? ` (${s.total_text})` : "")));
+    }));
+    week.appendChild(ul);
+    box.appendChild(week);
+  });
+  return box;
+}

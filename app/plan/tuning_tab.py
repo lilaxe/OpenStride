@@ -1,0 +1,283 @@
+"""Tuning tab: description of the registry (app.plan.tuning) with defaults and current values, validation of
+the overrides, and the snapshot of the values a plan is computed with (compared with the current ones).
+
+Imports the modules that provide the defaults, so every parameter has one here."""
+
+import json
+import math
+
+from app.plan import dosing, generator, long_runs, needs, road_goals, volume  # noqa: F401  (they provide the defaults)
+from app.plan.periodization import default_quality, quality_table
+from app.plan.tuning import (BY_KEY, GOALS, MATRIX_KEY, PACES_KEY, PARAMS, PHASES, QUALITY_CATEGORIES, ZONES_KEY, Param,
+                             default, fixed_paces, get, pace_zone)
+from app.workouts.intensities import INTENSITIES, fmt_pace_s
+
+ZONE_LIMITS = (0.4, 1.3)  # allowed range of a bound (fraction of MAS)
+PACE_LIMITS_S = (120, 720)  # 2:00 to 12:00 /km
+ZONE_MARGIN = 0.05  # advised range: the default bound +/- this
+ZONES_INFO = {
+    "key": ZONES_KEY, "label": "Pace zones (% of MAS)",
+    "definition": "Range of each intensity, as % of MAS (lower bound = slower pace) or as paces (min/km): two ways to set the same data.",
+    "tips": ["Used for the workout paces of a plan and its load index",
+             "A % of MAS follows the MAS; a pace you enter is fixed and does not (the % shown is computed at the MAS in use)",
+             "Race paces from a target time follow the target"],
+    "source": "Daniels, Pfitzinger (zones as % of MAS) [inference]",
+}
+MATRIX = {
+    "key": MATRIX_KEY, "label": "Workout categories per phase",
+    "definition": "Categories of the 1st (Q1) and 2nd (Q2) quality workout, per phase.",
+    "tips": ["Q2 empty: one quality workout a week",
+             "Single-quality weeks: Q1 only (unless \"alternate with Q2\" is on)",
+             "3rd quality workout: drawn from Q1 and Q2",
+             "No workout at the athlete's level: fartlek / mixed instead"],
+    "source": "Daniels, Pfitzinger, McMillan, French plans (Help > Plan > Week training needs) [inference]",
+}
+
+
+def _number(param: Param, raw, label: str, errors: list[str]) -> float | None:
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
+        errors.append(f"{label}: a number is expected")
+        return None
+    if param.kind == "int" and raw != int(raw):
+        errors.append(f"{label}: a whole number is expected")
+        return None
+    if not param.lo <= raw <= param.hi:
+        errors.append(f"{label}: {raw:g} is outside {param.lo:g} to {param.hi:g}")
+        return None
+    return int(raw) if param.kind == "int" else float(raw)
+
+
+def clean(overrides: dict | None) -> tuple[dict, list[str]]:
+    """Validated overrides without the values equal to the default, and the list of errors (the values
+    in error are dropped). A value for a goal that has none is an error."""
+    out: dict = {}
+    errors: list[str] = []
+    for key, raw in (overrides or {}).items():
+        if key == MATRIX_KEY:
+            if cells := _clean_matrix(raw, errors):
+                out[key] = cells
+            continue
+        if key == ZONES_KEY:
+            if zones := _clean_zones(raw, errors):
+                out[key] = zones
+            continue
+        if key == PACES_KEY:
+            if paces := _clean_paces(raw, errors):
+                out[key] = paces
+            continue
+        param = BY_KEY.get(key)
+        if param is None:
+            errors.append(f"{key}: unknown parameter")
+            continue
+        if param.goals:
+            if not isinstance(raw, dict):
+                errors.append(f"{param.label}: one value per goal is expected ({', '.join(param.goals)})")
+                continue
+            values = {}
+            for goal, value in raw.items():
+                if goal not in param.goals:
+                    errors.append(f"{param.label}: no value for goal {goal}")
+                    continue
+                number = _number(param, value, f"{param.label} ({goal})", errors)
+                if number is not None and number != default(param.key, goal):
+                    values[goal] = number
+            if values:
+                out[key] = values
+        else:
+            number = _number(param, raw, param.label, errors)
+            if number is not None and number != default(param.key):
+                out[key] = number
+    return out, errors
+
+
+def outside_advised(overrides: dict | None) -> list[str]:
+    """Labels of the overridden values outside the advised range."""
+    out = []
+    for key, raw in (overrides or {}).items():
+        param = BY_KEY.get(key)
+        if param is None:  # the table of categories, zones and fixed paces have no advised range of their own
+            continue
+        for goal, value in (raw.items() if isinstance(raw, dict) else [(None, raw)]):
+            if not param.advised[0] <= value <= param.advised[1]:
+                out.append(f"{param.label} ({goal})" if goal else param.label)
+    return out
+
+
+def describe(overrides: dict | None) -> list[dict]:
+    """The registry with the default and the current value of each parameter (for the Tuning tab)."""
+    rows = []
+    for p in PARAMS:
+        raw = (overrides or {}).get(p.key)
+        if p.goals:
+            defaults = {g: default(p.key, g) for g in p.goals}
+            values = {g: (raw or {}).get(g, defaults[g]) for g in p.goals}
+        else:
+            defaults, values = default(p.key), raw if raw is not None else default(p.key)
+        rows.append({"key": p.key, "group": p.group, "label": p.label, "kind": p.kind, "unit": p.unit,
+                     "min": p.lo, "max": p.hi, "advised": list(p.advised), "definition": p.definition,
+                     "higher": p.higher, "lower": p.lower, "source": p.source, "applies": list(p.goals or p.applies), "goals": list(p.goals),
+                     "default": defaults, "value": values, "modified": raw is not None})
+    return rows
+
+
+def _clean_matrix(raw, errors: list[str]) -> dict:
+    out: dict = {}
+    if not isinstance(raw, dict):
+        errors.append(f"{MATRIX['label']}: one table per goal is expected")
+        return out
+    for goal, phases in raw.items():
+        if goal not in GOALS or not isinstance(phases, dict):
+            errors.append(f"{MATRIX['label']}: unknown goal {goal}")
+            continue
+        for phase, cell in phases.items():
+            label = f"{MATRIX['label']} ({goal}, {phase})"
+            ok = (phase in PHASES and isinstance(cell, (list, tuple)) and len(cell) == 2
+                  and all(isinstance(c, (list, tuple)) and all(x in QUALITY_CATEGORIES for x in c) for c in cell))
+            if not ok:
+                errors.append(f"{label}: two lists of categories among {', '.join(QUALITY_CATEGORIES)} are expected")
+            elif not cell[0]:
+                errors.append(f"{label}: the 1st quality workout needs a category")
+            else:
+                cell = [[c for c in QUALITY_CATEGORIES if c in cell[0]], [c for c in QUALITY_CATEGORIES if c in cell[1]]]
+                if cell != [list(sorted(x, key=QUALITY_CATEGORIES.index)) for x in default_quality(goal, phase)]:
+                    out.setdefault(goal, {})[phase] = cell
+    return out
+
+
+def describe_matrix(overrides: dict | None) -> dict:
+    """The table of the categories per phase with the default and the current cells (for the Tuning tab)."""
+    chosen = (overrides or {}).get(MATRIX_KEY) or {}
+    default = {g: {p: list(default_quality(g, p)) for p in PHASES} for g in GOALS}
+    value = {g: {p: list(chosen.get(g, {}).get(p, default[g][p])) for p in PHASES} for g in GOALS}
+    return {**MATRIX, "goals": list(GOALS), "phases": list(PHASES), "categories": list(QUALITY_CATEGORIES),
+            "default": default, "value": value, "modified": bool(chosen)}
+
+
+def default_zone(key: str) -> tuple[float, float]:
+    """(lower value, upper value) of an intensity, in fraction of MAS."""
+    return tuple(INTENSITIES[key][2])
+
+
+def zone_keys() -> list[str]:
+    """Intensities whose pace is a range of % of MAS."""
+    return [k for k, (_, family, _) in INTENSITIES.items() if family == "mas_range"]
+
+
+def _clean_zones(raw, errors: list[str]) -> dict:
+    out: dict = {}
+    if not isinstance(raw, dict):
+        errors.append(f"{ZONES_INFO['label']}: one range per intensity is expected")
+        return out
+    keys = zone_keys()
+    for key, zone in raw.items():
+        label = f"{ZONES_INFO['label']} ({key})"
+        if key not in keys:
+            errors.append(f"{label}: unknown intensity")
+        elif not (isinstance(zone, (list, tuple)) and len(zone) == 2
+                  and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in zone)):
+            errors.append(f"{label}: two numbers (lower value, upper value) are expected")
+        elif not all(ZONE_LIMITS[0] <= v <= ZONE_LIMITS[1] for v in zone):
+            errors.append(f"{label}: bounds must be between {ZONE_LIMITS[0]:g} and {ZONE_LIMITS[1]:g} (fraction of MAS)")
+        elif zone[0] >= zone[1]:
+            errors.append(f"{label}: the lower value must be below the upper value")
+        elif tuple(round(v, 4) for v in zone) != tuple(round(v, 4) for v in default_zone(key)):
+            out[key] = [round(float(zone[0]), 4), round(float(zone[1]), 4)]
+    return out
+
+
+def _clean_paces(raw, errors: list[str]) -> dict:
+    out: dict = {}
+    label = "Pace zones (min/km)"
+    if not isinstance(raw, dict):
+        errors.append(f"{label}: one pace range per intensity is expected")
+        return out
+    keys = zone_keys()
+    for key, pace in raw.items():
+        if key not in keys:
+            errors.append(f"{label} ({key}): unknown intensity")
+        elif not (isinstance(pace, (list, tuple)) and len(pace) == 2
+                  and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in pace)):
+            errors.append(f"{label} ({key}): two paces (fast, slow) in s/km are expected")
+        elif not all(PACE_LIMITS_S[0] <= v <= PACE_LIMITS_S[1] for v in pace):
+            errors.append(f"{label} ({key}): paces must be between 2:00 and 12:00 per km")
+        elif pace[0] >= pace[1]:
+            errors.append(f"{label} ({key}): the fast pace must be below the slow pace")
+        else:
+            out[key] = [round(float(pace[0])), round(float(pace[1]))]
+    return out
+
+
+def describe_zones(overrides: dict | None, mas: float | None = None) -> dict:
+    """The pace zones with the default and the current range (for the Tuning tab). `mas` (km/h): the MAS
+    in use, which links the two forms of a zone: a fixed pace is shown with the % of MAS it equals at this
+    MAS, and the paces of a % range are computed from it."""
+    chosen = (overrides or {}).get(ZONES_KEY) or {}
+    fixed = (overrides or {}).get(PACES_KEY) or {}
+    rows = []
+    for key in zone_keys():
+        default = list(default_zone(key))
+        value = list(chosen.get(key, default))
+        pace = list(fixed[key]) if key in fixed else None
+        if pace and mas:  # the % of MAS equal to the fixed pace at the MAS in use
+            value = [round(3600 / (mas * pace[1]), 4), round(3600 / (mas * pace[0]), 4)]
+        rows.append({"key": key, "label": INTENSITIES[key][0], "default": default, "value": value, "pace": pace,
+                     "advised": [round(default[0] - ZONE_MARGIN, 4), round(default[1] + ZONE_MARGIN, 4)]})
+    return {**ZONES_INFO, "limits": list(ZONE_LIMITS), "pace_limits": list(PACE_LIMITS_S), "mas": mas, "zones": rows,
+            "modified": bool(chosen or fixed)}
+
+
+def snapshot(goal: str | None) -> dict:
+    """Effective values (override or default) the plan being computed uses for its goal: every parameter
+    that applies to the goal, its table of categories and the pace zones. Stored with a saved plan, it is
+    compared with the current one (snapshot_changes): a later change of the Tuning tab, or of a default in
+    the code, is detected."""
+    out: dict = {"params": {}}
+    for p in PARAMS:
+        if (p.goals and goal not in p.goals) or (p.applies and goal not in p.applies):
+            continue
+        out["params"][p.key] = get(p.key, goal)
+    if goal in GOALS:
+        out["matrix"] = {ph: [list(c) for c in quality_table(goal, ph)] for ph in PHASES}
+    out["zones"] = {k: list(pace_zone(k, default_zone(k))) for k in zone_keys()}
+    out["paces"] = {k: list(v) for k, v in fixed_paces().items()}
+    return out
+
+
+def _fmt_value(value) -> str:
+    return f"{value:g}" if isinstance(value, (int, float)) else str(value)
+
+
+def snapshot_changes(old: dict | None, new: dict) -> list[dict]:
+    """Differences between the snapshot a plan was generated with and the current one:
+    [{label, plan, current}] in readable form."""
+    old = old or {}
+    changes = []
+    for key, value in new.get("params", {}).items():
+        before = (old.get("params") or {}).get(key)
+        if before is not None and before != value:
+            p = BY_KEY[key]
+            unit = f" {p.unit}" if p.unit and not p.unit.startswith("0 off") else ""
+            changes.append({"label": p.label, "plan": f"{_fmt_value(before)}{unit}", "current": f"{_fmt_value(value)}{unit}"})
+    labels = dict(zip(PHASES, ("Base", "Build", "Specific", "Taper"), strict=True))
+    for phase, cell in (new.get("matrix") or {}).items():
+        before = (old.get("matrix") or {}).get(phase)
+        if before is not None and before != cell:
+            fmt = lambda c: f"Q1 {', '.join(c[0]) or 'none'} / Q2 {', '.join(c[1]) or 'none'}"  # noqa: E731
+            changes.append({"label": f"{MATRIX['label']}, {labels[phase]}", "plan": fmt(before), "current": fmt(cell)})
+    for key, zone in (new.get("zones") or {}).items():
+        before = (old.get("zones") or {}).get(key)
+        if before is not None and [round(v, 4) for v in before] != [round(v, 4) for v in zone]:
+            fmt = lambda z: f"{z[0] * 100:.0f}-{z[1] * 100:.0f} % MAS"  # noqa: E731
+            name = INTENSITIES[key][0] if key in INTENSITIES else key
+            changes.append({"label": f"Pace zone, {name}", "plan": fmt(before), "current": fmt(zone)})
+    for key in sorted(set(old.get("paces") or {}) | set(new.get("paces") or {})):
+        before, after = (old.get("paces") or {}).get(key), (new.get("paces") or {}).get(key)
+        if "paces" in old and before != after:
+            fmt = lambda p: f"{fmt_pace_s(p[0])}-{fmt_pace_s(p[1])} /km" if p else "% of MAS"  # noqa: E731
+            name = INTENSITIES[key][0] if key in INTENSITIES else key
+            changes.append({"label": f"Fixed pace, {name}", "plan": fmt(before), "current": fmt(after)})
+    return changes
+
+
+def dumps(overrides: dict | None) -> str:
+    return json.dumps(overrides or {}, sort_keys=True)

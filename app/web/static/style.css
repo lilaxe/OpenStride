@@ -1,0 +1,6901 @@
+/* Inter (variable weight, SIL Open Font License: fonts/Inter-LICENSE.txt), served locally */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/fonts/inter-latin-wght.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/fonts/inter-latin-ext-wght.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  font-family: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv11" 1; /* single-storey a: a calmer text colour */
+  -webkit-font-smoothing: antialiased;
+
+  /* Colours: colors.js (backgrounds, text, ink, accent, data colours). Below, only what is derived from them.
+     The bright colour is reserved for data, states and the active element. */
+  --glass-border: rgba(var(--ink-rgb), 0.08);
+  --card-bg: var(--glass);
+  --card-border: var(--glass-border);
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
+  --pill: var(--accent); /* main button / active element: electric green pill */
+  --pill-hover: var(--accent-hover);
+  --on-pill: var(--on-accent);
+  --input-bg: rgba(var(--ink-rgb), 0.04);
+  --input-border: rgba(var(--ink-rgb), 0.1);
+  --row-border: rgba(var(--ink-rgb), 0.06);
+  --stat-bg: rgba(var(--ink-rgb), 0.03);
+  --stat-run-bg: rgba(var(--ink-rgb), 0.05);
+  --stat-run-border: rgba(var(--ink-rgb), 0.12);
+  /* type scale: all text sizes go through these 6 steps */
+  --fs-xs: 12px; /* chips, axes, mentions (smallest size for any text) */
+  --fs-sm: 13px; /* labels, notes, tooltips */
+  --fs-md: 13.5px; /* body text of the cards, fields */
+  --fs-base: 14px; /* buttons, tabs, sheet titles */
+  --fs-lg: 17px; /* headings, compact values */
+  --fs-xl: 28px; /* key figures */
+  /* control sizes: every button and field uses one of these heights (line 16px + padding + border)
+     - standard 30px: page actions, toolbar buttons, fields;
+     - compact 24px: actions inside a list, a table or a card (.wk-secondary);
+     - chip 21px: filters and tags (fs-xs). */
+  --ctl-line: 16px;
+  --radius: 20px;
+  --radius-sm: 14px;
+}
+
+/* fixed-width figures where numbers line up or change in place (values, tables, fields); not on the
+   running text: Inter's tabular setting also widens the hyphen ("warm-up", "5-10 min") */
+.stat-value, .kpi-value, .status-label, td, th, input, .sport-km, .sport-pct, .period-range, #weeks-value,
+.plan-gauge-value, .form-chip strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== Light paper theme (data-theme="paper"): colours in colors.js; grain, contour lines and flat cards below ===== */
+
+/* paper: contour lines in ink over the paper, scrolling with the page like the Dark glass texture (the
+   topographic texture used as a mask, same size and repeat as body::before on Dark glass) */
+:root[data-theme="paper"] body::after,
+:root[data-theme="night"] body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: rgba(var(--ink-rgb), 0.12);
+  -webkit-mask: url("/static/topo.svg") top center / 100% auto repeat-y;
+  mask: url("/static/topo.svg") top center / 100% auto repeat-y;
+}
+
+:root[data-theme="night"] body::after {
+  background: rgba(var(--ink-rgb), 0.045);
+}
+
+/* paper: no glow anywhere (status dot ring, focus halos), flat cards with a soft shadow */
+:root[data-theme="paper"] #status-dot.on,
+:root[data-theme="night"] #status-dot.on {
+  box-shadow: none;
+}
+
+/* Custom date picker (datepicker.js): replaces the native calendar, which cannot be styled */
+/* native icon hidden: its calendar cannot be styled, ours opens on click on the field */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.dp-pop {
+  position: fixed;
+  z-index: 1000;
+  width: 264px;
+  padding: 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--popover-bg);
+  box-shadow: 0 16px 40px rgba(var(--shadow-rgb), calc(0.5 * var(--shadow-k)));
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+.dp-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.dp-head strong {
+  flex: 1;
+  text-align: center;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.dp-pop button {
+  box-shadow: none;
+}
+
+button.dp-nav {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-lg);
+  line-height: 1;
+}
+
+button.dp-nav:hover {
+  background: rgba(var(--ink-rgb), 0.07);
+  color: var(--accent);
+}
+
+.dp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.dp-wd {
+  padding: 2px 0 4px;
+  text-align: center;
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+button.dp-day {
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+button.dp-day:hover:not(:disabled) {
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--text);
+}
+
+button.dp-day.out {
+  color: var(--text-faint);
+}
+
+button.dp-day.today {
+  border-color: rgba(var(--accent-rgb), 0.6);
+}
+
+button.dp-day.sel,
+button.dp-day.sel:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+button.dp-day:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.dp-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--row-border);
+}
+
+button.dp-link {
+  padding: 3px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+}
+
+button.dp-link:hover:not(:disabled) {
+  background: rgba(var(--accent-rgb), 0.12);
+}
+
+button.dp-link:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+/* the hidden attribute always wins over the components' display: flex / grid */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  font-size: var(--fs-base);
+  margin: 0;
+  min-height: 100vh;
+  box-sizing: border-box;
+  color: var(--text);
+  background-color: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fixed green halos behind the smoked glass surfaces. A fixed layer of its own (not
+   `background-attachment: fixed` on the body, which repaints at every scroll step and drops frames on long
+   pages under the blurred cards). On `html`: below the topographic layer of body::before. */
+html::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1000px 700px at 12% -12%, var(--bg-glow-1), transparent 70%),
+    radial-gradient(900px 700px at 100% 40%, var(--bg-glow-2), transparent 70%);
+}
+
+/* discreet topographic texture (scripts/make_topo_texture.py), glimpsed under the glass; an athletics
+   track lines attempt kept aside: track.svg (scripts/make_track_texture.py) */
+/* scrolls with the page: layer over the full document height, pattern repeated downwards */
+body {
+  position: relative;
+}
+
+body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--texture);
+  opacity: var(--texture-opacity);
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* thin scrollbars, matching the glass */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--ink-rgb), 0.18) transparent;
+}
+
+/* page scrollbar always present: the layout does not shift when a
+   short tab (or a collapsed section) no longer needs to scroll */
+html {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+.card {
+  background: linear-gradient(160deg, var(--glass-strong), var(--glass) 40%);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  padding: 20px 24px;
+  margin-bottom: 20px;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  /* highlight at the top + soft drop shadow: glass plate effect */
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 10px 30px rgba(var(--shadow-rgb), calc(0.35 * var(--shadow-k)));
+}
+
+button {
+  background: var(--pill);
+  color: var(--on-pill);
+  border: none;
+  border-radius: 999px;
+  padding: 7px 16px; /* standard: 30px */
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--ctl-line);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s, color 0.15s;
+}
+
+/* hover: lighter background, flat (shared states of all buttons: controls.css) */
+button:hover {
+  background: var(--pill-hover);
+}
+
+button:active {
+  box-shadow: inset 0 1px 2px rgba(var(--shadow-rgb), calc(0.25 * var(--shadow-k)));
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+select,
+textarea,
+input[type="text"],
+input[type="search"],
+input[type="number"],
+input[type="date"],
+input:not([type]) {
+  background: var(--input-bg);
+  color: var(--text);
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  padding: 6px 10px; /* standard: 30px */
+  font-size: var(--fs-sm);
+  line-height: var(--ctl-line);
+}
+
+/* numbers centred in their field */
+input[type="number"] {
+  text-align: center;
+}
+
+select:hover,
+textarea:hover,
+input[type="text"]:hover,
+input[type="number"]:hover,
+input[type="date"]:hover {
+  border-color: rgba(var(--ink-rgb), 0.22);
+}
+
+/* date field: our calendar icon (after the shared field background, which would override it) */
+input[type="date"] {
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3aba6' stroke-width='1.7' stroke-linecap='round'%3E%3Crect x='4' y='5' width='16' height='15' rx='2'/%3E%3Cpath d='M4 10h16M8 3v4M16 3v4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 16px;
+  cursor: pointer;
+}
+
+/* Drop-down menus: glass field + chevron, same corner radius as the other fields */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 10px;
+  padding: 6px 32px 6px 14px;
+  background-color: rgba(var(--ink-rgb), 0.05);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23a3aba6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px;
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+select:hover {
+  background-color: rgba(var(--ink-rgb), 0.09);
+}
+
+/* fallback: the native list does not follow transparency, opaque background */
+option {
+  background: var(--option-bg);
+  color: var(--text);
+}
+
+/* Stylable drop-down list (recent Chromium / WebView2): rounded corners, smoked glass */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    display: inline-flex;
+    align-items: center;
+    background-image: none;
+    padding-right: 12px;
+  }
+
+  select::picker-icon {
+    content: "";
+    width: 12px;
+    height: 12px;
+    margin-left: auto; /* chevron at the right edge, whatever the width of the list */
+    padding-left: 8px;
+    flex: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23a3aba6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+    transition: rotate 0.2s;
+  }
+
+  select:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  ::picker(select) {
+    margin-top: 6px;
+    padding: 6px;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    background: var(--popover-bg);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: 0 16px 40px rgba(var(--shadow-rgb), calc(0.45 * var(--shadow-k))), inset 0 1px 0 var(--glass-highlight);
+    color: var(--text);
+  }
+
+  option {
+    padding: 7px 12px;
+    border-radius: 10px;
+    background: transparent;
+    font-size: var(--fs-md);
+    cursor: pointer;
+  }
+
+  option:hover,
+  option:focus-visible {
+    background: rgba(var(--ink-rgb), 0.07);
+    outline: none;
+  }
+
+  option:checked {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  option::checkmark {
+    display: none;
+  }
+
+  /* button of a list with <selectedcontent>: no button look of its own, the select carries it */
+  select > button {
+    all: unset;
+    display: contents;
+  }
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+::placeholder {
+  color: var(--text-faint);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+th, td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--row-border);
+  font-size: var(--fs-base);
+}
+
+th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.dashboard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dashboard-header h2 {
+  margin: 0;
+}
+
+.dashboard-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.weeks-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* week slider (shared by Overview, Analysis, Load, Health) */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 180px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(var(--ink-rgb), 0.12);
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--accent);
+  box-shadow: 0 2px 6px rgba(var(--shadow-rgb), calc(0.4 * var(--shadow-k)));
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--accent);
+}
+
+[id$="weeks-value"] {
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+  min-width: 84px;
+  font-variant-numeric: tabular-nums;
+}
+
+.section-label {
+  margin: 20px 0 10px;
+  font-size: var(--fs-lg);
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* activity type title (records): icon on the left */
+.sport-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.sport-ico {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sub-label {
+  margin: 16px 0 8px;
+  font-size: var(--fs-md, 0.95rem);
+  font-weight: 500;
+  color: var(--text-muted, var(--text));
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+/* value and unit on the same line, label (and difference) below */
+.stat-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: baseline;
+  column-gap: 4px;
+  background: var(--stat-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+.stat-grid-run .stat-card {
+  background: var(--stat-run-bg);
+  border-color: var(--stat-run-border);
+}
+
+.stat-value {
+  font-size: var(--fs-xl);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.stat-card > .stat-label {
+  flex-basis: 100%;
+}
+
+/* Performance tab (records, best times): figures as heavy as the Overview KPIs, smaller in their tiles */
+#tab-performance .stat-value {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.stat-unit {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.stat-label {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.load-note {
+  font-size: var(--fs-sm);
+  font-style: italic;
+  color: var(--text-faint);
+  margin: 6px 0 0;
+}
+
+/* Workouts tab: pace basis, spaced from the intensity tiles below */
+.wk-basis-note {
+  margin: 4px 0 10px;
+  font-style: normal;
+}
+
+.trend-line {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin: 8px 0 0;
+}
+
+.prediction-box {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--stat-bg);
+  border: 1px solid var(--card-border);
+  font-size: var(--fs-md);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+#chart-zone-history,
+#chart-training-load,
+#chart-env-scatter {
+  margin: 10px 0 4px;
+  max-height: 260px;
+}
+
+/* default Leaflet chrome = light -> realigned with the dark theme */
+.leaflet-bar,
+.leaflet-bar a {
+  background: var(--popover-bg);
+  color: var(--text);
+  border-color: var(--card-border);
+}
+
+/* no focus rectangle around a clicked track (the highlighted track gets a halo instead) */
+.leaflet-interactive:focus {
+  outline: none;
+}
+
+.leaflet-control-attribution {
+  background: var(--popover-bg);
+  color: var(--text-faint);
+}
+
+.leaflet-control-attribution a {
+  color: var(--text-muted);
+}
+
+.recent-count {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text-faint);
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 4px 0 10px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.zone-bar {
+  display: flex;
+  height: 18px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--card-border);
+}
+
+.zone-bar-segment {
+  height: 100%;
+}
+
+.zone-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.zone-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.zone-legend-item i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.map-wrap {
+  position: relative;
+}
+
+.map-message {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(201, 133, 0, 0.18);
+  border: 1px solid rgba(201, 133, 0, 0.45);
+  color: var(--amber-text);
+  font-size: var(--fs-sm);
+  z-index: 1000;
+}
+
+.map-message[hidden] {
+  display: none;
+}
+
+.stat-label small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.coach-split {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .coach-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Analysis tab: panel shared equally between the chat and the bubbles */
+.coach-split-top {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Bubbles at their natural height (status, VO2max, heart rate zones); the detected races
+   take the rest of the column and scroll if needed */
+.coach-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.coach-right > .status-tile {
+  flex: none;
+}
+
+.coach-right > #races-tile {
+  flex: 1 1 0;
+  min-height: 170px;
+  /* no overflow hidden: it cut the info bubble; the list scrolls by itself (.detected-races) */
+}
+
+#coach-distribution .zone-legend {
+  gap: 2px 12px;
+  margin-top: 6px;
+}
+
+#coach-distribution .load-note {
+  margin-top: 4px;
+}
+
+#coach-distribution + .physio-form {
+  margin-top: 6px;
+}
+
+/* same height as the training status timeline (visual consistency) */
+.status-tile .zone-bar {
+  height: 14px;
+  box-sizing: border-box;
+  margin-top: 8px;
+}
+
+.sport-legend {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.sport-legend-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: var(--fs-md);
+}
+
+.sport-legend-row i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-top: 4px;
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .coach-split-top {
+    grid-template-columns: 1fr;
+  }
+}
+
+.temp-chart-box {
+  position: relative;
+  height: 240px;
+}
+
+.temp-chart-box[hidden] {
+  display: none;
+}
+
+/* Load › easy runs and temperature: cardiac drift under the scatter, reading toggle */
+.heat-drift-box {
+  height: 160px;
+  margin-top: 12px;
+}
+
+.heat-toggle {
+  display: inline-flex;
+  font-size: var(--fs-sm);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Stats per sport: neutral tiles in both themes (the sport is named by its heading and icon); --sport
+   stays available for the small sport marks */
+.sport-run { --sport: var(--sport-run); }
+.sport-ride { --sport: var(--sport-ride); }
+.sport-hike { --sport: var(--sport-hike); }
+.sport-swim { --sport: var(--sport-swim); }
+.sport-other { --sport: var(--text-muted); }
+
+/* Training paces: compact version */
+.stat-grid-compact .stat-card {
+  padding: 8px 10px;
+}
+
+.stat-grid-compact .stat-value {
+  font-size: var(--fs-lg);
+}
+
+.stat-grid-compact .stat-unit,
+.stat-grid-compact .stat-label {
+  font-size: var(--fs-xs);
+}
+
+/* Overview tab (detail per sport): figure + unit on one line, comment on a single line below */
+#stats-run,
+#stats-sport {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+#stats-run .stat-card,
+#stats-sport .stat-card {
+  flex-flow: row wrap;
+  align-items: baseline;
+  padding: 10px 14px;
+}
+
+#stats-run .stat-label,
+#stats-sport .stat-label {
+  flex: 0 0 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chart-box {
+  position: relative;
+  height: 280px;
+}
+
+.info-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+
+/* info icon: bare glyph in the muted colour, a light frame on hover only; .info-chip (ⓘ + a word, e.g.
+   "ⓘ ACWR") keeps its pill frame */
+.info {
+  position: relative;
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 1px 5px;
+  cursor: help;
+  transition: background 0.12s, color 0.12s;
+}
+
+.info.info-chip {
+  color: var(--text-muted);
+  background: var(--stat-bg);
+  border-color: var(--card-border);
+  padding: 3px 10px;
+}
+
+.info:hover, .info:focus {
+  color: var(--text);
+  background: rgba(var(--ink-rgb), 0.08);
+  border-color: var(--input-border);
+  outline: none;
+}
+
+.info-bubble {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  width: 270px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--popover-bg);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--card-border);
+  box-shadow: 0 4px 14px rgba(var(--shadow-rgb), calc(0.5 * var(--shadow-k)));
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+.info:hover .info-bubble, .info:focus .info-bubble {
+  display: block;
+}
+
+.info-live {
+  display: block;
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* Load tab: indicators on the left, today's recovery at the top right */
+/* one row: the 4 figures, then a narrower recovery tile */
+.load-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 760px) {
+  .load-top {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stat-grid-load {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* recovery: title + score chip on one line, then the 14-day strip (sober, as the training status) */
+#status-readiness {
+  padding: 10px 14px;
+}
+
+#status-readiness .tile-head > .stat-label {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+  margin: 0;
+}
+
+#status-readiness #readiness-label:empty {
+  display: none;
+}
+
+#status-readiness #readiness-label {
+  font-size: var(--fs-sm);
+  padding: 2px 10px;
+}
+
+#status-readiness .status-timeline {
+  margin-top: 10px;
+}
+
+#status-readiness .status-desc:empty,
+#status-readiness .status-meta:empty {
+  display: none;
+}
+
+.info,
+.info:hover,
+.info:focus,
+.info-bubble {
+  color: var(--text);
+}
+
+/* Left column of the Analysis tab: the analysis and the chat scroll in ONE window that
+   takes the full height left by the right column (flex-basis 0: its content never
+   makes the page grow), the input form stays stuck below. */
+.coach-split-top {
+  align-items: stretch;
+}
+
+.coach-left {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Desktop: the right column alone sets the row height (height 0 + min-height
+   100 %); expanding the pre-prompt or lengthening the chat shrinks the window instead
+   of stretching the tiles. */
+@media (min-width: 761px) {
+  .coach-left {
+    height: 0;
+    min-height: 100%;
+  }
+
+  .coach-left .coach-window {
+    min-height: 120px;
+  }
+}
+
+.coach-window {
+  flex: 1 1 0;
+  min-height: 300px;
+  overflow-y: auto;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--stat-bg);
+  font-size: var(--fs-base);
+  line-height: 1.5;
+}
+
+/* Chat pre-prompt: read-only ⓘ bubble, wide, internal scrolling */
+.coach-prompt {
+  margin: 8px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.info-bubble.coach-prompt-bubble {
+  width: min(560px, 80vw);
+  max-height: 340px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.coach-ai ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.coach-ai-advice {
+  font-weight: 600;
+}
+
+.coach-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.chat-msg {
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: var(--fs-base);
+  line-height: 1.45;
+  max-width: 90%;
+  white-space: pre-wrap;
+}
+
+.chat-user {
+  align-self: flex-end;
+  background: rgba(var(--ink-rgb), 0.12);
+  color: var(--text);
+}
+
+.chat-assistant {
+  align-self: flex-start;
+  background: var(--stat-bg);
+  border: 1px solid var(--card-border);
+}
+
+.coach-chat-form {
+  margin-top: 8px;
+  display: flex;
+  gap: 8px;
+}
+
+.coach-chat-form input {
+  flex: 1;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 7px 10px;
+  font-size: var(--fs-base);
+}
+
+.coach-chat-form button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.performance-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+  margin-bottom: 20px;
+}
+
+.performance-split > .card {
+  margin-bottom: 0;
+}
+
+@media (max-width: 900px) {
+  .performance-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mode-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.mode-btn {
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--text);
+}
+
+.mode-btn.active {
+  background: var(--pill);
+  border-color: var(--pill);
+  color: var(--on-pill);
+}
+
+.cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.cal-header .section-label {
+  margin: 0;
+  text-transform: capitalize;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  margin: 8px 0;
+}
+
+.cal-weekday {
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  text-transform: uppercase;
+}
+
+.cal-cell {
+  min-height: 44px; /* compact rows: the calendar card is no taller than the records card */
+  background: var(--stat-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.cal-cell.empty {
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+}
+
+.cal-cell.today {
+  border-color: var(--accent);
+}
+
+.cal-day {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.cal-chip {
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+  border-radius: 3px;
+  padding: 0 3px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-run { background: var(--sport-run); }
+.cal-ride { background: var(--sport-ride); }
+.cal-hike { background: var(--sport-hike); }
+/* activity chips of the month view: tint of the sport + its colour on the left edge, text in ink (readable
+   whatever the lightness of the sport colour in the chosen palette) */
+.cal-chip.cal-run { background: color-mix(in srgb, var(--sport-run) 24%, transparent); box-shadow: inset 3px 0 0 var(--sport-run); padding-left: 6px; }
+.cal-chip.cal-ride { background: color-mix(in srgb, var(--sport-ride) 24%, transparent); box-shadow: inset 3px 0 0 var(--sport-ride); padding-left: 6px; }
+.cal-chip.cal-hike { background: color-mix(in srgb, var(--sport-hike) 24%, transparent); box-shadow: inset 3px 0 0 var(--sport-hike); padding-left: 6px; }
+/* race: outlined in ink, as the race days of the year view */
+.cal-event { background: transparent; color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--text); }
+
+.cal-more {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+/* Month / Year toggle + Today */
+.cal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cal-zoom {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+}
+
+.cal-zoom button,
+.cal-toolbar #cal-today {
+  padding: 3px 12px;
+  font-size: var(--fs-sm);
+}
+
+.cal-zoom button {
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.cal-zoom button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* year view: mini-months */
+.cal-grid.cal-year {
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+
+.cal-mini {
+  padding: 6px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--stat-bg);
+}
+
+button.cal-mini-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  box-shadow: none;
+}
+
+button.cal-mini-head:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+}
+
+.cal-mini-head span {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+/* day cells capped at 13 px: the tile widens without enlarging the days */
+.cal-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 13px));
+  justify-content: center;
+  gap: 2px;
+}
+
+.cal-mini-day {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: rgba(var(--ink-rgb), 0.05);
+}
+
+.cal-mini-day.empty {
+  background: transparent;
+}
+
+.cal-mini-day.cal-run { background: var(--sport-run); }
+.cal-mini-day.cal-ride { background: var(--sport-ride); }
+.cal-mini-day.cal-hike { background: var(--sport-hike); }
+
+.cal-mini-day.today {
+  outline: 1px solid var(--accent);
+}
+
+.cal-year-legend {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.cal-year-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cal-year-legend i {
+  width: 10px;
+}
+
+.cal-year-hint {
+  color: var(--text-faint);
+}
+
+.cal-mini-day.has-event {
+  box-shadow: inset 0 0 0 2px var(--text);
+  opacity: 1 !important;
+}
+
+.event-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: var(--fs-base);
+}
+
+/* many races: the list scrolls within its frame instead of lengthening the card */
+#event-list {
+  max-height: 340px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.event-past-group summary {
+  padding: 8px 0;
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.event-list-past {
+  margin: 0;
+}
+
+.event-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--row-border);
+}
+
+.event-item.past {
+  opacity: 0.5;
+}
+
+.event-meta {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.event-empty {
+  color: var(--text-faint);
+  font-size: var(--fs-md);
+}
+
+.event-del {
+  padding: 0 8px;
+  line-height: 1.4;
+}
+
+.event-form {
+  display: grid;
+  grid-template-columns: 2fr 1fr 70px;
+  gap: 6px;
+}
+
+.event-form input {
+  background-color: var(--input-bg); /* not the shorthand: it would keep the date field icon */
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 6px 8px;
+  font-size: var(--fs-md);
+  min-width: 0;
+}
+
+.event-form button {
+  grid-column: span 3;
+}
+
+.coach-mode {
+  margin: 0 0 6px;
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+
+.coach-mode strong {
+  color: var(--text);
+}
+
+.coach-mode select {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+/* fixed widths: the bar does not resize when another goal or model is chosen */
+#coach-mode-select {
+  width: 168px;
+}
+
+#coach-model-select {
+  width: 190px;
+  text-overflow: ellipsis;
+}
+
+/* Light OSM background darkened to match the theme: only the tiles are filtered,
+   the tracks (overlay pane) keep their true colours. */
+#recent-map .leaflet-tile-pane {
+  filter: var(--map-filter);
+}
+
+/* Training status + VO2max banner, at the top of the Analysis tab */
+.status-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--stat-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  padding: 12px 16px;
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+/* MAS / VO2max estimation: title, then Calibration | VDOT·MAS | Daniels·Léger,
+   then chart | sources */
+.status-tile-vo2 {
+  gap: 10px;
+}
+
+.vo2-row {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* 5 columns at their natural width, equal gaps between them */
+.vo2-row-figs {
+  grid-template-columns: repeat(5, max-content);
+  justify-content: space-between;
+  align-items: start;
+}
+
+.vo2-pair {
+  display: contents;
+}
+
+.vo2-row-bottom {
+  grid-template-columns: minmax(0, 1fr); /* curve over the whole width, notes under it */
+}
+
+.vo2-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vo2-side:not(:has(> :not(:empty):not([hidden]))) {
+  display: none;
+}
+
+.vo2-sources:empty {
+  display: none;
+}
+
+.status-label {
+  font-size: var(--fs-xl);
+  font-weight: 400;
+}
+
+.status-desc {
+  font-size: var(--fs-md);
+}
+
+.status-meta {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.vo2-fig {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vo2-fig[hidden] {
+  display: none;
+}
+
+.vo2-fig-label {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.vo2-fig-name {
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* info icon to the left of the title, compact */
+.vo2-fig-label .info {
+  padding: 0 6px;
+  margin-right: 2px;
+}
+
+.vo2-fig .status-label {
+  white-space: nowrap;
+  font-size: calc(var(--fs-xl) * 0.82); /* five figures side by side in a half-width tile */
+}
+
+/* Calibration: narrow column on the left */
+.vo2-calib {
+  max-width: 110px;
+}
+
+.vo2-calib .vo2-fig-label {
+  white-space: nowrap;
+}
+
+#vo2-calib-hint {
+  white-space: nowrap;
+}
+
+.vo2-calib-input {
+  display: flex;
+  align-items: center; /* "%" centred on the height of the box */
+  gap: 6px;
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.vo2-calib-input input {
+  width: 38px;
+  height: 22px;
+  padding: 1px 6px;
+  font-size: var(--fs-md);
+  text-align: right;
+}
+
+
+/* message line always reserved: "Saving…" pushes nothing */
+#vo2-calib-hint {
+  display: block;
+  min-height: 1.4em;
+}
+
+/* titles of the Analysis tab tiles: same style as the sub-tile titles */
+.status-tile > .stat-label:first-child,
+.status-tile > .tile-head > .stat-label {
+  font-size: var(--fs-lg);
+  font-weight: 500;
+  color: var(--text);
+  margin: 0 0 4px;
+}
+
+.plan-adjust-title .info-bubble {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.physio-form {
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+}
+
+.physio-form summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+/* floating panel: when expanded, it does not change the height of the tiles (tab grid) */
+.physio-form {
+  position: relative;
+}
+
+.physio-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  width: min(440px, 90vw);
+  padding: 12px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  box-shadow: 0 12px 32px rgba(var(--shadow-rgb), calc(0.45 * var(--shadow-k)));
+}
+
+.physio-pop > p {
+  margin: 0 0 8px;
+}
+
+.status-tile:has(.physio-form[open]) {
+  position: relative;
+  z-index: 30;
+}
+
+/* narrow fields (3 digits) and well separated: the width includes padding and border */
+.physio-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 58px);
+  gap: 6px 14px;
+}
+
+.physio-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-muted);
+}
+
+.physio-grid input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.physio-grid input::-webkit-outer-spin-button,
+.physio-grid input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.physio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.vo2-fig small {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.vo2-chart-box {
+  position: relative;
+  min-width: 0;
+  height: 120px;
+}
+
+.info-bubble-details {
+  display: block;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--card-border);
+}
+
+.info-bubble-details:empty {
+  display: none;
+}
+
+/* Waiting for the local model: white text + animated dots ". .. ... .. ." */
+#coach-ai-status.thinking {
+  color: var(--text);
+  font-style: normal;
+}
+
+.thinking::after {
+  content: "";
+  display: inline-block;
+  width: 1.6em;
+  text-align: left;
+  animation: thinking-dots 1.5s steps(1, end) infinite;
+}
+
+@keyframes thinking-dots {
+  0% { content: " ."; }
+  20% { content: " .."; }
+  40% { content: " ..."; }
+  60% { content: " .."; }
+  80% { content: " ."; }
+}
+
+/* Training status timeline (26 weeks, fixed) */
+.status-timeline {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  margin-top: 8px;
+}
+
+.status-seg {
+  flex: 1;
+  border-radius: 2px;
+  cursor: help;
+}
+
+.status-seg:hover {
+  outline: 1px solid var(--text);
+}
+
+.status-timeline-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  margin-top: 2px;
+}
+
+/* --- Workouts tab --------------------------------------------------------------------- */
+
+.wk-basis-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+
+.wk-basis-bar #wk-basis {
+  margin-bottom: 0;
+}
+
+.wk-manual-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-md);
+}
+
+/* off (computed basis): takes no room, the choice fits to the right of the title */
+.wk-manual-row.is-off {
+  display: none;
+}
+
+.wk-manual-row input {
+  width: 80px;
+}
+
+.wk-manual-row .load-note {
+  margin: 0;
+}
+
+.wk-manual-row input,
+.wk-filters input,
+.wk-form input,
+.wk-form textarea {
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 5px 8px;
+  font: inherit;
+  font-size: var(--fs-md);
+  min-width: 0;
+}
+
+.wk-manual-row[hidden] {
+  display: none;
+}
+
+.wk-manual-row input {
+  width: 90px;
+}
+
+.wk-filters {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+#wk-basis {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+/* Library filters: three sections side by side, stacked options */
+.wk-filter-sections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.wk-filter-section {
+  background: var(--stat-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.wk-filter-title {
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.wk-filter-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wk-filter-options .mode-btn {
+  font-size: var(--fs-sm);
+  padding: 4px 10px;
+  text-align: left;
+}
+
+@media (max-width: 760px) {
+  .wk-filter-sections {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 720px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.wk-card {
+  background: var(--stat-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.wk-card.wk-custom {
+  border-color: var(--stat-run-border);
+}
+
+.wk-card-summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.wk-card-summary::-webkit-details-marker {
+  display: none;
+}
+
+.wk-card-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-base);
+}
+
+/* Strength: zone icon (legs, core, upper body…) before the name */
+.st-zone-ico {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wk-card-title .st-zone-ico + strong {
+  flex: 1;
+}
+
+.st-step .st-zone-ico {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+
+.wk-total {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.wk-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+/* workout paces (follow the chosen VO2) */
+.wk-paces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.wk-pace-label {
+  color: var(--text-muted);
+}
+
+/* tag: fixed height, text centred vertically and horizontally */
+.wk-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 18px;
+  line-height: 1;
+  font-size: var(--fs-xs);
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--stat-run-bg);
+  border: 1px solid var(--stat-run-border);
+  color: var(--text);
+}
+
+.wk-tag-muted {
+  background: transparent;
+  border-color: var(--input-border);
+  color: var(--text-muted);
+}
+
+.wk-tag-custom {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.wk-desc {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin: 8px 0 4px;
+}
+
+.wk-sub {
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+
+.wk-benefits ul {
+  margin: 2px 0 6px;
+  padding-left: 18px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.wk-when {
+  font-size: var(--fs-sm);
+  margin: 0 0 6px;
+}
+
+.wk-steps {
+  margin: 6px 0;
+  padding-left: 20px;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+}
+
+.wk-step-label {
+  color: var(--text-muted);
+}
+
+.wk-step-note {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.wk-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.wk-source {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.wk-card-actions {
+  display: flex;
+  gap: 6px;
+}
+
+button.wk-secondary,
+button.wk-icon {
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  padding: 3px 12px; /* compact: 24px */
+}
+
+button.wk-secondary:hover,
+button.wk-icon:hover {
+  background: var(--input-border);
+}
+
+button.wk-icon {
+  padding: 2px 8px;
+}
+
+button.wk-danger:hover {
+  background: var(--red);
+  border-color: var(--red);
+}
+
+.wk-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wk-form textarea {
+  resize: vertical;
+}
+
+.wk-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.wk-block {
+  background: var(--stat-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wk-block-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.wk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.wk-field[hidden] {
+  display: none;
+}
+
+.wk-field input[type="number"] {
+  width: 64px;
+}
+
+.wk-field input[type="text"] {
+  width: 120px;
+}
+
+.wk-inline {
+  display: flex;
+  gap: 4px;
+}
+
+.wk-block-tools {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+
+.wk-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wk-preview {
+  background: var(--stat-bg);
+  border: 1px dashed var(--input-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-height: 40px;
+}
+
+.wk-preview .wk-total {
+  margin: 0 0 4px;
+}
+
+/* --- Health tab ----------------------------------------------------------------------- */
+.health-chart-box {
+  position: relative;
+  height: 220px;
+}
+
+.health-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+}
+
+/* grid of chart cards: the page background shows between them, as between the other cards */
+.health-grid.health-cards {
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.health-cards > .card {
+  margin-bottom: 0;
+}
+
+@media (max-width: 760px) {
+  .health-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.health-granularity {
+  color: var(--text-muted);
+  font-weight: 400;
+  text-transform: none;
+}
+
+.health-change {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Health summary tiles: compact, all on one line on a large screen */
+#health-stats {
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 1200px) {
+  #health-stats {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+
+#health-stats .stat-card {
+  row-gap: 3px;
+  padding: 10px 10px 9px;
+  min-width: 0;
+}
+
+.health-value {
+  flex-basis: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+#health-stats .stat-value {
+  font-size: var(--fs-lg);
+  font-weight: 500;
+}
+
+#health-stats .stat-unit {
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+
+#health-stats .stat-label {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+#health-stats .health-change,
+#health-load-stats .health-change {
+  flex-basis: 100%;
+  font-size: var(--fs-xs);
+}
+
+.health-better { color: var(--green-text); }
+.health-worse { color: var(--amber-text); }
+
+/* --- Onglet Renfo --------------------------------------------------------------------- */
+
+.st-diagram {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.st-figure-box {
+  margin: 0;
+  text-align: center;
+}
+
+.st-figure-box figcaption {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.st-figure {
+  width: 100%;
+  max-height: 440px;
+}
+
+.st-silhouette {
+  fill: var(--stat-bg);
+  stroke: var(--input-border);
+  stroke-width: 1;
+}
+
+.st-muscle {
+  cursor: pointer;
+  outline: none;
+}
+
+.st-muscle-shape {
+  fill: rgba(var(--ink-rgb), 0.12);
+  stroke: var(--bg);
+  stroke-width: 1;
+  transition: fill 0.15s;
+}
+
+.st-muscle:hover .st-muscle-shape,
+.st-muscle:focus-visible .st-muscle-shape {
+  fill: rgba(var(--accent-rgb), 0.4);
+}
+
+.st-muscle.selected .st-muscle-shape {
+  fill: var(--accent);
+}
+
+.st-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.st-chip {
+  font-size: var(--fs-xs);
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: transparent;
+  border: 1px solid var(--input-border);
+  color: var(--text-muted);
+}
+
+.st-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Strength, right column: Equipment title + 2 × 2 boxes, then Exercises with the level on its right */
+.st-equipment-title {
+  margin-top: 0;
+}
+
+.st-equipment {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 2px 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+
+
+.st-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.st-list {
+  max-height: 420px;
+}
+
+.wk-tag-warn {
+  background: transparent;
+  border-color: rgba(201, 133, 0, 0.6);
+  color: var(--amber-text);
+}
+
+/* --- Race prep -------------------------------------------------------------------- */
+
+.plan-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+
+/* settings in 3 steps: race -> goal -> availability */
+.plan-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 24px;
+  margin: 0;
+  padding: 10px 18px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--stat-bg);
+  min-width: 0;
+}
+
+.plan-step legend {
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.plan-step-n {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 2px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+}
+
+.plan-controls label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* a field: its title small, in the accent colour, above its control (and unit) */
+.plan-controls label:not(.plan-check) {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: start;
+  align-items: center;
+  gap: 3px 0;
+}
+
+.plan-controls label:not(.plan-check) > * + * {
+  margin-left: 6px;
+}
+
+.plan-controls label:not(.plan-check) > .pf-title {
+  margin-left: 0;
+}
+
+.plan-controls label:not(.plan-check) > .pf-title + * {
+  margin-left: 0;
+}
+
+.plan-controls label:not(.plan-check) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.pf-title {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--accent);
+}
+
+.pf-unit {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.plan-controls .plan-check {
+  min-height: 34px;
+}
+
+.plan-controls select {
+  height: 34px;
+  max-width: 300px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plan-chart-box {
+  height: 220px;
+  margin-top: 10px;
+}
+
+.plan-weeks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plan-week {
+  background: var(--stat-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.plan-week-current {
+  border-color: var(--accent);
+}
+
+.plan-week-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--fs-base);
+}
+
+.plan-week-summary::-webkit-details-marker {
+  display: none;
+}
+
+.plan-week-summary .wk-total {
+  margin-left: auto;
+}
+
+.plan-week-phase {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.plan-week-tags {
+  display: flex;
+  gap: 4px;
+}
+
+.plan-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.plan-day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 70px;
+  padding: 6px;
+  border: 1px solid var(--row-border);
+  border-radius: 6px;
+  background: var(--card-bg);
+}
+
+.plan-day-past {
+  opacity: 0.6;
+}
+
+.plan-day-today {
+  border-color: var(--accent);
+  opacity: 1;
+}
+
+.plan-day-head {
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+
+.plan-rest {
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+/* Workout: tile tinted with the colour of its type (--k, see .plan-e ...) */
+.plan-session {
+  --k: var(--text-faint);
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--k) 28%, transparent);
+  border-left: 3px solid var(--k);
+  border-radius: 4px 9px 9px 4px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--k) 16%, transparent), color-mix(in srgb, var(--k) 5%, transparent));
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.plan-session:hover {
+  border-color: color-mix(in srgb, var(--k) 55%, transparent);
+  border-left-color: var(--k);
+}
+
+.plan-session + .plan-session {
+  margin-top: 2px;
+}
+
+.plan-session-head strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.plan-session-head {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  list-style: none;
+}
+
+.plan-session-head::-webkit-details-marker {
+  display: none;
+}
+
+.plan-session-kind {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--k);
+}
+
+.plan-session .wk-steps {
+  padding-left: 16px;
+  font-size: var(--fs-sm);
+}
+
+/* Type palette: easy run sage green, long run sky blue, quality amber, strength lavender,
+   bike turquoise, race electric green (accent); tones matched to the green-black background */
+/* same colours as PLAN_KIND (plan.js): follow the theme */
+.plan-e { --k: var(--data-green); }
+.plan-l { --k: var(--data-blue); }
+.plan-q { --k: var(--data-amber); }
+.plan-s { --k: var(--data-violet); }
+.plan-v { --k: var(--data-teal); }
+.plan-r { --k: var(--accent); }
+
+.plan-target {
+  width: 90px;
+}
+
+.plan-picker,
+.plan-picker label,
+.plan-saved-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plan-saved-actions[hidden] {
+  display: none;
+}
+
+.plan-saved-actions.is-pending,
+.plan-status.is-pending {
+  visibility: hidden;
+}
+
+
+.plan-save-name {
+  width: 160px;
+}
+
+.plan-manual {
+  display: contents;
+}
+
+.plan-manual[hidden] {
+  display: none;
+}
+
+.plan-km {
+  width: 70px;
+}
+
+/* "auto (17.9)" / "auto (85)" readable as an example */
+#plan-mas,
+#plan-race-pct,
+#plan-endurance,
+#plan-max-km {
+  width: 104px;
+}
+
+/* target-time pace, next to the field */
+.plan-target-pace {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-target-pace:empty {
+  display: none;
+}
+
+#plan-km-box[hidden] {
+  display: none;
+}
+
+.plan-target.plan-invalid {
+  border-color: var(--red);
+}
+
+.plan-estimate {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--stat-bg);
+  font-size: var(--fs-md);
+}
+
+.plan-estimate p {
+  margin: 0 0 6px;
+}
+
+.plan-estimate .plan-estimate-adjust {
+  margin: 0;
+  color: var(--amber-text);
+  font-size: var(--fs-sm);
+}
+
+.plan-estimate .plan-estimate-lead {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.plan-estimate ul {
+  margin: 0 0 4px;
+  padding-left: 18px;
+  line-height: 1.35;
+}
+
+.plan-gauge {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 6px solid;
+}
+
+.plan-gauge { position: relative; }
+
+.plan-gauge > .info {
+  position: absolute;
+  top: -8px;
+  left: -10px;
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+  background: var(--card-bg, var(--stat-bg));
+}
+
+/* summary tile of the probability of success: coloured left edge by level */
+.stat-card.plan-success { border-left: 3px solid var(--text-faint); }
+.stat-card.plan-success-good { border-left-color: var(--green); }
+.stat-card.plan-success-mid { border-left-color: var(--data-amber); }
+.stat-card.plan-success-low { border-left-color: var(--red); }
+.stat-card.plan-success .stat-label .info { margin-left: 4px; }
+
+.plan-gauge-good { border-color: var(--green); }
+.plan-gauge-mid { border-color: #c98500; }
+.plan-gauge-low { border-color: var(--red); }
+
+.plan-gauge-value {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+
+.plan-gauge-label {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.plan-legend {
+  margin: 6px 0 10px;
+  flex-wrap: wrap;
+}
+
+.plan-legend-title {
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+}
+
+.plan-legend-line i {
+  height: 3px;
+}
+
+.plan-alt {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--input-border);
+}
+
+.plan-alt-title {
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+/* "Done" tile (plan_feedback.js): colour of what was done (green of positive alerts, fixed
+   whatever the theme, distinct from the planned workouts), neutral grey background */
+.plan-done {
+  --done: var(--green);
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--done) 30%, transparent);
+  border-left: 3px solid var(--done);
+  border-radius: 4px 9px 9px 4px;
+  background: var(--stat-run-bg);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.plan-done-ride {
+  --done: var(--text-faint);
+}
+
+.plan-done-open {
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.plan-done-open:hover {
+  border-color: color-mix(in srgb, var(--done) 60%, transparent);
+  border-left-color: var(--done);
+}
+
+.plan-done-open:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--done) 70%, transparent);
+  outline-offset: 1px;
+}
+
+.plan-done-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+
+.plan-done-kind {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--done);
+}
+
+.plan-done-head .plan-run-type {
+  margin-left: 0;
+}
+
+.plan-done-name {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.plan-done-total {
+  display: block;
+  color: var(--text-muted);
+}
+
+.plan-done .plan-rpe {
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.plan-done select.plan-rpe-select {
+  width: auto;
+  min-width: 64px;
+  white-space: nowrap;
+}
+
+/* saved plan: update preview, versions */
+.plan-panel {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--stat-bg);
+  font-size: var(--fs-md);
+}
+
+.plan-panel-title {
+  margin: 0 0 6px;
+  font-size: var(--fs-base);
+}
+
+.plan-panel-summary {
+  margin: 0 0 6px;
+}
+
+.plan-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* panel buttons (sync preview, versions): same size as the plan actions */
+.plan-panel .plan-panel-actions button {
+  padding: 5px 14px;
+  font-size: var(--fs-sm);
+}
+
+.plan-diff-wrap {
+  max-height: 260px;
+  overflow: auto;
+  margin: 6px 0;
+}
+
+.plan-diff {
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  width: 100%;
+}
+
+.plan-diff th,
+.plan-diff td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--row-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.plan-diff th {
+  color: var(--text-faint);
+  font-weight: 600;
+}
+
+.plan-diff-down { color: var(--amber-text); }
+.plan-diff-up { color: var(--green-text); }
+
+.plan-versions {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--row-border);
+  border-left-width: 3px;
+  border-radius: 6px;
+}
+
+/* current version: theme-coloured left edge only */
+.plan-version-current {
+  border-left-color: var(--accent);
+}
+
+.plan-version-head strong {
+  line-height: 18px;
+}
+
+.plan-version-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.plan-version-date {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.plan-version-summary {
+  flex: 1 1 100%;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+button.plan-btn-active {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+
+/* mode Organiser */
+.plan-edit-bar {
+  margin: 4px 0 10px;
+  padding: 8px 10px;
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.plan-edit-help {
+  margin: 0 0 6px;
+}
+
+.plan-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.plan-edit-msg {
+  color: var(--red-text);
+}
+
+.plan-override-notes,
+.plan-week-warnings {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+  font-size: var(--fs-sm);
+  color: var(--amber-text);
+}
+
+.plan-week-warnings {
+  margin: 8px 0 0;
+}
+
+.plan-day-edited {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.plan-day-pattern {
+  box-shadow: inset 0 2px 0 var(--accent-soft);
+}
+
+.plan-day-editable {
+  border-style: dashed;
+}
+
+.plan-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+button.plan-day-pen {
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+.plan-draggable {
+  cursor: grab;
+}
+
+.plan-dragging {
+  opacity: 0.4;
+}
+
+.plan-drop {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.plan-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--input-border);
+}
+
+.plan-editor select,
+.plan-editor input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: var(--fs-sm);
+}
+
+.plan-editor button {
+  font-size: var(--fs-sm);
+  padding: 4px 10px;
+}
+
+button.plan-pattern-btn {
+  margin-top: 8px;
+}
+
+.plan-runs-from {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.plan-runs-from select {
+  width: auto;
+}
+
+/* detected workout type of a completed run (plan_feedback.js): chip tinted --k */
+.plan-run-type {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--k, var(--text-faint)) 55%, transparent);
+  border-radius: 999px;
+  color: var(--k, var(--text-muted));
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+.plan-run-type.plan-r {
+  --k: var(--text);
+}
+
+.plan-run-type.is-unknown {
+  --k: var(--text-faint);
+  border-style: dashed;
+}
+
+.plan-session-open {
+  cursor: pointer;
+}
+
+.plan-session-open:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--k) 70%, transparent);
+  outline-offset: 1px;
+}
+
+.plan-session-export {
+  margin: 6px 0 2px;
+}
+
+button.wk-fit-btn {
+  padding: 3px 9px;
+  font-size: var(--fs-xs);
+}
+
+/* "Edit this week" (plan_edit.js): drop-down menu over the whole width of the week */
+.plan-week-edit {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--stat-bg);
+  font-size: var(--fs-sm);
+}
+
+.plan-week-edit > summary {
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.plan-week-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  align-items: center;
+  gap: 8px 24px;
+  margin-top: 10px;
+}
+
+.plan-week-edit-grid .plan-runs-from {
+  justify-content: flex-start;
+  margin: 0;
+}
+
+.plan-week-edit-grid .plan-pattern-btn {
+  justify-self: start;
+  margin: 0;
+}
+
+/* "Update" panel: three kinds of update as tabs, selected like the sport filter of the Overview; the
+   three details share one grid cell so the panel keeps the size of the largest (plan_edit.js planUpdateMenu) */
+.pu-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--glass);
+}
+
+button.pu-tab {
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+button.pu-tab:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text);
+  box-shadow: none;
+}
+
+button.pu-tab[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 2px 10px rgba(var(--accent-rgb), 0.18);
+}
+
+button.pu-tab.is-action::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 7px 1px 0;
+  border-radius: 50%;
+  background: var(--amber-text);
+}
+
+.pu-details {
+  display: grid;
+  margin-top: 10px;
+}
+
+.pu-detail {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  visibility: hidden;
+}
+
+.pu-detail.is-shown {
+  visibility: visible;
+}
+
+.pu-detail > .plan-panel-actions {
+  margin-top: auto;
+}
+
+.pu-lines {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.pu-lines dt {
+  color: var(--text-faint);
+}
+
+.pu-lines dd {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.pu-form {
+  display: grid;
+  grid-template-columns: repeat(3, 84px);
+  gap: 12px;
+}
+
+.pu-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.pu-field select,
+.pu-field input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  border-radius: 10px;
+  font-size: var(--fs-sm);
+  text-align: center;
+  text-align-last: center;
+}
+
+.pu-changes {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 2px 16px;
+  max-height: calc(4 * 1.45em);
+  overflow-y: auto;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.pu-change-name {
+  color: var(--text-muted);
+}
+
+.pu-change-value {
+  color: var(--text);
+}
+
+/* "How this plan is computed" */
+.plan-explain {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--stat-bg);
+  font-size: var(--fs-md);
+}
+
+.plan-explain-summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* rows of the cards (Help tab layout): bullet colour = kind of information */
+.plan-explain-list {
+  list-style: none;
+  padding-left: 16px;
+}
+
+.plan-explain-list li {
+  position: relative;
+}
+
+.plan-explain-list li::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  top: 0.55em;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.plan-explain-list li.pe-user::before {
+  background: var(--data-blue);
+}
+
+.plan-explain-list li.pe-assume::before {
+  background: var(--amber-text);
+}
+
+.plan-explain .help-sub {
+  margin: 20px 0 10px;
+}
+
+.plan-explain-legend {
+  margin: 0 0 4px;
+}
+
+.plan-explain .help-grid {
+  margin-top: 14px;
+}
+
+/* Sources (plan_sources.js): by family, name as a link + contribution to the plan */
+.plan-sources-group {
+  margin: 12px 0 4px;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.plan-sources-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.plan-sources-list li::marker {
+  color: var(--text-faint);
+}
+
+.plan-sources-compact {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 3px 18px;
+}
+
+.plan-source-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+a.plan-source-name {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--ink-rgb), 0.35);
+  text-underline-offset: 2px;
+}
+
+a.plan-source-name:hover {
+  text-decoration-color: var(--accent);
+}
+
+.plan-source-note {
+  display: block;
+  color: var(--text-muted);
+}
+
+/* diagrams from level to paces and from volume to peak (Help tab chips) */
+.plan-explain-flows {
+  margin: 18px 0 6px;
+}
+
+.plan-explain-flows .help-flow {
+  margin-bottom: 12px;
+}
+
+.plan-explain-flows .help-node {
+  font-size: var(--fs-sm);
+}
+
+/* in brief: key figures + phase timeline */
+.plan-explain-brief {
+  margin: 0 0 4px;
+}
+
+/* a single line, width proportional to the weeks; text truncated if the phase is short */
+.plan-explain-phases {
+  display: flex;
+  gap: 4px;
+  margin-top: 14px;
+}
+
+.plan-explain-phases span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 6px 8px;
+  border-top: 3px solid var(--c);
+  border-radius: 6px;
+  background: rgba(var(--ink-rgb), 0.03);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.plan-explain-phases strong {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .plan-estimate {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .plan-days {
+    grid-template-columns: 1fr;
+  }
+
+  .plan-day {
+    min-height: 0;
+  }
+}
+
+/* full-width library: cards over several columns */
+#wk-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  align-items: start;
+}
+
+/* workout goals: short chips, one colour per distance */
+#wk-list .wk-tags {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  gap: 3px;
+}
+
+#wk-list .wk-tag {
+  white-space: nowrap;
+}
+
+.wk-goal {
+  --goal: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--goal) var(--data-text-mix), var(--text));
+  border: 1px solid color-mix(in srgb, var(--goal) 55%, transparent);
+  background: color-mix(in srgb, var(--goal) 14%, transparent);
+  white-space: nowrap;
+}
+
+.wk-goal {
+  cursor: pointer;
+}
+
+.wk-goal:hover {
+  background: color-mix(in srgb, var(--goal) 30%, transparent);
+}
+
+.wk-goal-5k { --goal: #5aa3f0; }
+.wk-goal-10k { --goal: #3fc994; }
+.wk-goal-21k { --goal: #f0b44c; }
+.wk-goal-42k { --goal: #ff8085; }
+.wk-goal-trail { --goal: #b8a07a; }
+
+/* --- Plan tab: waiting for the server, status line, version comparison -------------------- */
+
+.plan-spinner {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: plan-spin 0.8s linear infinite;
+}
+
+@keyframes plan-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes plan-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* chip stuck at the top of the screen during a computation; appears after 150 ms (no
+   flicker for a fast response) */
+/* floating chip: never shifts the page (fixed, out of the flow) */
+.plan-loading {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 0;
+  padding: 7px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--popover-bg);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 6px 20px rgba(var(--shadow-rgb), calc(0.45 * var(--shadow-k)));
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums;
+  animation: plan-fade-in 0.2s 0.15s both;
+}
+
+.plan-results {
+  transition: opacity 0.2s 0.15s, filter 0.2s 0.15s;
+}
+
+/* previous content kept, greyed out and inactive during the computation */
+.plan-busy .plan-results,
+.plan-busy .plan-status {
+  opacity: 0.4;
+  filter: saturate(0.4);
+  pointer-events: none;
+}
+
+.plan-skeleton {
+  min-height: 64px;
+  background: linear-gradient(90deg, var(--stat-bg) 0%, var(--glass-highlight) 50%, var(--stat-bg) 100%);
+  background-size: 200% 100%;
+  animation: plan-shimmer 1.4s ease-in-out infinite;
+}
+
+.plan-chart-box.plan-skeleton {
+  border-radius: var(--radius-sm);
+}
+
+@keyframes plan-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.plan-panel-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+  color: var(--text-muted);
+}
+
+/* status line: version, last computation, update advised or not */
+.plan-status {
+  margin: -2px 0 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+#plan-status:empty {
+  display: none;
+}
+
+.app-tip .plan-status-rows {
+  margin: 4px 0 0;
+}
+
+.plan-status-hint {
+  margin: 0;
+  color: var(--text-faint);
+}
+
+.plan-status-error .plan-status-hint {
+  color: var(--red-text);
+}
+
+/* saved plan status: one neutral block of rows; a dot marks what an update can act on */
+.plan-status-rows {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 3px 10px;
+  margin: 8px 0 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.plan-status-rows dt {
+  color: var(--text-faint);
+}
+
+.plan-status-rows dd {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.plan-status-rows dd.is-action {
+  color: var(--text);
+}
+
+.plan-status-rows dd.is-action::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 7px 1px 0;
+  border-radius: 50%;
+  background: var(--amber-text);
+}
+
+/* "Update" highlighted only when there is something new (runs, calibration, tuning): a dot, no halo */
+button.plan-btn-attention::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 7px 1px 0;
+  border-radius: 50%;
+  background: var(--amber-text);
+}
+
+#tab-plan button:disabled,
+#tab-plan button:disabled:hover {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
+}
+
+.plan-panel-why {
+  margin: 0 0 8px;
+  font-style: normal;
+}
+
+/* mode Organiser : bandeau explicite */
+.plan-edit-bar {
+  border-style: solid;
+  background: var(--accent-soft);
+}
+
+.plan-edit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 6px;
+}
+
+.plan-edit-title {
+  color: var(--text);
+  font-size: var(--fs-base);
+}
+
+.plan-edit-sub {
+  flex: 1;
+}
+
+.plan-edit-head button {
+  font-size: var(--fs-sm);
+  padding: 4px 14px;
+}
+
+/* versions : actions, comparaison */
+.plan-version-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.plan-cmp-wrap {
+  max-height: none;
+}
+
+.plan-cmp-past td {
+  color: var(--text-faint);
+}
+
+.plan-cmp-bars {
+  width: 30%;
+  min-width: 120px;
+}
+
+.plan-cmp-bar {
+  display: block;
+  height: 4px;
+  margin: 2px 0;
+  border-radius: 2px;
+}
+
+.plan-cmp-old {
+  background: var(--text-faint);
+}
+
+.plan-cmp-new {
+  background: var(--accent);
+}
+
+.plan-cmp-weeks {
+  margin: 8px 0 4px;
+  font-size: var(--fs-sm);
+}
+
+.plan-cmp-weeks > summary,
+.plan-cmp-week > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.plan-cmp-week {
+  margin: 4px 0 0 12px;
+}
+
+.plan-cmp-week ul {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+  color: var(--text-muted);
+}
+
+/* Plan tab: settings panel of a new plan */
+.plan-setup .plan-status-hint {
+  margin: 0 0 10px;
+}
+
+/* "New plan" title + name and "Save" on the right, on the same line */
+.plan-setup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 6px;
+}
+
+.plan-setup-head .section-label {
+  margin: 0;
+}
+
+/* forced line break after the Race tile, whatever its width */
+.plan-break {
+  flex-basis: 100%;
+  height: 0;
+}
+
+/* New plan, 3 rows: Race | Level + Availability | Layout + Save;
+   each row takes the full width, tiles of a row at the same height */
+.plan-setup .plan-controls {
+  align-items: stretch;
+}
+
+.plan-setup .plan-step {
+  flex: 1 1 auto;
+  align-content: center;
+}
+
+.plan-setup .plan-step:first-child {
+  flex-basis: 100%;
+}
+
+.plan-setup .plan-save-step {
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+
+/* tile 4: days of the long run and of the qualities, template week below */
+.plan-setup .plan-layout-step {
+  flex: 1 1 520px;
+}
+
+.plan-layout-step legend .info {
+  margin-left: 6px;
+  padding: 0 6px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.plan-week-preview {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.plan-wp-day {
+  --k: var(--card-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 4px;
+  border: 1px solid var(--card-border);
+  border-top: 3px solid var(--k);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--k) 10%, transparent);
+  min-width: 0;
+}
+
+.plan-wp-q { --k: var(--data-amber); }
+.plan-wp-l { --k: var(--data-blue); }
+.plan-wp-e { --k: var(--data-green); }
+.plan-wp-rest { background: transparent; }
+
+.plan-wp-name {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.plan-wp-kind {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.plan-wp-rest .plan-wp-kind {
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.plan-layout-warn {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--amber-text);
+}
+
+.plan-layout-warn[hidden],
+.plan-layout-step label[hidden] {
+  display: none;
+}
+
+/* tile 5: plan name + Save, one under the other */
+.plan-save-step[hidden] {
+  display: none;
+}
+
+.plan-save-step .plan-save-name,
+.plan-save-step #plan-save-btn {
+  height: 30px;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.plan-save-step #plan-save-btn {
+  padding: 0 14px;
+  font-size: var(--fs-sm);
+  line-height: 1;
+}
+
+/* Overview: key figures and intensity distribution on a single line, same height */
+.plan-overview {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.plan-overview .plan-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+}
+
+.plan-overview .plan-summary .stat-label {
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.plan-overview .plan-summary .stat-unit {
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 900px) {
+  .plan-overview {
+    flex-direction: column;
+  }
+}
+
+/* Plan tab: intensity distribution (plan_intensity.js), dressed as a tile */
+.plan-intensity {
+  flex: 0 0 300px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--stat-bg);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+.plan-intensity[hidden] {
+  display: none;
+}
+
+.plan-intensity-title {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.plan-intensity-bar {
+  height: 12px;
+  margin: 0;
+}
+
+.plan-intensity-bar .zone-bar-segment + .zone-bar-segment {
+  border-left: 2px solid var(--surface-solid); /* THEME.surface */
+}
+
+.plan-intensity-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.plan-intensity-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.plan-intensity-item i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.plan-intensity-item strong {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Key points under the chart */
+.plan-points {
+  margin: 10px 0 4px;
+  padding-left: 18px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.plan-points li + li {
+  margin-top: 2px;
+}
+
+/* Several workouts on the same day: separate blocks, type tint, pictogram */
+.plan-session-icon {
+  margin-right: 4px;
+  font-size: 0.95em;
+  letter-spacing: 0;
+}
+
+.plan-day-multi .plan-session + .plan-session {
+  margin-top: 4px;
+}
+
+.plan-session-extra {
+  border-left-style: dashed;
+}
+
+.plan-session-head {
+  position: relative;
+}
+
+button.plan-extra-del {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0 5px;
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+}
+
+.plan-day-tools {
+  display: flex;
+  gap: 3px;
+}
+
+.plan-editor-title {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.plan-drop-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 6px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--popover-bg, var(--card-bg));
+}
+
+.plan-drop-menu-title {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.plan-drop-menu button {
+  font-size: var(--fs-sm);
+  padding: 4px 8px;
+}
+
+/* Database tab: the table scrolls within its frame, fixed header; the frame ends near the bottom
+   of the window whatever its height (165px: page title, count line, card padding, bottom margin) */
+.table-scroll {
+  max-height: max(240px, calc(100dvh - 165px));
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-scroll table {
+  margin-top: 0;
+}
+
+.table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-solid-2); /* opaque background in card tint (the glass would show the rows) */
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.table-scroll tbody tr:hover td {
+  background: rgba(var(--ink-rgb), 0.03);
+}
+
+.activities-count {
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* Tracking: workout done / missed (past days and today) */
+.plan-status {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.plan-status-done {
+  color: var(--green-text);
+}
+
+
+
+.plan-session-missed {
+  --k: #6f7773;
+  border-style: dashed;
+  background: rgba(var(--ink-rgb), 0.03);
+}
+
+.plan-session-missed .plan-session-head strong,
+.plan-session-missed .wk-total {
+  color: var(--text-faint);
+}
+
+.plan-status-missed {
+  color: var(--text-faint);
+}
+
+.plan-session-done {
+  box-shadow: inset 0 0 0 1px rgba(158, 230, 168, 0.25);
+}
+
+.plan-session-partial {
+  box-shadow: inset 0 0 0 1px rgba(255, 190, 85, 0.35);
+}
+
+/* done vs planned of a workout (plan.js planTrackingLine) */
+.plan-track {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.plan-track-done {
+  color: var(--green);
+}
+
+.plan-track-partial {
+  color: var(--amber-text);
+}
+
+/* adherence to the plan, above the list of weeks */
+/* adherence chips to the right of the "Week by week" title, after a short vertical rule */
+.plan-adherence {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-right: auto;
+  padding-left: 12px;
+  border-left: 1px solid var(--row-border);
+  font-size: var(--fs-sm);
+}
+
+.plan-adherence[hidden] {
+  display: none;
+}
+
+.plan-adherence .help-chips {
+  margin-top: 0;
+}
+
+/* Infobulle maison opaque (tooltip.js) */
+/* Custom tooltip (tooltip.js): same styling as the ⓘ bubbles (.info-bubble) */
+.app-tip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 340px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--popover-bg);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--card-border);
+  box-shadow: 0 4px 14px rgba(var(--shadow-rgb), calc(0.5 * var(--shadow-k)));
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  white-space: pre-line;
+  pointer-events: none;
+  animation: app-tip-in 0.08s ease-out;
+}
+
+@keyframes app-tip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Help tab: getting started guide, one collapsible section per tab (icon, cards, diagrams) */
+.help-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.help-steps li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--stat-bg);
+}
+
+.help-step-n {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-pill);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+}
+
+.help-steps strong {
+  font-size: var(--fs-md);
+}
+
+.help-steps li > span:last-child {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.info-dot {
+  color: var(--text);
+}
+
+.help-section {
+  margin-bottom: 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: rgba(var(--ink-rgb), 0.02);
+}
+
+.help-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.help-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.help-section > summary::after {
+  content: "▸";
+  margin-left: auto;
+  color: var(--text-faint);
+}
+
+.help-section[open] > summary::after {
+  content: "▾";
+}
+
+.help-ico {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.help-ico svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.help-title {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.help-tag {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.help-section > :not(summary) {
+  margin-left: 14px;
+  margin-right: 14px;
+}
+
+.help-section > :last-child {
+  margin-bottom: 14px;
+}
+
+/* Help: text in two columns (short lines on a wide screen), frameless blocks separated by
+   a rule; a block does not break between two columns, wide table over the full width. */
+.help-grid {
+  columns: 2;
+  column-gap: 40px;
+  column-rule: 1px solid var(--row-border);
+  margin-top: 6px;
+}
+
+@media (max-width: 1000px) {
+  .help-grid { columns: 1; }
+}
+
+.help-card {
+  break-inside: avoid;
+  padding: 2px 0 16px;
+}
+
+.help-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.help-card ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.help-card li + li {
+  margin-top: 4px;
+}
+
+.help-card li strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.help-text {
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.help-section > .help-text {
+  margin: 8px 14px 12px;
+}
+
+/* formula: monospace box, caption below */
+.help-formula {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 6px;
+  background: rgba(var(--ink-rgb), 0.05);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.help-formula small {
+  display: block;
+  margin-top: 3px;
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.help-src {
+  margin: 8px 0 0;
+  font-size: var(--fs-xs);
+  font-style: italic;
+  color: var(--text-faint);
+}
+
+.help-sub {
+  margin: 16px 14px 8px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.help-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.help-chip {
+  display: inline-block;
+  padding: 2px 9px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: rgba(var(--ink-rgb), 0.04);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* kind of a value (assumption, user setting, optional): neutral frame + coloured left edge, the same
+   discreet style as the legend of the plan flowchart (.pp-key) */
+.help-chip-warn,
+.help-chip-user,
+.help-chip-opt {
+  padding: 1px 7px;
+  border-color: var(--card-border);
+  border-left-width: 3px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 400;
+}
+
+.help-chip-warn {
+  border-left-color: var(--amber-text);
+}
+
+.help-chip-user {
+  border-left-color: var(--data-blue);
+}
+
+.help-chip-opt {
+  border-left-color: var(--text-faint);
+}
+
+/* block title outside the columns (Plan phases): same rule as the block titles */
+.help-h {
+  margin: 16px 14px 8px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.hm-good { color: var(--green-text); }
+.hm-warn { color: var(--amber-text); }
+.hm-bad { color: var(--red); }
+
+/* "from race time to paces" diagram */
+.help-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.help-node {
+  display: flex;
+  flex-direction: column;
+  padding: 7px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: var(--stat-bg);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.help-node small {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.help-node-key {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.help-arrow {
+  color: var(--accent);
+  font-size: var(--fs-lg);
+}
+
+/* paces: one bar per zone on a 55-115 % MAS scale */
+.help-ranges {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+
+.help-range {
+  display: grid;
+  grid-template-columns: 120px 1fr 160px;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-sm);
+}
+
+.help-range span {
+  color: var(--text-muted);
+}
+
+.help-range i {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(var(--ink-rgb), 0.05);
+}
+
+.help-range i::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc((var(--a) - 40) / 90 * 100%);
+  width: calc((var(--b) - var(--a)) / 90 * 100%);
+  border-radius: 999px;
+  background: var(--c);
+}
+
+.help-range b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* zone changed in Tuning: outline of the updated range over the default bar */
+.help-range.is-tuned i::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: calc((var(--a2) - 40) / 90 * 100%);
+  width: calc((var(--b2) - var(--a2)) / 90 * 100%);
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+}
+
+.help-note {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 14px 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.help-note > .help-chip {
+  flex: none;
+}
+
+/* value changed in Tuning, shown next to the default quoted in the Help */
+.help-updated {
+  margin-left: 4px;
+  padding: 0 7px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* stacked bars (distribution, weights, thresholds) */
+.help-bar,
+.help-scale {
+  display: flex;
+  overflow: hidden;
+  margin: 0 0 10px;
+  border-radius: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: #10140f;
+}
+
+.help-bar span,
+.help-scale span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 6px;
+  text-align: center;
+  line-height: 1.25;
+}
+
+/* weights and distributions: one thin line, each segment at least as wide as its label (widths then
+   only approximately proportional); the threshold scales keep wrapping, their narrow segments carry values */
+.help-bar span {
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+/* phases du plan */
+.help-phases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 14px 6px;
+}
+
+.help-phases span {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  border-top: 3px solid var(--c);
+  border-radius: 6px;
+  background: var(--stat-bg);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.help-phases strong {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+/* small two-way tables (status, slider) */
+.help-matrix {
+  width: 100%;
+  margin: 0 0 8px;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  hyphens: manual;
+}
+
+.help-card .help-matrix th,
+.help-card .help-matrix td {
+  padding: 5px 4px;
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+  border-bottom: 1px solid var(--row-border);
+  text-align: center;
+}
+
+.help-matrix th {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
+.help-matrix td:first-child,
+.help-matrix th:first-child {
+  text-align: left;
+  color: var(--text-muted);
+}
+
+.help-page .info-table {
+  margin: 0 14px 14px;
+  width: calc(100% - 28px);
+}
+
+.info-table th,
+.info-table td {
+  vertical-align: top;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.info-table td:first-child {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .info-table td:first-child { white-space: normal; }
+}
+
+/* Perceived effort: RPE selector of completed runs, intensity slider card */
+.plan-rpe {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+select.plan-rpe-select {
+  padding: 1px 4px;
+  font-size: var(--fs-xs);
+  border-radius: 6px;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--text-muted);
+}
+
+select.plan-rpe-select.rpe-easy { color: color-mix(in srgb, var(--data-green) var(--data-text-mix), var(--text)); border-color: color-mix(in srgb, var(--data-green) 50%, transparent); }
+select.plan-rpe-select.rpe-moderate { color: color-mix(in srgb, var(--data-blue) var(--data-text-mix), var(--text)); border-color: color-mix(in srgb, var(--data-blue) 50%, transparent); }
+select.plan-rpe-select.rpe-hard { color: color-mix(in srgb, var(--data-amber) var(--data-text-mix), var(--text)); border-color: color-mix(in srgb, var(--data-amber) 55%, transparent); }
+select.plan-rpe-select.rpe-max { color: var(--red-text); border-color: rgba(255, 138, 142, 0.55); }
+
+.plan-pain {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+/* Two cards side by side: plan management | intensity (average RPE + slider -2..+2) */
+.plan-manage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.plan-manage-row:has(> #plan-adjust-box[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.plan-manage-row > .plan-manage {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+}
+
+/* fixed width: opening "Feeling unwell?" or a longer text never resizes the tile */
+.plan-manage-row > .plan-adjust-tile {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  box-sizing: border-box;
+  width: 420px;
+}
+
+.plan-manage-row > .plan-manage,
+.plan-manage-row > .plan-adjust-tile:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;  /* titles of the two cards on the same line */
+}
+
+.plan-manage-main {
+  min-width: 0;
+}
+
+/* card title + "Delete all plans" on the right */
+.plan-manage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+/* displayed plan selector (instead of the card title), tooltip to its right */
+/* one row: the selector shrinks (name truncated) rather than pushing the buttons to a second row */
+.plan-picker {
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+
+/* fixed width: a long plan name is truncated, the neighbouring buttons do not move */
+#plan-delete-all-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.plan-picker label {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.plan-saved-actions {
+  flex: none;
+}
+
+.plan-saved-actions button {
+  white-space: nowrap;
+}
+
+#plan-saved {
+  flex: 0 1 360px;
+  width: 360px;
+  min-width: 140px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* a name longer than the selector fades out instead of being cut ("…") */
+#plan-saved selectedcontent {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+}
+
+
+.plan-manage-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--row-border);
+  margin-bottom: 12px;
+}
+
+/* new plan: the card keeps only the selector (no status line) */
+.plan-manage.is-new .plan-manage-head {
+  padding-bottom: 0;
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+
+
+.plan-overview-main .plan-estimate {
+  margin-bottom: 0;
+}
+
+.plan-adjust-tile[hidden] {
+  display: none;
+}
+
+/* intensity card title: same style as the other card titles */
+.plan-adjust-tile .plan-adjust-title {
+  font-size: var(--fs-lg);
+  font-weight: 500;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.plan-adjust {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* same height and same centring as .plan-manage-head (plan selector): rows aligned */
+.plan-adjust-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 31px;  /* = plan selector height; grows if the RPE wraps */
+}
+
+.plan-adjust-title {
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-faint);
+}
+
+/* average RPE: chip at the right of the title, same look as the training status */
+.plan-adjust-rpe {
+  padding: 3px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--text-muted);
+  cursor: help;
+}
+
+.plan-adjust-rpe.rpe-easy { color: var(--green-text); }
+.plan-adjust-rpe.rpe-moderate { color: var(--text); }
+.plan-adjust-rpe.rpe-hard { color: var(--amber-text); }
+.plan-adjust-rpe.rpe-max { color: var(--red); }
+
+.plan-adjust-row {
+  display: flex;
+  gap: 4px;
+}
+
+button.plan-adjust-btn {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 62px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--glass-border);
+  background: rgba(var(--ink-rgb), 0.03);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+button.plan-adjust-btn:hover {
+  box-shadow: none;
+  background: rgba(var(--ink-rgb), 0.07);
+}
+
+button.plan-adjust-btn strong {
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+
+button.plan-adjust-btn.suggested:not(.active) {
+  border-style: dashed;
+  border-color: var(--amber-text);
+}
+
+/* Saved plan actions (Update, Versions, Delete) and Delete all, compact. Same height for every button of
+   the plan bar (pill, secondary, danger): same padding, line height and a 1px border, transparent on the pills. */
+button.plan-action-btn,
+#plan-delete-all-btn,
+button.plan-versions-btn {
+  padding: 6px 14px; /* standard: 30px with the border */
+  border: 1px solid transparent;
+  font-size: var(--fs-sm);
+}
+
+#plan-delete-all-btn,
+button.plan-versions-btn {
+  border-color: var(--input-border);
+}
+
+/* Plan tab: flat hover, no light top edge, soft glow only */
+#tab-plan button:hover {
+  box-shadow: 0 2px 6px rgba(var(--accent-rgb), 0.1);
+}
+
+/* buttons of the Update / Versions panels: flat light grey, as the secondary buttons of the app */
+#plan-update-panel button.plan-action-btn,
+#plan-update-panel button.wk-secondary,
+#plan-versions-panel button.plan-action-btn,
+#plan-versions-panel button.wk-secondary {
+  padding: 6px 14px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+#plan-update-panel button.plan-action-btn:hover,
+#plan-update-panel button.wk-secondary:hover,
+#plan-versions-panel button.plan-action-btn:hover,
+#plan-versions-panel button.wk-secondary:hover {
+  background: rgba(var(--ink-rgb), 0.1);
+  box-shadow: none;
+}
+
+/* "Update", "Versions", "Delete", "Delete all": light grey buttons, light grey on hover (no green, no red) */
+#tab-plan button#plan-refresh-btn,
+#tab-plan button#plan-versions-btn,
+#tab-plan button#plan-delete-btn,
+#tab-plan button#plan-delete-all-btn {
+  background: var(--input-bg);
+  border-color: var(--input-border);
+  color: var(--text);
+}
+
+#tab-plan button#plan-refresh-btn:hover,
+#tab-plan button#plan-versions-btn:hover,
+#tab-plan button#plan-delete-btn:hover,
+#tab-plan button#plan-delete-all-btn:hover {
+  background: rgba(var(--ink-rgb), 0.1);
+  border-color: var(--input-border);
+  box-shadow: none;
+}
+
+/* selected state of the plan buttons: the same as the sport filter of the Overview */
+button.plan-action-btn.plan-btn-active,
+button.plan-adjust-btn.active {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 2px 10px rgba(var(--accent-rgb), 0.18);
+}
+
+button.plan-adjust-btn.active strong {
+  color: var(--on-accent);
+}
+
+#tab-plan button.plan-adjust-btn:hover:not(.active) {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text);
+  box-shadow: none;
+}
+
+
+
+.plan-weeks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plan-weeks-head[hidden],
+.plan-weeks-head button[hidden] {
+  display: none;
+}
+
+/* "Export workouts": to the right of the title, before "Edit" */
+.plan-weeks-head .section-label {
+  margin: 0;
+}
+
+.plan-weeks-head {
+  margin-bottom: 12px;
+}
+
+.plan-weeks-head > .section-label:has(+ .plan-adherence[hidden]) {
+  margin-right: auto;
+}
+
+button.plan-export-btn {
+  padding: 5px 14px;
+  font-size: var(--fs-sm);
+}
+
+.plan-feedback-note {
+  margin: 10px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  line-height: 1.5;
+}
+
+/* Bike alternative collapsed in the workout */
+.plan-alt > summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--text-faint);
+}
+
+.plan-alt > summary::-webkit-details-marker {
+  display: none;
+}
+
+.plan-alt > summary::before {
+  content: "▸ ";
+}
+
+.plan-alt[open] > summary::before {
+  content: "▾ ";
+}
+
+/* Density: less empty space in cards, tiles and choice buttons */
+.card {
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+
+.section-label {
+  margin: 14px 0 8px;
+}
+
+.card > .section-label:first-child,
+.card > h3:first-child {
+  margin-top: 0;
+}
+
+.stat-card {
+  padding: 10px 12px;
+}
+
+.plan-overview .plan-summary .stat-card {
+  padding: 8px 10px;
+  align-content: center;
+}
+
+.plan-overview .plan-summary .stat-value {
+  font-size: var(--fs-xl);
+}
+
+.plan-estimate {
+  gap: 12px;
+  padding: 8px 10px;
+  font-size: var(--fs-sm);
+}
+
+.mode-btn {
+  padding: 6px 12px;
+  font-size: var(--fs-sm);
+}
+
+.plan-estimate-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .plan-manage-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plan-manage-row > .plan-adjust-tile {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .plan-adjust-row {
+    flex-wrap: wrap;
+  }
+}
+
+.plan-estimate .plan-gauge {
+  width: 80px;
+  height: 80px;
+  border-width: 5px;
+}
+
+button.coach-ai-retry {
+  margin-left: 6px;
+  padding: 3px 10px;
+  font-size: var(--fs-xs);
+  font-style: normal;
+}
+
+/* Structured info bubbles: title, essentials, sections, bullet rows, formula; compact (short texts) */
+.info-bubble {
+  width: min(300px, 86vw);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--popover-solid);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+}
+
+.ib-title {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 600;
+  font-size: var(--fs-base);
+  color: var(--text);
+}
+
+.ib-lead {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+}
+
+.ib-sec {
+  display: block;
+  margin: 8px 0 2px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.ib-row {
+  display: block;
+  position: relative;
+  padding-left: 12px;
+  color: var(--text);
+}
+
+.ib-row + .ib-row {
+  margin-top: 2px;
+}
+
+.ib-row::before {
+  content: "•";
+  position: absolute;
+  left: 0;
+  color: var(--text-faint);
+}
+
+.ib-formula {
+  display: block;
+  margin: 6px 0 4px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(var(--ink-rgb), 0.06);
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: var(--fs-xs);
+  color: var(--text);
+}
+
+.ib-note {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  font-style: italic;
+  color: var(--text-faint);
+}
+
+.info-bubble-details:not(:empty) {
+  display: block;
+  margin-top: 10px;
+  padding-top: 2px;
+  border-top: 1px solid var(--glass-border);
+}
+
+.info-flip .info-bubble {
+  left: auto;
+  right: 0;
+}
+
+.info-bubble .ib-sec {
+  break-after: avoid;
+}
+
+.info-bubble :is(.ib-row, .ib-formula) {
+  break-inside: avoid;
+}
+
+/* no room below: the bubble opens above the ⓘ (tooltip.js) */
+.info-up .info-bubble {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.app-tip {
+  padding: 10px 12px;
+  line-height: 1.55;
+  max-width: 360px;
+}
+
+/* rich bubble (tooltip.js, tipSetRich): rows and sections, wider */
+.app-tip.app-tip-rich {
+  max-width: 340px;
+  white-space: normal;
+}
+
+.sync-tip-head {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-tip-text {
+  margin-top: 4px;
+}
+
+.app-tip-rich > .ib-sec:first-child {
+  margin-top: 0;
+}
+
+/* card with an open ⓘ bubble: above the following cards (the glass creates a stacking context per card) */
+.card:has(.info:hover),
+.card:has(.info:focus),
+.status-tile:has(.info:hover),
+.status-tile:has(.info:focus) {
+  position: relative;
+  z-index: 30;
+}
+
+/* AI coach: "Suggestions with bike" box (coach.js) */
+.coach-bike-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* AI coach: goal, model and Bike on a single line */
+.coach-mode-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.coach-mode-bar select {
+  min-width: 0;
+}
+
+/* Goals: today's prediction (dashboard.js, loadRacePrediction) */
+.race-prediction {
+  margin: 0 0 16px;
+}
+
+.race-prediction-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.race-prediction-table th,
+.race-prediction-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--row-border);
+  text-align: right;
+}
+
+.race-prediction-table th:first-child,
+.race-prediction-table td:first-child {
+  text-align: left;
+}
+
+.race-prediction-table th {
+  color: var(--text-faint);
+  font-weight: 500;
+  font-size: var(--fs-sm);
+}
+
+.race-prediction-table td {
+  color: var(--text-muted);
+}
+
+.race-prediction-table td.race-prediction-mid {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.race-prediction-pace {
+  font-size: var(--fs-xs, 11px);
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.race-prediction-corrected::after {
+  content: " *";
+  color: var(--amber-text);
+}
+
+/* Load: today's fitness / fatigue state (coach.js, loadFormCurve) */
+.form-today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 8px;
+}
+
+.form-today .load-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-style: normal;
+}
+
+.form-chip {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--stat-bg);
+  font-size: var(--fs-sm);
+}
+
+.form-chip strong {
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.form-chip span {
+  color: var(--text-muted);
+}
+
+.form-chip.form-fresh span { color: var(--green-text); }
+.form-chip.form-productive span { color: var(--amber-text); }
+.form-chip.form-overload span { color: var(--red-text); }
+
+/* Load tiles: title on the left, compact figures on the right ("Fitness 115.7"), detail on hover */
+.load-tile-head {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.load-tile-head > .section-label {
+  margin: 0;
+}
+
+.form-today.form-compact {
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0;
+}
+
+.form-compact .form-chip {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  cursor: help;
+}
+
+.form-compact .form-chip strong {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.form-compact .form-chip.form-fresh strong { color: var(--green-text); }
+.form-compact .form-chip.form-productive strong { color: var(--amber-text); }
+.form-compact .form-chip.form-overload strong { color: var(--red-text); }
+.form-compact .form-chip span { color: var(--text-muted); }
+
+/* choice without colour: grey highlight (same as "Set max HR and zones" in Analysis) */
+.cal-zoom.neutral-toggle {
+  border-color: var(--input-border);
+}
+
+.cal-zoom.neutral-toggle button {
+  padding: 2px 10px;
+  font-size: var(--fs-xs);
+}
+
+.cal-zoom.neutral-toggle button.active {
+  background: var(--input-bg);
+  box-shadow: inset 0 0 0 1px var(--text-faint);
+  color: var(--text);
+}
+
+/* "Unwell" period still running (plan_feedback.js, planUnwellBanner) */
+.plan-unwell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.plan-unwell.is-active {
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--amber-text) 45%, transparent);
+  border-radius: var(--radius-sm);
+  color: var(--amber-text);
+}
+
+/* Low recovery: hard workout / easy run swap (plan_status.js) */
+.plan-swap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--red-text) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.plan-swap.plan-realign {
+  border-color: color-mix(in srgb, var(--amber-text) 45%, transparent);
+  background: color-mix(in srgb, var(--amber-text) 7%, transparent);
+}
+
+/* Strength ticked as done in the plan (plan_feedback.js) */
+.plan-strength-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+/* Journal de renfo (strength.js) */
+/* Analysis tab: detected races (manual removal) */
+.detected-races {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.detected-race {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--card-border);
+}
+
+.detected-race-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.detected-race-name {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detected-race-excluded .detected-race-main,
+.detected-race-excluded .detected-race-main * {
+  color: var(--text-faint); /* excluded: light grey, not struck through */
+}
+
+.detected-race-tags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.detected-race-tag {
+  font-size: var(--fs-xs);
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--card-border);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.detected-race-tag.tag-race {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.detected-race-tag.tag-ref,
+.detected-race-tag.tag-speed {
+  color: var(--text);
+  background: var(--stat-bg);
+}
+
+.detected-race-btn {
+  flex: none;
+  font-size: var(--fs-xs);
+  padding: 2px 8px;
+}
+
+/* Load tab: 4 tiles (volume, ACWR, monotony, ramp rate) - value a little larger than the other
+   stat tiles (they are wider), label at the standard size. */
+#coach-load-stats .stat-value {
+  font-size: 28px;
+}
+
+#coach-load-stats .stat-unit {
+  font-size: var(--fs-base);
+}
+
+#coach-load-stats .stat-label {
+  font-size: var(--fs-sm);
+}
+
+/* Analysis tab: status bubbles on the left, chat on the right; today's prediction tops the chat */
+@media (min-width: 761px) {
+  .coach-split-top > .coach-right {
+    order: -1;
+  }
+}
+
+.coach-left > .race-prediction {
+  flex: none;
+  margin: 0 0 12px;
+}
+
+/* Analysis: no enclosing card, each tile is a glass card on the page background (as in the Overview) */
+#tab-coach .status-tile {
+  background: linear-gradient(160deg, var(--glass-strong), var(--glass) 40%);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 10px 30px rgba(var(--shadow-rgb), calc(0.35 * var(--shadow-k)));
+}
+
+/* Analysis, Load, Health: week pill on the page background, as in the Overview */
+.coach-page > .dashboard-header,
+.load-page > .dashboard-header,
+.health-page > .dashboard-header {
+  justify-content: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+/* AI coach tile: settings, answer and chat, input; separated by lines, no nested box */
+.coach-tile {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.coach-tile .coach-window {
+  margin: 10px -18px 0;
+  padding: 12px 18px;
+  border: 0;
+  border-top: 1px solid var(--row-border);
+  border-bottom: 1px solid var(--row-border);
+  border-radius: 0;
+  background: none;
+}
+
+.coach-tile .coach-chat-form {
+  margin-top: 12px;
+}
+
+.coach-left .race-prediction-table th,
+.coach-left .race-prediction-table td {
+  padding: 3px 6px;
+}
+
+.race-prediction[hidden] {
+  display: none;
+}
+
+/* Analysis: zone legend on a single line, items spread over the width */
+#coach-distribution .zone-legend {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+/* Analysis tile head: title on the left, status or button on the right */
+.tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tile-head .physio-form {
+  margin-top: 0;
+}
+
+/* the panel opens downwards, aligned on the button's right edge */
+.tile-head .physio-pop {
+  left: auto;
+  right: 0;
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+
+/* "Set max HR and zones": discreet neutral button instead of a drop-down menu */
+.physio-form summary {
+  display: inline-block;
+  list-style: none;
+  padding: 3px 10px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  user-select: none;
+}
+
+.physio-form summary::-webkit-details-marker {
+  display: none;
+}
+
+.physio-form summary:hover,
+.physio-form[open] summary {
+  background: var(--input-bg);
+  border-color: var(--text-faint);
+  color: var(--text);
+}
+
+
+/* Note at the top right of the MAS / VO2max tile */
+.status-tile-vo2 {
+  position: relative;
+}
+
+.vo2-plan-note {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  font-size: var(--fs-xs);
+  font-style: italic;
+  text-align: right;
+  max-width: 55%;
+  color: var(--text-muted);
+}
+
+.status-tile-vo2 > .vo2-plan-note + .stat-label {
+  margin: 0 0 4px;
+  font-size: var(--fs-lg);
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* theme-coloured note after the header subtitle (tabs.js) */
+/* prerequisite of a tab, under its title: small neutral badge */
+.subtitle-tag {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+/* Help: card over the full width of the grid (Plan sources), detached from the tiles above */
+.help-card-full {
+  column-span: all;
+  padding-top: 8px;
+}
+
+.help-grid-spaced {
+  margin-top: 16px;
+}
+
+/* Workouts: collapsible library filters (collapsed by default) */
+.wk-filter-sections {
+  align-items: start;
+}
+
+summary.wk-filter-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+summary.wk-filter-title::-webkit-details-marker {
+  display: none;
+}
+
+summary.wk-filter-title::before {
+  content: "›";
+  display: inline-block;
+  width: 10px;
+  transition: transform 0.15s;
+}
+
+.wk-filter-section[open] > summary.wk-filter-title::before {
+  transform: rotate(90deg);
+}
+
+.wk-filter-section[open] > summary.wk-filter-title {
+  margin-bottom: 8px;
+}
+
+.wk-filter-current {
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Plan: function of an easy run (recovery, assimilation, development, stride) */
+.plan-easy-role {
+  align-self: flex-start;
+  padding: 0 6px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* workout type line and easy-run function label (grey) to its right */
+.plan-session-kind-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.plan-session-kind-row .plan-easy-role {
+  align-self: center;
+  color: var(--text-faint);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.plan-easy-role.is-fatigue::after { content: " ↓"; color: var(--amber-text); }
+.plan-easy-role.is-fresh::after { content: " ↑"; color: var(--green-text); }
+
+
+/* Tile ⓘ bubbles: the hovered tile goes above its neighbours (otherwise the bubble
+   went behind the following tiles) */
+.status-tile:has(.info:hover),
+.status-tile:has(.info:focus) {
+  position: relative;
+  z-index: 35;
+}
+
+/* Reference races: manual addition (same discreet button as the HR settings) */
+.races-add {
+  margin: 0;
+}
+
+.races-add-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+
+.races-add-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.races-add-grid input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.races-add-dist {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.races-add-grid .races-add-name {
+  grid-column: 1 / -1;
+}
+
+.status-tile:has(.races-add[open]) {
+  position: relative;
+  z-index: 30;
+}
+
+/* New plan: input fields (excluding drop-down menus) centred and sized to their content
+   (without number arrows, which off-centred the text) */
+.plan-controls input[type="text"]:not(.plan-save-name),
+.plan-controls input[type="number"] {
+  box-sizing: border-box;
+  padding-left: 6px;
+  padding-right: 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.plan-controls input[type="number"]::-webkit-inner-spin-button,
+.plan-controls input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.plan-controls .plan-target { width: calc(14ch + 12px); }
+.plan-controls #plan-km { width: calc(6ch + 12px); }
+.plan-controls #plan-mas, .plan-controls #plan-endurance { width: calc(11ch + 12px); }
+.plan-controls #plan-race-pct, .plan-controls #plan-max-km { width: calc(9ch + 12px); }
+
+/* text vertically centred: fixed height, no vertical padding, line height = height */
+.plan-controls input[type="text"],
+.plan-controls input[type="number"],
+.plan-controls input[type="date"] {
+  box-sizing: border-box;
+  height: 34px;
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 32px;
+}
+
+/* section not yet finished: works icon next to the title */
+.wip-badge {
+  margin-left: 4px;
+  font-size: 0.95em;
+  cursor: help;
+}
+
+/* Goals: Riegel projection collapsed under the records */
+.prediction-details > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.prediction-details[open] > summary { margin-bottom: 8px; }
+
+.prediction-table {
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.prediction-table td {
+  padding: 4px 18px 4px 0;
+  border-bottom: 1px solid var(--row-border);
+}
+
+.heat-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* First start (no sync yet, app.js): panels greyed out, Help and Database usable; hand-drawn arrow to the sync button */
+body.needs-sync .tab-panel:not(#tab-info):not(#tab-activities) {
+  opacity: 0.35;
+  filter: grayscale(1);
+  pointer-events: none;
+}
+
+body.needs-sync .tab-btn:not([data-tab="info"]):not([data-tab="activities"]):not(.active) {
+  opacity: 0.55;
+}
+
+.sync-hint {
+  position: fixed;
+  left: 226px;
+  bottom: 106px; /* head of the arrow level with the Sync button */
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.sync-hint[hidden] {
+  display: none;
+}
+
+/* on its own surface: readable above the greyed panels (map labels, charts) in every theme;
+   app font, ink colours only (no theme accent) */
+.sync-hint-text {
+  max-width: 320px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--popover-bg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+/* thin curve from the bubble down to the Sync button, solid head drawn once the line is there */
+.sync-hint-arrow {
+  width: 160px;
+  height: 72px;
+  margin-top: -2px;
+  overflow: visible;
+}
+
+.sync-hint-line {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 120;
+  stroke-dashoffset: 120;
+  animation: sync-hint-draw 0.8s ease-out 0.3s forwards;
+}
+
+.sync-hint-head {
+  fill: var(--text-muted);
+}
+
+#sync-hint-head {
+  opacity: 0;
+  animation: sync-hint-head 0.2s linear 1.05s forwards;
+}
+
+@keyframes sync-hint-head {
+  to { opacity: 1; }
+}
+
+.sync-hint.no-arrow .sync-hint-arrow {
+  display: none;
+}
+
+@keyframes sync-hint-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-hint-line {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  #sync-hint-head {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* Help › Plan: pipeline flowchart (plan_pipeline.js). Grid: 7 stages + 6 arrows; rows = data, stage, assumptions, sources */
+.pp-scroll {
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+
+.pp-chart {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr) 16px) minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto auto auto;
+  column-gap: 0;
+  row-gap: 10px;
+  min-width: 0;
+}
+
+.pp-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.pp-cell-data {
+  justify-content: flex-end;
+}
+
+.pp-chip {
+  display: block;
+  overflow-wrap: anywhere;
+  padding: 3px 8px;
+  border: 1px solid var(--card-border);
+  border-left-width: 3px;
+  border-radius: 8px;
+  background: var(--stat-bg);
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.pp-data {
+  border-left-color: var(--data-blue);
+}
+
+.pp-assume {
+  border-left-color: var(--amber-text);
+}
+
+.pp-src {
+  border-left-color: var(--text-faint);
+}
+
+a.pp-src-name {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.pp-node {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: var(--stat-bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pp-node:hover,
+.pp-node-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pp-node strong {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.pp-node small {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.pp-num {
+  font-size: var(--fs-xs);
+  color: var(--accent);
+}
+
+.pp-arrow {
+  align-self: center;
+  text-align: center;
+  color: var(--accent);
+  font-size: var(--fs-lg);
+}
+
+
+.pp-key {
+  padding: 1px 7px;
+  border: 1px solid var(--card-border);
+  border-left-width: 3px;
+  border-radius: 8px;
+  font-size: var(--fs-xs);
+}
+
+.pp-key-data { border-left-color: var(--data-blue); }
+.pp-key-assume { border-left-color: var(--amber-text); }
+
+.pp-block {
+  margin: 8px 0;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  padding: 0 12px;
+}
+
+.pp-block > summary {
+  padding: 8px 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.pp-block[open] > summary {
+  margin-bottom: 6px;
+}
+
+.pp-block .info-table,
+.pp-block .help-text,
+.pp-block .help-formula,
+.pp-block .help-src {
+  margin-bottom: 12px;
+}
+
+.pp-narrow {
+  max-width: 480px;
+}
+
+th.pp-term {
+  white-space: nowrap;
+  text-align: left;
+  vertical-align: top;
+  color: var(--text);
+}
+
+.pp-return {
+  --u: calc((100% - 96px) / 7);
+  grid-column: 1 / -1;
+  grid-row: 5;
+  position: relative;
+  height: 20px;
+  margin: 0 0 24px calc(var(--a) * (var(--u) + 16px) + var(--u) / 2);
+  margin-right: calc(100% - (var(--b) * (var(--u) + 16px) + var(--u) / 2));
+  border: 2px solid var(--accent);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+}
+
+.pp-return::before {
+  content: "▲";
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  transform: translate(-50%, -50%);
+  color: var(--accent);
+  font-size: var(--fs-sm);
+}
+
+.pp-loops {
+  grid-column: 1 / -1;
+  grid-row: 6;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.pp-loops em {
+  font-style: normal;
+  color: var(--text);
+}
+
+/* small feedback arrow at the bottom right of a stage block: "↰ 1" = back to the stage 1 */
+.pp-node {
+  position: relative;
+}
+
+.pp-back {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  font-size: var(--fs-xs);
+  color: var(--accent);
+  cursor: help;
+}
+
+.pp-return .pp-node {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translate(-50%, 50%);
+  background: linear-gradient(var(--card-border), var(--card-border)), var(--bg);  /* opaque gray over the arrow line */
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.pp-limits .info-table {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* Help › Plan: one block per stage (index.html): two lists, your data (blue bullet) and assumptions (amber bullet) */
+.pp-stages {
+  margin-top: 14px;
+}
+
+.pp-stage {
+  margin: 12px 0;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  padding: 0 14px 10px;
+  scroll-margin-top: 12px;
+}
+
+.pp-stage > summary {
+  padding: 10px 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.pp-stage > summary small {
+  margin-left: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.pp-stage > summary .pp-num {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-right: 4px;
+}
+
+.pp-stage > .help-text,
+.pp-stage > .help-src {
+  margin: 0 0 10px;
+}
+
+.pp-stage > .info-table {
+  margin: 12px 0;
+}
+
+.pp-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 8px;
+}
+
+@media (max-width: 1100px) {
+  .pp-lists { grid-template-columns: minmax(0, 1fr); }
+}
+
+.pp-list {
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 3px solid var(--text-faint);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.pp-list:first-child { border-top-color: var(--data-blue); }
+.pp-list:last-child { border-top-color: var(--amber-text); }
+
+.pp-list h5 {
+  margin: 0 0 6px;
+}
+
+.pp-list li {
+  margin-bottom: 4px;
+}
+
+.pp-list li strong {
+  color: var(--text);
+}
+
+.pp-list li ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  list-style: disc;
+}
+
+.pp-stage code {
+  font-size: 0.92em;
+}
+
+.pp-stage .help-phases {
+  margin: 4px 0 8px;
+}
+
+.pp-stage .help-grid {
+  margin-top: 12px;
+}
+
+.pp-stage > ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.pp-tag {
+  padding: 0 6px;
+  border: 1px solid var(--data-blue);
+  border-radius: 8px;
+  font-size: var(--fs-xs);
+  color: color-mix(in srgb, var(--data-blue) var(--data-text-mix), var(--text));
+  white-space: nowrap;
+}
+
+/* link to the glossary at the first use of a term in a block */
+a.pp-hint, .pp-stage a.pp-hint {
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--text-faint);
+  text-underline-offset: 3px;
+}
+
+a.pp-hint:hover, .pp-stage a.pp-hint:hover { color: var(--text); text-decoration-color: var(--text-muted); }
+.pp-flash { background: var(--accent-soft); }
+
+/* measured test value with a failing case in its tooltip */
+td.pp-case {
+  cursor: help;
+  text-decoration: underline dotted var(--text-faint);
+  text-underline-offset: 3px;
+}
+
+.pp-tablewrap {
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+
+.pp-tablewrap .info-table {
+  margin-bottom: 0;
+}
+
+a.pp-node {
+  text-decoration: none;
+}
+
+a.pp-jump {
+  color: var(--accent);
+}
+
+/* Help > Tests: titles in the colour of the theme, tables of identical column widths */
+.tests-area { color: var(--accent); }
+
+.help-page .info-table.tests-table { table-layout: fixed; }
+.tests-table th:nth-child(1), .tests-table td:nth-child(1) { width: 34%; white-space: normal; overflow-wrap: anywhere; }
+.tests-table th:nth-child(2), .tests-table td:nth-child(2) { width: 8%; }
+
+
+/* Tuning tab: parameters of the plan generation. Titles use the colour of the theme.
+   Font sizes: descriptions --fs-xs, numbers and fields --fs-sm. */
+.tn-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 14px 10px; }
+.tn-toolbar input[type="text"] { min-width: 200px; }
+.tn-status { color: var(--text-muted); font-size: var(--fs-sm); }
+.tn-status.tn-error { color: color-mix(in srgb, var(--data-red) var(--data-text-mix), var(--text)); }
+.tn-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.tn-count { padding: 2px 10px; border-radius: 999px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); border: 1px solid var(--input-border); }
+.tn-count.tn-count-on { color: var(--accent); border-color: var(--accent); }
+.help-sub.tn-title { color: var(--accent); display: flex; align-items: center; gap: 8px; }
+.help-sub.tn-title::before { content: ""; width: 15px; height: 15px; background: var(--accent); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M5 6h8M17 6h2M5 12h2M11 12h8M5 18h10M19 18h0'/%3E%3Ccircle cx='15' cy='6' r='2'/%3E%3Ccircle cx='9' cy='12' r='2'/%3E%3Ccircle cx='17' cy='18' r='2'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M5 6h8M17 6h2M5 12h2M11 12h8M5 18h10M19 18h0'/%3E%3Ccircle cx='15' cy='6' r='2'/%3E%3Ccircle cx='9' cy='12' r='2'/%3E%3Ccircle cx='17' cy='18' r='2'/%3E%3C/svg%3E") center / contain no-repeat; }
+.tn-table { table-layout: fixed; }
+.tn-card .info-table { margin: 0 14px 14px; width: calc(100% - 28px); }
+.tn-card .info-table th { color: var(--accent); border-bottom: 2px solid var(--accent); font-weight: 600; font-size: var(--fs-xs); padding-left: 6px; padding-right: 6px; }
+.tn-card .info-table td { padding-left: 6px; padding-right: 6px; font-size: var(--fs-xs); vertical-align: middle; }
+/* parameter name only: with row spans, the race cell is the first cell of the following rows */
+.tn-card .info-table td.tn-name { white-space: normal; color: var(--text); }
+.tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(1) { width: 14%; }
+.tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(2) { width: 15%; }
+.tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(3), .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(4) { width: 15%; }
+.tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(5) { width: 7%; }
+.tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(6) { width: 9.5%; }
+.tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(7) { width: 6%; }
+.tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(8) { width: 18.5%; }
+.tn-param > tr > td { border-top: 1px solid var(--input-border); }
+.tn-param > tr:not(:first-child) > td { border-top: 1px dashed var(--input-border); }
+.tn-name strong { display: block; line-height: 1.25; font-size: var(--fs-sm); }
+.tn-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.tn-chip { padding: 0 7px; border-radius: 999px; font-size: var(--fs-xs); color: var(--text-muted); border: 1px solid var(--input-border); }
+.tn-what, .tn-effect, .tn-race { color: var(--text-muted); line-height: 1.35; }
+.tn-table th.tn-center, .tn-table td.tn-value, .tn-table td.tn-default, .tn-table td.tn-limits { text-align: center; }
+.tn-default { color: var(--text-muted); font-size: var(--fs-sm) !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tn-field { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.tn-card input[type="number"] { box-sizing: border-box; width: 6ch; min-width: 0; height: 24px; padding: 0 4px; text-align: center; border-radius: 999px; font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.tn-card input[type="number"]::-webkit-outer-spin-button, .tn-card input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.tn-card input.tn-invalid { color: color-mix(in srgb, var(--data-red) var(--data-text-mix), var(--text)); border-color: var(--data-red); }
+.tn-dash { color: var(--text-faint); }
+.tn-unit { color: var(--text-faint); font-size: var(--fs-xs); min-width: 2ch; text-align: left; }
+.tn-value .tn-field + .tn-field { margin-top: 4px; }
+.tn-card input.tn-pace-input { box-sizing: border-box; width: 6ch; min-width: 0; height: 24px; padding: 0 4px; text-align: center; border-radius: 999px; font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+/* a fixed pace: the pace fields carry the choice, the % fields only follow */
+.tn-param tr.tn-changed.tn-fixed .tn-pct-input { background: transparent; font-weight: 400; }
+.tn-param tr.tn-changed:not(.tn-fixed) .tn-pace-input { border-color: var(--input-border); background: transparent; color: var(--text-muted); font-weight: 400; }
+.tn-reset { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-size: var(--fs-xs); line-height: 1; cursor: pointer; }
+/* hidden reset keeps its place: the value field does not move when it appears */
+.tn-reset[hidden] { display: inline-block !important; visibility: hidden; } /* beats the global [hidden] rule */
+.tn-param tr.tn-changed .tn-value input { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.tn-param tr.tn-outside .tn-value input { border-color: var(--data-amber); color: color-mix(in srgb, var(--data-amber) var(--data-text-mix), var(--text)); }
+.tn-gauge { min-width: 90px; }
+.tn-track { position: relative; height: 8px; border-radius: 4px; background: var(--input-border); margin: 12px 4px 3px; overflow: visible; }
+.tn-band { position: absolute; top: 0; bottom: 0; background: var(--accent); opacity: 0.4; }
+.tn-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text); }
+.tn-mark { position: absolute; top: -8px; width: 0; height: 0; margin-left: -4px; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 7px solid var(--accent); }
+.tn-mark-out { border-top-color: var(--data-amber); }
+.tn-mark { cursor: ew-resize; touch-action: none; }
+.tn-mark::before { content: ""; position: absolute; left: -9px; top: -6px; width: 22px; height: 24px; }
+.tn-mark:hover, .tn-mark-drag { border-top-color: var(--text); }
+.tn-track-click { cursor: pointer; }
+.tn-scale { display: flex; justify-content: space-between; gap: 4px; color: var(--text-faint); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tn-scale-adv { color: var(--accent); }
+.tn-seg { position: absolute; top: 0; bottom: 0; }
+.tn-seg-def { background: var(--text); opacity: 0.55; }
+.tn-zones-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 0 12px; }
+.tn-zones-grid .info-table { margin: 0 0 14px 14px; width: calc(100% - 14px); }
+.tn-zones-table th:nth-child(1) { width: 26%; }
+.tn-zones-table th:nth-child(2) { width: 30%; }
+.tn-zones-table th:nth-child(3) { width: 14%; }
+.tn-zones-table th:nth-child(4) { width: 30%; }
+/* % and pace fields of a zone start at the same place, whatever the unit ("%", "/km") and the reset button */
+.tn-zones-table td.tn-value { text-align: left; }
+.tn-zones-table .tn-unit { width: 3ch; }
+.tn-matrix .tn-what { margin: 0 14px 6px; font-size: var(--fs-sm); }
+.tn-pills { display: flex; gap: 6px; margin: 0 14px 10px; }
+.tn-pill { padding: 3px 14px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-size: var(--fs-sm); cursor: pointer; }
+.tn-pill.is-on { background: var(--accent); color: var(--bg); font-weight: 600; }
+.tn-matrix-table th:nth-child(1) { width: 11%; }
+.tn-matrix-table th:nth-child(2), .tn-matrix-table th:nth-child(3) { width: 38%; }
+.tn-matrix-table th:nth-child(4) { width: 13%; }
+.tn-cats { display: flex; flex-wrap: wrap; gap: 5px; }
+.tn-cat { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--input-border); background: transparent; color: var(--text-muted); font-size: var(--fs-xs); cursor: pointer; }
+.tn-cat.tn-cat-default { border-style: dashed; border-color: var(--accent); }
+.tn-cat[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.tn-none { color: var(--text-faint); font-size: var(--fs-xs); align-self: center; }
+.tn-note { margin: 0 14px 10px; color: var(--text-faint); font-size: var(--fs-xs); }
+
+/* ===== Harmonisation: one size per control tier (see --ctl-line in :root) =====
+   Standard fields (30px): same text size, line, padding and radius as the shared field rule. */
+.coach-chat-form input,
+.event-form input,
+.wk-manual-row input,
+.wk-filters input,
+.wk-form input,
+.races-add-grid input,
+.plan-controls input[type="number"],
+.plan-controls input[type="date"] {
+  font-size: var(--fs-sm);
+  line-height: var(--ctl-line);
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-radius: 10px;
+}
+
+/* Standard buttons with a border (30px) */
+button.plan-export-btn,
+.mode-btn {
+  padding: 6px 14px;
+  font-size: var(--fs-sm);
+}
+
+/* Compact buttons (24px): inside lists, cards, filters and the sidebar */
+.wk-filter-options .mode-btn {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+/* a button label never wraps: the row wraps instead */
+button.wk-secondary {
+  white-space: nowrap;
+}
+
+.wk-card-foot,
+.wk-card-actions {
+  flex-wrap: wrap;
+}
+
+/* date fields and the fields of a row with one: fixed standard height (the date control is taller) */
+input[type="date"],
+.event-form input {
+  box-sizing: border-box;
+  height: 30px;
+}
+
+/* compact inline field (24px) */
+.vo2-calib-input input {
+  box-sizing: border-box;
+  height: 24px;
+  font-size: var(--fs-sm);
+}
+
+/* calendar arrows: glyph buttons keep a readable arrow at the standard height */
+#cal-prev,
+#cal-next {
+  font-size: var(--fs-lg);
+  line-height: var(--ctl-line);
+}
+
+/* ---------- Shared states (ui_states.js) ---------- */
+
+/* illustrated empty state: icon in a soft disc, one bold line, one sentence, the action */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.empty-state svg {
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  box-sizing: border-box;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: rgba(var(--ink-rgb), 0.06);
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.empty-state strong {
+  color: var(--text);
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+
+.empty-state button {
+  margin-top: 6px;
+}
+
+/* loading skeletons: blocks in the shape of the content, slow sheen */
+.skeleton {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, rgba(var(--ink-rgb), 0.05) 25%, rgba(var(--ink-rgb), 0.1) 50%, rgba(var(--ink-rgb), 0.05) 75%);
+  background-size: 300% 100%;
+  animation: skeleton-sheen 1.4s ease-in-out infinite;
+}
+
+.skeleton-kpi { min-height: 132px; }
+.skeleton-row { height: 34px; margin: 6px 0; list-style: none; border-radius: 10px; }
+
+@keyframes skeleton-sheen {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}
+
+/* Analysis, training status: description and load ratio given on hover of the status (coach.js) */
+#status-desc,
+#status-meta {
+  display: none;
+}
+
+/* status in a chip at the right of the title, same size as the title (colour from coach.js) */
+#status-label,
+#readiness-label {
+  cursor: help;
+  padding: 3px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* "How is this plan computed?": own tile under "Week by week", sections separated by a rule */
+.plan-explain-tile .plan-explain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* the summary is the tile title */
+.plan-explain-tile .plan-explain-summary {
+  font-size: var(--fs-lg);
+  font-weight: 500;
+}
+
+.plan-explain-section + .plan-explain-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--row-border);
+}
+
+h4.plan-explain-head {
+  margin: 10px 0 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* "Delete all": quieter than the actions of the displayed plan (no fill, grey text) */
+#tab-plan button#plan-delete-all-btn.plan-action-muted {
+  border-color: var(--input-border);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+/* "See help" at the right end of the tile title */
+.plan-explain-tile .plan-explain-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-explain-tile .plan-explain-summary::before {
+  content: "▸";
+  color: var(--text-muted);
+}
+
+.plan-explain-tile .plan-explain[open] .plan-explain-summary::before {
+  content: "▾";
+}
+
+.plan-explain-tile .plan-explain-summary::-webkit-details-marker {
+  display: none;
+}
+
+button.plan-explain-help {
+  margin-left: auto;
+  padding: 5px 14px;
+  font-size: var(--fs-sm);
+}
+
+/* Workouts: pace basis choice to the right of the title, as the plan selector */
+.wk-basis-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+
+.wk-basis-head > .section-label,
+.wk-basis-head .wk-basis-bar {
+  margin: 0;
+}
+
+/* Overview: the focus card appears only once an activity is chosen (the hint is on the title hover) */
+.activity-focus.is-empty {
+  display: none;
+}
+
+/* Health summary: label on up to two lines instead of being cut */
+#health-stats .stat-label {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Tuning: toolbar on the page background, one card per category of parameters */
+.tn-page > .tn-toolbar {
+  margin: 0 0 16px;
+}
+
+#tn-groups > .tn-group {
+  margin-bottom: 16px;
+}
+
+.tn-group > .tn-title {
+  margin-top: 0;
+}
+
+.tn-group.tn-card .info-table {
+  margin: 0;
+  width: 100%;
+}
+
+/* a slider per race: compact rows, scale written once under the last race */
+.tn-param .tn-limits .tn-gauge {
+  margin: 2px 0;
+}
+
+.tn-param > tr:not(:last-child) .tn-scale {
+  display: none;
+}
+
+/* Strength: template workouts in a box of about 4 cards, scroll for the rest */
+/* the right card is as tall as the body-chart card: the template list fills what is left and scrolls
+   (contain: size, so the list does not make the row taller) */
+.st-split {
+  align-items: stretch;
+}
+
+.st-split > .card:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+/* exercises and templates: two boxes of fixed share, each scrolls on its own */
+#st-exercises,
+.st-templates {
+  flex: 1 1 0;
+  min-height: 180px;
+  max-height: none;
+  contain: size;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.st-templates .wk-card {
+  padding: 6px 10px;
+}
+
+.st-templates .wk-card-summary .wk-tags {
+  margin-top: 2px;
+}
+
+/* exercise card: hover shows technique and benefit */
+.st-exercise {
+  padding: 8px 12px;
+  cursor: help;
+}
+
+.st-exercise .wk-tags {
+  margin-top: 4px;
+}
+
+.st-equipment label {
+  white-space: nowrap;
+}
+
+/* room kept for the selected-muscle chips: the cards keep their height when a muscle is chosen */
+.st-chips {
+  min-height: 26px;
+}
+
+/* "Deselect all" at the top right of the body-chart card */
+.st-muscles-head > .section-label {
+  margin: 0;
+}
+
+.st-muscles-head {
+  margin-bottom: 10px;
+}
+
+.st-muscles-head #st-clear {
+  padding: 4px 12px;
+  font-size: var(--fs-sm);
+}
+
+/* Goals calendar legend: each type shows / hides its days (performance.js), greyed when hidden,
+   as the chart legends */
+.cal-legend .zone-legend-item {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cal-legend .zone-legend-item:hover {
+  color: var(--text);
+}
+
+.cal-legend .zone-legend-item.is-off {
+  opacity: 0.4; /* hidden series: faded, not struck through */
+}
+
+/* Plan › Layout: long run and quality workouts dragged from day to day (plan_layout.js) */
+.plan-wp-day.is-draggable {
+  cursor: grab;
+}
+
+.plan-wp-day.is-draggable:hover {
+  border-color: var(--k);
+}
+
+.plan-wp-day.is-dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+
+.plan-wp-day.is-drop {
+  outline: 2px dashed rgba(var(--ink-rgb), 0.35);
+  outline-offset: 1px;
+}
+
+.plan-layout-step legend .plan-layout-auto {
+  margin-left: 6px;
+  padding: 1px 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text-muted);
+  font-weight: 500;
+  box-shadow: none;
+  font-size: var(--fs-xs);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.plan-layout-step legend .plan-layout-auto:hover {
+  background: rgba(var(--ink-rgb), 0.1);
+  color: var(--text);
+}
+
+.plan-layout-auto[hidden] {
+  display: none;
+}
+
+/* grey note under the plan header: only with a saved plan (not for the plan being set up), hidden while a panel
+   (update, versions) is open */
+.plan-tuning-hint {
+  display: none;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--row-border);
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+}
+
+.plan-manage:has(#plan-saved-box:not([hidden])) .plan-tuning-hint {
+  display: block;
+}
+
+.plan-tuning-hint a {
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.plan-tuning-hint a:hover {
+  color: var(--text);
+}
+
+.plan-manage .plan-panel:not([hidden]) ~ .plan-tuning-hint,
+.plan-manage .plan-loading:not([hidden]) ~ .plan-tuning-hint {
+  display: none !important;
+}

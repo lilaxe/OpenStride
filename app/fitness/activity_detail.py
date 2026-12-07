@@ -1,0 +1,40 @@
+"""Detail of an activity (window opened from the Overview tab): summary and watch laps,
+effort laps identified as in the detail of a plan workout (app.fitness.laps)."""
+
+from sqlalchemy.orm import Session
+
+from app.db.models import Activity
+from app.fitness.activity_types import RUN_TYPES
+from app.fitness.run_type import run_type_info
+from app.fitness.laps import compare
+from app.fitness.laps_cache import get_or_fetch_laps
+
+
+def activity_detail(db: Session, activity_id: int) -> dict | None:
+    """Summary + annotated laps (pace, effort) of an activity; None if it does not exist."""
+    a = db.get(Activity, activity_id)
+    if a is None:
+        return None
+    laps = get_or_fetch_laps(a, db)
+    annotated, summary = compare(laps, []) if laps else ([], None)
+    is_run = a.type in RUN_TYPES
+    return {
+        "id": a.id,
+        "name": a.name,
+        "type": a.type,
+        "is_run": is_run,
+        "start_date_local": a.start_date_local.isoformat() if a.start_date_local else None,
+        "distance_km": round((a.distance_m or 0) / 1000, 2),
+        "moving_time_s": a.moving_time_s,
+        "elapsed_time_s": a.elapsed_time_s,
+        "elevation_m": a.total_elevation_gain,
+        "average_speed": a.average_speed,
+        "max_speed": a.max_speed,
+        "average_heartrate": a.average_heartrate,
+        "max_heartrate": a.max_heartrate,
+        "average_cadence": a.average_cadence,
+        "run_type": run_type_info(a) if is_run else None,
+        "laps": annotated,
+        "summary": summary,
+        "laps_available": laps is not None,
+    }

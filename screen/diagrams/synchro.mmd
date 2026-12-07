@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant UI as Interface
+    participant R as POST /api/sync
+    participant S as Source (Garmin / Strava)
+    participant DB as SQLite
+    participant W as wellness/
+
+    UI->>R: Sync
+    R->>S: sync_activities()
+    S->>S: remote API → conversion to the common format
+    S->>DB: upsert Activity (+ raw_json kept)
+    R->>W: sync_wellness() (Garmin: HRV, sleep, resting HR)
+    W->>DB: upsert DailyWellness
+    R-->>UI: number of activities, sync date
+    Note over UI: all tabs reload

@@ -1,0 +1,726 @@
+/* Overview tab: filters, key indicators, weekly chart, multisport balance,
+   latest activities and map. */
+
+/* ---------- Toolbar: sports + period ---------- */
+
+.overview-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-bottom: 18px;
+}
+
+.sport-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+.sport-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.sport-filter button svg,
+.period-pill svg,
+.link-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sport-filter button:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.sport-filter button.active {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 2px 10px rgba(var(--accent-rgb), 0.18);
+}
+
+.overview-period {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.period-pill {
+  padding: 6px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass);
+  color: var(--text-muted);
+}
+
+.period-pill input[type="range"] {
+  width: 96px;
+}
+
+/* fixed widths + tabular figures: nothing moves when the slider changes
+   ("1 week" -> "104 weeks", dates of constant length) */
+.period-pill > span {
+  display: inline-block;
+  min-width: 9ch;
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.period-range {
+  display: inline-block;
+  min-width: 23ch;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* range chosen on the histogram: dates in accent + button back to the slider period */
+.overview-period:has(#range-reset:not([hidden])) .period-range {
+  color: var(--accent);
+}
+
+button.range-reset {
+  padding: 4px 12px;
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  box-shadow: none;
+}
+
+button.range-reset:hover {
+  background: rgba(var(--accent-rgb), 0.24);
+}
+
+/* drag on the histogram to choose a range */
+.weekly-chart-box canvas {
+  cursor: crosshair;
+}
+
+/* ---------- Key indicators ---------- */
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.kpi-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 132px;
+  padding: 16px 18px 0;
+  box-sizing: border-box;
+  overflow: hidden; /* the curve runs to the edges of the tile */
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(160deg, var(--glass-strong), var(--glass) 55%);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 10px 30px rgba(var(--shadow-rgb), calc(0.3 * var(--shadow-k)));
+}
+
+.kpi-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.kpi-head svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.kpi-value-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.kpi-value {
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.kpi-value small {
+  margin-left: 4px;
+  font-size: var(--fs-md);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+/* change vs the previous period: small badge, arrow + value */
+.kpi-delta {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.kpi-delta-up { color: var(--green-text); background: color-mix(in srgb, var(--green) 14%, transparent); }
+.kpi-delta-down { color: var(--amber-text); background: color-mix(in srgb, var(--amber-text) 12%, transparent); }
+
+.kpi-foot {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+/* weekly curve over the full width, at the bottom of the tile */
+.kpi-spark {
+  display: block;
+  width: calc(100% + 36px);
+  height: 34px;
+  margin: auto -18px 0;
+}
+
+.kpi-spark-line {
+  fill: none;
+  stroke: var(--text-muted); /* data, not an action: neutral (the accent marks actions and selections) */
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.kpi-spark-area {
+  fill: rgba(var(--ink-rgb), 0.05);
+  stroke: none;
+}
+
+.trend-line {
+  margin: 10px 2px 18px;
+}
+
+/* ---------- Overview cards ---------- */
+
+#tab-dashboard .card {
+  margin-bottom: 0;
+}
+
+.card-tight {
+  margin-bottom: 16px !important;
+  padding: 16px 20px;
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.card-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.card-tight .card-title {
+  margin-bottom: 12px;
+}
+
+.card-sub {
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+}
+
+.card-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--row-border);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.foot-average {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.foot-average::before {
+  content: "";
+  width: 14px;
+  border-top: 1px dashed var(--text-muted);
+}
+
+.overview-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+/* filter on a sport: no multisport balance, the chart takes the full width */
+.overview-row:has(> [hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pill-select {
+  font-size: var(--fs-sm);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.chart-legend .legend-unit {
+  color: var(--text-faint);
+}
+
+/* the chart fills the whole height left by the neighbouring multisport balance */
+.chart-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.weekly-chart-box {
+  position: relative;
+  flex: 1;
+  min-height: 250px;
+}
+
+/* ---------- Multisport balance ---------- */
+
+.donut-box {
+  position: relative;
+  width: 190px;
+  height: 190px;
+  margin: 6px auto 18px;
+}
+
+.donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.donut-center strong {
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.donut-center span {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* many sports or a very small share: stacked bar instead of the ring */
+.sports-bar-box {
+  margin: 6px 0 18px;
+}
+
+.sports-bar-total {
+  margin-bottom: 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.sports-bar-total strong {
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.sports-bar {
+  display: flex;
+  gap: 3px;
+  height: 18px;
+}
+
+.sports-bar span {
+  min-width: 4px;
+  border-radius: 5px;
+}
+
+.donut-table-head,
+.recent-table-head {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.donut-table-head {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 8px;
+}
+
+.sport-row {
+  display: grid;
+  grid-template-columns: 3px 1fr auto 56px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--row-border);
+  font-size: var(--fs-md);
+}
+
+.sport-row i {
+  height: 16px;
+  border-radius: 2px;
+}
+
+.sport-row .sport-km {
+  font-variant-numeric: tabular-nums;
+}
+
+.sport-row .sport-pct {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sport-row .sport-trend {
+  grid-column: 2 / -1;
+  margin-top: -6px;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+/* ---------- Latest activities ---------- */
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.link-btn:hover {
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.recent-table-head,
+.recent-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px 58px 12px;
+  align-items: center;
+  gap: 12px;
+}
+
+.recent-table-head {
+  padding: 0 10px 8px;
+}
+
+.recent-table-head span:not(:first-child) {
+  text-align: right;
+}
+
+.recent-list {
+  margin: 0;
+  padding: 0;
+  max-height: 470px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.recent-list li {
+  padding: 10px;
+  border-top: 1px solid var(--row-border);
+  border-radius: 10px;
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+
+.recent-list li:hover,
+.recent-list li.selected {
+  background: rgba(var(--ink-rgb), 0.04);
+}
+
+/* same edge colour as the focus card above: colour of the sport (--focus-color, dashboard.js) */
+.recent-list li.selected {
+  box-shadow: inset 3px 0 0 var(--focus-color, var(--accent));
+}
+
+.recent-activity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sport-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sport-color) 16%, transparent);
+  color: color-mix(in srgb, var(--sport-color) var(--data-text-mix), var(--text));
+}
+
+.sport-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.recent-text {
+  min-width: 0;
+}
+
+.recent-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.recent-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-weather {
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.recent-chevron {
+  color: var(--text-faint);
+  font-size: 16px;
+}
+
+/* Card of the clicked outing (chart, map or list) */
+.activity-focus {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin: 0 0 12px;
+  padding: 12px 40px 12px 14px;
+  border: 1px solid var(--card-border);
+  border-left: 3px solid var(--focus-color, var(--accent));
+  border-radius: var(--radius-sm);
+  background: var(--stat-bg);
+  font-size: var(--fs-md);
+}
+
+.activity-focus-date {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.activity-focus-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-focus-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 2px 8px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 18px;
+}
+
+.activity-focus-close:hover {
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+}
+
+/* ---------- Carte ---------- */
+
+.map-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.map-card .map-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 460px;
+}
+
+.map-box {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--stat-bg);
+}
+
+/* ---------- Reduced widths ---------- */
+
+@media (max-width: 1200px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .overview-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .map-card .map-wrap {
+    min-height: 340px;
+  }
+}
+
+/* card of the selected activity: double-click = detail (activity_detail.js).
+   Fixed minimum height, also when empty: the list below must not move between two clicks */
+.activity-focus {
+  box-sizing: border-box;
+  min-height: 96px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.activity-focus.is-empty {
+  border-left-color: var(--card-border);
+  background: none;
+  color: var(--text-faint);
+  font-size: var(--fs-sm);
+  cursor: default;
+}
+
+/* Swimming (3 indicators) and "Other" (2): the tiles take the full row */
+@media (min-width: 1201px) {
+  .kpi-grid[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi-grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* trend of a sport (Distribution): arrow + colour, readable without the colour */
+.sport-trend .trend-up { color: var(--green-text); }
+.sport-trend .trend-down { color: var(--amber-text); }
+
+/* − / + of the week slider (coach.js): small round buttons, neutral */
+.weeks-control .weeks-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.weeks-control .weeks-step:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text);
+}
+
+.period-pill.weeks-control {
+  gap: 6px;
+}

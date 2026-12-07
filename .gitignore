@@ -1,0 +1,26 @@
+# Personal data: .env (Strava secrets), SQLite database (OAuth tokens, activities, GPS),
+# caches (AI, weather, tiles), local backup private/backup/ (plans, races…).
+# Nothing from private/ goes to git, except the empty folder itself (private/.gitkeep, ready for the .env).
+# See README > Private data.
+private/*
+!private/.gitkeep
+# Synthetic demo database (screenshots, tests): versioned in the dev repo only, to leave out of the public repo
+!private/demo/
+private/demo/*
+!private/demo/trainingapp.db
+# Old locations (before private/), just in case
+data/
+.env
+
+__pycache__/
+*.pyc
+.venv/
+venv/
+.claude/settings.local.json
+research_notes/
+reports/
+
+# Local reference screenshots (Kiprun plans), not versioned
+data_temp/
+# Archify code analysis reports (local)
+.archify/
