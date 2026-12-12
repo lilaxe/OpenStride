@@ -605,6 +605,12 @@ function tnRender() {
   const zones = tnState.zones.zones.filter((z) => (!search || `${TN_ZONES_TITLE} ${z.label}`.toLowerCase().includes(search))
     && (filter !== "modified" || tnZoneModified(z)) && (filter !== "outside" || tnZoneOutside(z)));
   if (zones.length) host.append(tnGroup(TN_ZONES_TITLE, tnZones(zones), tnState.zones));
+  if (!search || TN_DOUBLE_TITLE.toLowerCase().includes(search) || "norwegian".includes(search)) {
+    if (filter === "all" || (filter === "modified" && tnDouble.enabled)) host.append(tnGroup(TN_DOUBLE_TITLE, tnDoubleBody(), TN_DOUBLE_INFO));
+  }
+  if (!search || `${TN_BIKE_TITLE} cycling`.toLowerCase().includes(search)) {
+    if (filter === "all" || (filter === "modified" && !tnBike.enabled)) host.append(tnGroup(TN_BIKE_TITLE, tnBikeBody(), TN_BIKE_INFO));
+  }
   if (!host.children.length) host.append(el("p", "help-text", "No parameter matches."));
   tnRenderMatrixRows(tnGoal);
   tnState.params.forEach(tnRefreshRow);
@@ -641,8 +647,87 @@ document.getElementById("tn-preset").addEventListener("change", async (e) => {
   tnFillPresets();
 });
 
+// On-demand double threshold (app/plan/double_threshold.py): not a generation parameter, an option
+// that unlocks the "2×T" action on the days of a saved plan (Plan tab › Edit)
+const TN_DOUBLE_TITLE = "Double threshold (on demand)";
+const TN_DOUBLE_INFO = {
+  definition: "Two sub-threshold workouts the same day, 6-8 h apart (Norwegian method, Bakken).",
+  tips: ["Advanced level only", "Placed on a day you pick: Plan tab › Edit, then the 2×T button of an upcoming day",
+    "Next day's hard workout becomes an easy run; the week's quality is capped",
+    "Refused the day after a hard workout, in the last 10 days before the race and during the taper",
+    "One per week at most"],
+};
+let tnDouble = { enabled: false };
+
+function tnDoubleBody() {
+  const label = el("label", "tn-double");
+  const box = el("input");
+  box.type = "checkbox";
+  box.checked = tnDouble.enabled;
+  label.append(box, document.createTextNode(" Allow placing a double threshold day in a saved plan"));
+  box.addEventListener("change", async () => {
+    box.disabled = true;
+    try {
+      const res = await fetch("/api/plan/double-threshold", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: box.checked }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      tnDouble = await res.json();
+      tnSetStatus(tnDouble.enabled ? "Double threshold on" : "Double threshold off");
+    } catch (e) {
+      box.checked = tnDouble.enabled;
+      tnSetStatus(`Not saved (${e.message})`, true);
+    } finally {
+      box.disabled = false;
+    }
+  });
+  return label;
+}
+
+// Bike alternatives (app/plan/plan_settings.py): display setting, the workouts of a plan do not change
+const TN_BIKE_TITLE = "Bike alternatives";
+const TN_BIKE_INFO = {
+  definition: "Road bike version of each running workout, offered in the workout detail (Plan tab).",
+  tips: ["Same structure and effort durations, intensity in cycling zones (% FTP, HR zone, perceived effort)",
+    "Display only: the plan and its workouts stay the same",
+    "Easy runs done by bike (plan option) keep their running version"],
+};
+let tnBike = { enabled: true };
+
+function tnBikeBody() {
+  const label = el("label", "tn-double");
+  const box = el("input");
+  box.type = "checkbox";
+  box.checked = tnBike.enabled;
+  label.append(box, document.createTextNode(" Offer the bike alternative of running workouts"));
+  box.addEventListener("change", async () => {
+    box.disabled = true;
+    try {
+      const res = await fetch("/api/plan/bike-alternatives", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: box.checked }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      tnBike = await res.json();
+      psdBikeAlternatives = tnBike.enabled; // plan_session.js
+      tnSetStatus(tnBike.enabled ? "Bike alternatives shown" : "Bike alternatives hidden");
+    } catch (e) {
+      box.checked = tnBike.enabled;
+      tnSetStatus(`Not saved (${e.message})`, true);
+    } finally {
+      box.disabled = false;
+    }
+  });
+  return label;
+}
+
 async function loadTuning() {
   if (tnTimer) return; // unsaved change pending: keep what is on screen
+  try {
+    tnDouble = await (await fetch("/api/plan/double-threshold")).json();
+    tnBike = await (await fetch("/api/plan/bike-alternatives")).json();
+  } catch {
+    /* option read again at the next opening */
+  }
   const res = await fetch(`/api/tuning${tnQuery()}`);
   tnState = await res.json();
   tnLoaded = true;

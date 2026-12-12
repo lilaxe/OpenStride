@@ -1,10 +1,10 @@
 """Parameters of 5 km, 10 km and half-marathon preparations: one table per goal.
 
-Sources: research_notes/Plans semi et 10 km bibliographie/ (methodes_et_science.md,
-plans_fr_et_retex.md). Values marked [INF] are inferences or syntheses of these notes
+Sources: research notes on half marathon and 10 km preparation (methods and science,
+French plans and race reports). Values marked [INF] are inferences or syntheses of these notes
 (no source publishes the figure as is); the 5 km is not covered there: its values are
 extrapolated from those of the 10 km, then cross-checked with an actual Kiprun 5 km plan.
-Kiprun field reports (research_notes/Plans Kiprun comparaison.md): kept only when
+Kiprun field reports (research notes: Kiprun plans comparison): kept only when
 they stay within the range of the literature (race pace from the build phase, 5 km pace
 volume per workout); discarded otherwise (no long run, one-week taper).
 

@@ -543,6 +543,20 @@ function planDeleteSession(day, s) {
   planSend("POST", "/overrides", { removed: { [day.date]: [...new Set([...planRemoved(day.date), s.kind])] } });
 }
 
+// "Moved" chip on the type line of a workout taken from another day (drag and drop):
+// its bubble gives the original and the new date.
+function planMovedTag(day, sessionEls) {
+  // explicit move only (the weekly template also re-orders workouts: not a move)
+  const origin = day.edit && day.edit.override && day.edit.override.from && day.edit.origin;
+  const i = planMainIndex(day);
+  const row = i >= 0 && sessionEls[i] && sessionEls[i].querySelector(".plan-session-kind-row");
+  if (!origin || origin === day.date || !row) return;
+  const fmt = (d) => planDate(d, { weekday: "short", day: "2-digit", month: "2-digit" });
+  const chip = el("span", "plan-moved", "Moved");
+  chip.title = `Moved from ${fmt(origin)} to ${fmt(day.date)}`;
+  row.appendChild(chip);
+}
+
 // Called by planRenderWeeks for each day; `sessionEls`: workout elements, in order.
 function planEditDecorateDay(cell, day, data, sessionEls) {
   const edit = day.edit;
@@ -552,6 +566,8 @@ function planEditDecorateDay(cell, day, data, sessionEls) {
   if (edit.override || edit.pattern) {
     cell.title = edit.override ? "Modified by you: day and type kept on updates" : "Template layout";
   }
+  planDoubleMark(cell, day, data);
+  planMovedTag(day, sessionEls);
   if (!planDayEditable(day, data)) {
     if (planDayMovableFrom(day, data)) planDecorateMovableDay(day, sessionEls, cell);
     return;
@@ -572,6 +588,8 @@ function planEditDecorateDay(cell, day, data, sessionEls) {
       add.addEventListener("click", () => planOpenEditor(cell, day, data, { add: true }));
       tools.appendChild(add);
     }
+    const dbl = planDoubleButton(day, data);
+    if (dbl) tools.appendChild(dbl);
     head.appendChild(tools);
   }
   // "×": always on strength; on the other extra workouts, in Organise mode
@@ -950,4 +968,53 @@ async function planOpenEditor(cell, day, data, { add = false } = {}) {
   });
   cell.appendChild(form);
   kind.focus();
+}
+
+// --- Double threshold on demand (app/plan/double_threshold.py) ---------------------------------
+// Option turned on in the Tuning tab, advanced level only: "2×T" in the tools of an upcoming day
+// (Organise mode only) places a morning + evening sub-threshold workout; the next days are adapted
+// (hard workout the next day -> easy run, quality budget of the week). The day carries a
+// "Double threshold" tag whose "×" gives the adapted days back to the plan.
+function planDoubleState(data) {
+  return data.double_threshold || { enabled: false, level_ok: false, doubles: [], eligible: [] };
+}
+
+function planDoubleButton(day, data) {
+  const st = planDoubleState(data);
+  // offered only on the days where the server accepts it (not after a hard day, not near the race...)
+  if (!(st.eligible || []).includes(day.date)) return null;
+  const b = el("button", "wk-icon plan-day-pen plan-double-btn", "2×T");
+  b.type = "button";
+  b.title = "Double threshold this day: morning long reps + evening short reps at sub-threshold; the next days are adapted";
+  b.addEventListener("click", async () => {
+    const ok = await appConfirm("Morning: long reps (2000 m or 6 min) at sub-threshold. Evening, 6-8 h later: short reps " +
+      "(1000 m or 400 m) at threshold, controlled. A hard workout the next day becomes an easy run, and the week's " +
+      "remaining quality is reduced if needed.", { title: `Double threshold · ${planShortDate(day.date)}`, ok: "Place it" });
+    if (!ok) return;
+    try {
+      const res = await planRun("Placing the double threshold…", () => planApi("PUT", "/double-threshold", { day: day.date, on: true }));
+      if (res && (res.double_notes || []).length) appAlert(res.double_notes.join(" "));
+    } catch (e) {
+      appAlert(`Double threshold not placed: ${e.message}.`);
+    }
+  });
+  return b;
+}
+
+function planDoubleMark(cell, day, data) {
+  if (!planDoubleState(data).doubles.includes(day.date)) return;
+  cell.classList.add("plan-day-double");
+  const tag = el("span", "wk-tag plan-double-tag", "2× threshold");
+  tag.title = "Morning + evening sub-threshold (Norwegian method). The adapted days go back to the plan when it is removed.";
+  if (day.date >= data.today) {
+    const del = el("button", "wk-icon plan-extra-del", "×");
+    del.type = "button";
+    del.title = "Remove the double threshold: this day and the adapted days go back to the plan";
+    del.addEventListener("click", (e) => {
+      e.stopPropagation();
+      planSend("PUT", "/double-threshold", { day: day.date, on: false });
+    });
+    tag.appendChild(del);
+  }
+  cell.querySelector(".plan-day-head").appendChild(tag);
 }

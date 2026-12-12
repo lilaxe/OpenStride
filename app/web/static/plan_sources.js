@@ -1,8 +1,8 @@
 // Plan sources, shared by "How this plan is computed" (plan_explain.js: detail of what
 // each source brings to the displayed plan) and the Help tab ("Sources" card of the Plan
 // section: short list of links). A single list to keep up to date.
-// Links: those from the project notes (reports/Plans marathon sub 3h bibliographie.md,
-// research_notes/Plans semi et 10 km bibliographie/); no link when the notes give none.
+// Links: those from the research notes (marathon sub-3 bibliography, half marathon and 10 km
+// preparation); no link when the notes give none.
 // Opened in the browser (target _blank: pywebview, OPEN_EXTERNAL_LINKS_IN_BROWSER).
 
 // Source families, in display order

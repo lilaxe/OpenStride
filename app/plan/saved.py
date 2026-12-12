@@ -43,7 +43,9 @@ from sqlalchemy.orm import Session
 from app.db.models import Activity, RaceEvent, SavedPlan, SavedPlanVersion
 from app.fitness import physio_settings
 from app.fitness.activity_types import RIDE_TYPES, RUN_TYPES
+from app.fitness.laps import EASY_INTENSITIES
 from app.goals.service import event_to_dict, upcoming_events
+from app.plan import double_threshold
 from app.plan import feedback as fb
 from app.plan import overrides as ov
 from app.plan import versions
@@ -54,6 +56,7 @@ from app.plan.live_estimate import live_estimate
 from app.plan.meta import plan_meta
 from app.plan.periodization import race_frames
 from app.plan import quality_shift, tracking, tuning, tuning_store, tuning_tab
+from app.plan import sessions as ss
 from app.plan.service import attach_done, base_payload, plan_payload
 from app.plan.volume import ADAPT_WEEKS, adapt_volumes
 from app.wellness.readiness import get_readiness
@@ -249,11 +252,51 @@ def _frozen(stored: dict):
     return tuning.using(((stored.get("plan") or {}).get("tuning") or {}).get("overrides"))
 
 
+def _fit_work_km(fit: list[dict]) -> float:
+    """Km of work of a workout from its export blocks (views stored before `work_km`): reps x sets of
+    the blocks other than warm-up, cool-down and easy / recovery parts; a timed block at the middle
+    of its pace range."""
+    metres = 0.0
+    for b in fit:
+        if b.get("label") in ("Warm-up", "Cool-down") or b.get("intensity") in EASY_INTENSITIES:
+            continue
+        mid = (b["pace_fast_s"] + b["pace_slow_s"]) / 2 if b.get("pace_fast_s") and b.get("pace_slow_s") else None
+        one = b.get("distance_m") or (b["duration_s"] / mid * 1000 if b.get("duration_s") and mid else 0)
+        metres += (b.get("reps") or 1) * (b.get("sets") or 1) * one
+    return round(metres / 1000, 1)
+
+
+def _complete_selections(plan: dict, q_share: float, road=None) -> None:
+    """Quality workouts stored without their work target (weeks frozen before it was recorded,
+    workouts chosen by hand): the target of the week's quality slot is added, so that every quality
+    workout shows the same selection bubble. Size: that of a quality of the same week when one
+    has it, otherwise the week's target volume x quality share (5 km / 10 km / half: the goal's share for
+    the week's number of runs, as in the generator's week_profile)."""
+    for week in plan.get("weeks", []):
+        qs = [s for d in week["days"] for s in d["sessions"] if s.get("kind") == "Q"]
+        sized = next((s["selection"]["size_km"] for s in qs if (s.get("selection") or {}).get("size_km")), None)
+        runs = sum(1 for d in week["days"] for s in d["sessions"] if s.get("kind") in ("E", "Q", "L", "T"))
+        share = road.quality_share(runs, q_share) if road else q_share
+        size = sized or (round(week["target_km"] * share, 1) if week.get("target_km") else None)
+        for s in qs:
+            sel = s.get("selection")
+            if size is None or (sel and (sel.get("size_km") or sel.get("metric") != "Work km")):
+                continue
+            work = s.get("work_km") or _fit_work_km(s.get("fit") or [])
+            if not work:
+                continue
+            s["selection"] = {**(sel or {"metric": "Work km", "rules": []}), "value": work,
+                              "target": round(ss.work_target(size, s), 1), "size_km": size,
+                              "share": ss.work_share(s), "category": s.get("category")}
+
+
 def _displayed(stored: dict, overrides: dict, today: date) -> tuple[dict, list[str]]:
     """Copy of the stored plan with the schedule changes applied (+ notes)."""
     shown = copy.deepcopy(stored)
     with _frozen(stored):
         notes = ov.apply(shown["plan"], overrides, ov.context(shown), today)
+        _complete_selections(shown["plan"], tuning.get("quality_share", shown["plan"].get("goal")),
+                             ov.context(shown)["road"])
     if not ov.is_empty(overrides):
         shown["plan"]["meta"] = plan_meta(shown["plan"])
     elif "meta" in shown["plan"] and "intensity" not in shown["plan"]["meta"]:  # stored before the distribution
@@ -602,6 +645,12 @@ def delete_old_versions(db: Session, plan_id: int) -> int | None:
     return versions.delete_old(db, row) if row else None
 
 
+def renumber_versions(db: Session, plan_id: int) -> int | None:
+    """Number the kept versions again from 1; the current version's new number, None if no plan."""
+    row = db.get(SavedPlan, plan_id)
+    return versions.renumber(db, row) if row else None
+
+
 def list_versions(db: Session, plan_id: int) -> list[dict] | None:
     row = db.get(SavedPlan, plan_id)
     return versions.list_versions(db, row) if row else None
@@ -669,6 +718,29 @@ def set_overrides(db: Session, plan_id: int, changes: dict[str, dict | None], to
         merged = ov.merged(_overrides(row), changes, stored["plan"], ctx, extra, removed)
     _save_overrides(db, row, merged)
     return None
+
+
+def set_double_threshold(db: Session, plan_id: int, day: str, on: bool, today: date | None = None) -> tuple[str | None, list[str]]:
+    """Add (on) or remove a double threshold day (app.plan.double_threshold); return the reason for a
+    refusal (None if done) and the notes on what was adapted. Non-existent plan: KeyError."""
+    row = db.get(SavedPlan, plan_id)
+    if not row:
+        raise KeyError(plan_id)
+    today = today or date.today()
+    data = _overrides(row)
+    if not on:
+        set_days, extra = double_threshold.removal(data, day)
+        if not set_days and not extra:
+            return "no double threshold on that day", []
+        return set_overrides(db, plan_id, set_days, today, extra=extra), []
+    stored = json.loads(row.payload_json)
+    shown, _ = _displayed(stored, data, today)
+    problem = double_threshold.problem(shown["plan"], data, day, today, ov.context(stored)["race_date"],
+                                       double_threshold.is_enabled(db))
+    if problem:
+        return problem, []
+    set_days, extra, notes = double_threshold.changes(shown["plan"], data, day, today)
+    return set_overrides(db, plan_id, set_days, today, extra=extra), notes
 
 
 def set_pattern(db: Session, plan_id: int, pattern: dict | None, today: date | None = None) -> str | None:
@@ -763,6 +835,8 @@ def load_plan(db: Session, plan_id: int, today: date | None = None) -> dict | No
             "overrides": overrides, "override_notes": notes, "feedback": feedback, "unwell": unwell,
             "realign_dismissed": params.get("realign_dismissed"),
             "calibration": _calibration_state(db, stored, params),
+            "double_threshold": double_threshold.state(db, stored["plan"], overrides, today,
+                                                       (stored.get("race") or {}).get("event_date")),
             "update_state": {"options": options_state(params, stored["plan"], today), "tuning": tuning_state(db, row)},
             "readiness": {k: readiness.get(k) for k in ("available", "score", "level", "date")}}
 

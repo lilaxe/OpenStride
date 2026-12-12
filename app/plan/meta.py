@@ -2,7 +2,7 @@
 
 **Indicative** marathon pace (MP) guide: km at MP over the last 10 weeks of a marathon
 prep (race excluded), range of published plans reconstructed week by week
-(research_notes "Volume allure marathon plans publiés"): Pfitzinger 18/55-18/85 ≈ 45 km whatever
+(research notes: marathon pace volume of published plans): Pfitzinger 18/55-18/85 ≈ 45 km whatever
 the peak (0.3-0.5 × the peak), Higdon Advanced and Arphysio 3h00 0.7-1.0 × the peak (Arphysio
 87 km for 85-90 km), Hansons 1.3-1.4 × the peak (130 km). Bounds: MP_PEAK_RATIO × the peak, bounded
 by MP_TARGET_KM (Pfitzinger) and MP_MAX_KM (Hansons). A simple displayed guide, no alert.

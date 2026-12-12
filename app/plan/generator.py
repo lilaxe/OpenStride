@@ -33,6 +33,7 @@ from datetime import date, timedelta
 from app.fitness.vdot import compute_vdot, race_time_s, mas_kmh
 from app.goals.modes import phase_label
 from app.plan import dosing
+from app.plan.alternatives import Alternatives
 from app.fitness import endurance as en
 from app.plan import long_runs as lr
 from app.plan import needs
@@ -91,7 +92,7 @@ QUALITY_SHARE = 0.2  # target share of volume per quality workout (warm-up inclu
 # 1st to the last load week (8 km to 12 km: 8 km tempo, 4 × 3 km, 6 × 2 km), Hansons
 # tempos of 5 to 8 mi. With the MP long runs, the total of the last 10 weeks stays
 # within the range of published plans (~1.2 × the peak; Arphysio 3h00 ≈ 1.0, Hansons 1.3-1.4,
-# Pfitzinger 0.3-0.5: research_notes "Volume allure marathon plans publiés").
+# Pfitzinger 0.3-0.5: research notes: marathon pace volume of published plans).
 MP_MIDWEEK_KM = (8, 12)
 MP_TAPER_MIDWEEK_KM = 12  # 1st taper week (D-20 to D-14)
 # MP km (workouts and long runs) calibrated for a peak of MP_REF_PEAK_KM, proportional to the peak
@@ -207,6 +208,14 @@ ADJUST_EFFECTS = {
     2: (1.08, 1.0, False),
 }
 
+
+# Selection rule shown for the dated workouts of the taper (workout detail, see special_session)
+TAPER_RULES = {
+    "long": "taper calendar: dated long run before the race, distance reduced from the peak",
+    "taper_quality": "taper calendar: dated quality workout, shortened, race pace kept",
+    "reminder": "race week: race-pace reminder, a few km at race pace",
+    "reminder_short": "race week: short race-pace reminder",
+}
 
 # Plan update (build_plan's `previous_quality`): the workout the stored plan had on a day is kept if it
 # still fits, unless the quality level of the week (VDOT of its paces) moved by at least this much
@@ -1175,7 +1184,7 @@ class _PlanBuild:
         self.tests = {f.test["key"]: ss.test_session(f.test, self.race_km, self.target_s, self.quality_start_vdot or self.vdot, self.goal)
                  for f in self.frames if f.test and self.race_km}
         self.race_intensity = self.road.race_intensity if self.road else None
-        self.mix_rotation = ss.Rotation()
+        self.alternatives = Alternatives(self.goal, self.level)
         self.profiles = [self.week_profile(g) for g in range(len(self.frames))]
         self.frames, self.volumes, self.kms, self.long_plan, self.mp_scale = _long_runs_and_volumes(
             self.frames, self.volumes, self.traj, self.store, self.profiles, maintenance=self.maintenance, goal=self.goal, level=self.level, road=self.road,
@@ -1254,18 +1263,19 @@ class _PlanBuild:
         """View of a workout; short road races: race-pace km in addition (`rp_km`)."""
         return ss.session_view(kind, workout, v, race_intensity=self.race_intensity)
 
-    def with_mix(self, view: dict, f: WeekFrame, v: float) -> None:
-        """Quality workout of a prep (base, build, specific block): "mix" workout
-        offered as an alternative (several paces in the same workout, to break the routine), with the
-        same dominant stimulus (library.MIX_SESSIONS) and a similar volume; neither in a recovery week,
-        nor during the taper, nor in a maintenance plan."""
-        if self.maintenance or f.phase not in (BASE, DEVELOPMENT, SPECIFIC) or f.recovery or f.taper_step is not None:
+    def with_alternatives(self, view: dict, f: WeekFrame, v: float) -> None:
+        """Quality workout or long run of a prep (base, build, specific block): workouts it can be
+        swapped for (app.plan.alternatives); neither in a recovery week, nor during the taper or the
+        race week, nor in a maintenance plan."""
+        if (self.maintenance or f.phase not in (BASE, DEVELOPMENT, SPECIFIC) or f.recovery
+                or f.taper_step is not None or f.race_week):
             return
-        pool = [w for w in ss.mix_pool(self.goal, view.get("category", "")) if w["id"] != view["id"]]
-        alt = self.mix_rotation.pick(pool, v, view["total_km"])
-        if alt:
-            view["mix"] = {"id": alt["id"], "name": alt["name"], "total_text": alt["total_text"],
-                           "total_km": alt["total_km"], "description": alt["description"], "steps": ss.steps(alt)}
+        if view["kind"] == "L":
+            alts = self.alternatives.long_run(view, self.vdot, v, self.picker.race_pace)
+        else:
+            alts = self.alternatives.quality(view, f.phase, v, self.picker.race_pace)
+        if alts:
+            view["alternatives"] = alts
 
     def quality_for(self, g: int) -> tuple:
         if self.maintenance:
@@ -1322,6 +1332,15 @@ class _PlanBuild:
         return target - (run.km if run else 0.0) - (self.wk["profile"]["n_easy"] + self.week_extra_easy[0]) * MIN_EASY_KM
 
     def special_session(self, name: str, j: int, q_vdot: float) -> tuple[str, dict] | None:
+        """Dated workout of the last days before the race (taper calendar); its `selection` says so."""
+        picked = self._special_session(name, j, q_vdot)
+        if picked and picked[0] in ("Q", "L"):
+            kind, w = picked
+            w = {**w, "selection": ss.selection(w, "work_km" if kind == "Q" else "total_km", None, [TAPER_RULES.get(name, TAPER_RULES["long"])])}
+            return kind, w
+        return picked
+
+    def _special_session(self, name: str, j: int, q_vdot: float) -> tuple[str, dict] | None:
         if name == "long":
             gk = len(self.frames) - 1 - j // 7
             run = self.long_plan[gk] if 0 <= gk < len(self.frames) else None
@@ -1345,6 +1364,7 @@ class _PlanBuild:
         """Rendered long run; demanding format softened if the week carries a demanding quality (the
         day before, a 3rd quality, or a quality load above the strongest of the 4 previous weeks).
         The content is kept in the workout for the adaptation to perceived effort (app.plan.easy_runs)."""
+        planned_variant = run.variant
         if run.variant in lr.DEMANDING:
             qs = [s for k in range(7) for s in days[k] if s["kind"] == "Q"]
             load = sum(er.quality_loads(qs, q_vdot, self.goal))
@@ -1355,6 +1375,12 @@ class _PlanBuild:
                 run = lr.soften(run)
         view = self.view_of("L", lr.render_long_run(self.goal, run, self.vdot, q_vdot, self.picker.race_pace), q_vdot)
         view["long_spec"] = lr.asdict(run)
+        rules = ["distance: share of the week's volume, at most +10 % on the longest run of the last 4 weeks",
+                 f"format: {lr.FORMAT_NAMES.get(run.variant, run.variant)} (formats of the phase in turn, "
+                 "one run in two entirely easy)"]
+        if run.variant != planned_variant:
+            rules.append("softened: demanding quality workout in the same week")
+        view["selection"] = {"metric": "Distance", "value": run.km, "target": None, "rules": rules}
         if self.picker.race_pace:
             view["race_pace"] = [self.picker.race_pace.intensity, self.picker.race_pace.pace_s]
         return view
@@ -1541,7 +1567,7 @@ class _PlanBuild:
                 view = self.view_of("Q", q1_w, q_vdot) if q1_w else None
                 q1_km = q1_w["total_km"] if q1_w else 0.0
                 if view:
-                    self.with_mix(view, f, q_vdot)
+                    self.with_alternatives(view, f, q_vdot)
             elif kind == "Q2":
                 picked = self.picker.q2(f, quality, target, q_vdot, budget, q1_km, free, q1_w)
                 q2_w = picked[1] if picked else None
@@ -1556,12 +1582,13 @@ class _PlanBuild:
                         slots[d] = "E"
                         q2_dropped = True
                 if view:
-                    self.with_mix(view, f, q_vdot)
+                    self.with_alternatives(view, f, q_vdot)
             elif kind == "Q3":
                 continue  # placed after the other quality workouts (km already taken)
             elif kind == "L" and not stub and self.long_plan[src]:
                 run = lr.shorten(self.long_plan[src], vol_factor) if vol_factor < 1 else self.long_plan[src]
                 view = self.long_view(run, q_vdot, d, days)
+                self.with_alternatives(view, f, q_vdot)
             elif kind == "T" and f.test and f.test["key"] in self.tests:
                 view = dict(self.tests[f.test["key"]])
             if view is None:
@@ -1574,7 +1601,7 @@ class _PlanBuild:
                                q1_km + (q2_w["total_km"] if q2_w else 0.0), [q1_w, q2_w])
             view = self.view_of(picked[0], picked[1], q_vdot) if picked else None
             if view:
-                self.with_mix(view, f, q_vdot)
+                self.with_alternatives(view, f, q_vdot)
                 days[q3_day].append(view)
                 planned_km += view["total_km"]
             else:

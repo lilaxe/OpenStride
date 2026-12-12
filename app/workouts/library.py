@@ -15,8 +15,8 @@ intervals, I and R), Pfitzinger (Advanced Marathoning: medium-long run, marathon
 pace, hill sprints), French-style MAS intervals (30/30, 45/15, pyramids),
 Norwegian method (double threshold, sub-threshold), Canova (alternations, marathon
 specific), Hansons (strength), Yasso 800, Michigan (Ron Warhurst), Helgerud (4 × 4 min).
-10 km / half pace workouts: progressions of French and English-language plans noted in
-research_notes/Plans semi et 10 km bibliographie/ (Conseils-courseapied, Decathlon Coach,
+10 km / half pace workouts: progressions of French and English-language plans noted in the
+research notes on half marathon and 10 km preparation (Conseils-courseapied, Decathlon Coach,
 RunMotion, Pheidi; Pfitzinger, McMillan).
 """
 
@@ -243,6 +243,20 @@ LIBRARY: list[dict] = [
        "The same day as the 5 × 2000 m (afternoon) or alone, on a weekday.",
        "Norwegian method — double threshold (afternoon)",
        [wu(), b("subthreshold", reps=10, m=1000, rec=60, label="Sub-threshold"), cd()]),
+    _w("norw-5x6min", "Norwegian sub-threshold 5 × 6 min", "Threshold", ["10k", "half", "marathon"], "advanced",
+       "Morning workout of a double threshold day, time-based: long reps slightly below threshold "
+       "(Bakken: 2-3 mmol/L, about 80-87 % of max HR).",
+       ["Volume at threshold with moderate muscle load", "Raises the threshold without excessive fatigue"],
+       "Morning of a double threshold day (advanced runners, high volume); never the day after a hard workout.",
+       "Bakken — Norwegian model, double threshold (morning)",
+       [wu(), b("subthreshold", reps=5, s=6 * 60, rec=60, label="Sub-threshold"), cd()]),
+    _w("norw-25x400", "Norwegian 25 × 400 m at threshold", "Threshold", ["5k", "10k", "half"], "advanced",
+       "Evening workout of a double threshold day: many short reps at threshold with very short "
+       "recoveries, faster than the morning reps but still controlled (Bakken: near 3 mmol/L).",
+       ["Volume at threshold pace", "Running economy and turnover at sustained pace"],
+       "Evening of a double threshold day, 6-8 h after the morning workout (advanced runners).",
+       "Bakken — Norwegian model (25 × 400 m from Joe Newton, double threshold evening)",
+       [wu(), b("threshold", reps=25, m=400, rec=30, label="Threshold", note="controlled, never hard"), cd()]),
     _w("norw-4x8min", "Sub-threshold 4 × 8 min", "Threshold", ["half", "marathon"], "intermediate",
        "Time-based version of sub-threshold, accessible for discovering the Norwegian method.",
        ["Volume at threshold without saturating", "Effort control"],
@@ -408,13 +422,15 @@ LIBRARY: list[dict] = [
        "Base phase, once a week, on soft ground.",
        "Classic — bounding",
        [wu(20), b("hill", reps=8, s=20, rec=90, kind="walk", label="Bounding", note="gentle slope"), cd()]),
-    _w("kenyan-hills", "\"Kenyan\" hilly circuit 3 × 8 min", "Hills", ["10k", "half", "marathon", "trail"], "advanced",
-       "Hilly course run at sustained effort, climbs included: push hard uphill, surge on the descents. "
-       "In 3 blocks of 8 min, 2 min jog in between.",
+    {**_w("kenyan-hills", "3 × 8 min at threshold, hilly course", "Hills", ["10k", "half", "marathon", "trail"], "advanced",
+       "Classic 3 × 8 min at threshold on a hilly course (\"Kenyan\" hills), climbs included: push hard uphill, "
+       "surge on the descents. 2 min jog in between.",
        ["Strength and endurance at once", "Threshold pace on varied terrain", "Surges"],
        "Base or build phase.",
        "Classic — Kenyan hills",
        [wu(20), b("threshold", reps=3, s=8 * 60, rec=120, label="Circuit", note="hilly course, constant effort"), cd()]),
+     # a threshold workout on hills: its share of work is that of threshold, not of hill reps (app.plan.sessions)
+     "work_share": 0.48},
 
     # === Race pace ========================================================================
     _w("yasso", "Yasso 800", "Race pace", ["marathon"], "advanced",
@@ -643,7 +659,7 @@ LIBRARY: list[dict] = [
        "Kiprun 5 km plans",
        [wu(), b("5k", reps=3, m=1500, rec=150, label="5 km pace"), cd()]),
 
-    # === Formats noted in Kiprun plans (research_notes/Plans Kiprun comparaison.md) ===========
+    # === Formats noted in Kiprun plans (research notes: Kiprun plans comparison) ===========
     # In the library (Workouts tab) and in the plan generator's draw (race pace blocks in the specific
     # phase, 45/45 with the short MAS), except 3 × 6000 m: 18 km at MP in a week is too specific
     # (the marathon long run with MP blocks plays that role).
@@ -897,11 +913,15 @@ _DEV_SPEC = ("build", "specific", "taper")
 _ALL_PREP = ("base", "build", "specific", "taper")
 _SPECIFIC = ("specific", "taper")
 PREP_PHASES: dict[str, tuple[str, ...]] = {
-    # threshold: after the base; Norwegian sub-threshold and the hilly circuit from the base
+    # threshold: after the base; Norwegian sub-threshold from the base
     **{i: _DEV_SPEC for i in ("tempo-20", "tempo-30", "cruise-1600", "threshold-3x3200", "threshold-6x5",
                               "threshold-3x10", "threshold-2x15", "threshold-8x1000")},
     **{i: _ALL_PREP for i in ("norw-5x2000", "norw-10x1000", "norw-4x8min")},
-    "kenyan-hills": _BASE_DEV,
+    # double threshold workouts: placed only on a day the athlete picks (app.plan.double_threshold)
+    **{i: () for i in ("norw-5x6min", "norw-25x400")},
+    # threshold reps on a hilly course: library / manual choice only; the threshold slot already draws
+    # 3 x 8 min (dosed threshold reps), the hills slot keeps short hill reps
+    "kenyan-hills": (),
     # MAS: short (30/30, 45/15, 200-400 m) from the base, long reps (500 m to 4 min) from
     # the build phase (French scheme "400 m then 1000 m", Hansons 400 → 1600 m, Daniels R then I)
     **{i: _DEV_SPEC for i in ("500x10", "800x6", "1000x5", "1200x5", "3min-x6", "4x4", "pyramid-desc")},

@@ -3,9 +3,8 @@
 // - bars of the weekly chart stacked by family;
 // - "Intensity distribution" section of the "How this plan is computed" panel.
 // Colours: those of the Analysis tab zones (Z2 green, Z3 blue, Z4 amber, Z5 red).
-// Text sources: research_notes/Plans marathon sub 3h bibliographie/ (elite_et_science.md Q2,
-// litterature_francaise.md: Denis Riche) and research_notes/Plans semi et 10 km bibliographie/
-// methodes_et_science.md (distribution of quality workouts per phase, inference from the notes).
+// Text sources: research notes, marathon sub-3 (elite coaches and science Q2, French literature:
+// Denis Riche) and half marathon / 10 km (methods and science: distribution of quality workouts per phase, inference from the notes).
 // Uses el() and THEME.
 
 const PLAN_INTENSITY = {
@@ -68,6 +67,7 @@ function planIntensityDatasets(plan) {
   if (!mix || !mix.weeks || mix.weeks.length !== plan.weeks.length) return null;
   return Object.entries(PLAN_INTENSITY).map(([key, g]) => ({
     type: "bar",
+    key, // family: the dates of its workouts are in mix.weeks[i].dates[key] (click on a bar, plan.js)
     label: g.label,
     data: mix.weeks.map((w) => w[key]),
     backgroundColor: plan.weeks.map((w) => g.color + (w.recovery_week ? "88" : "")),

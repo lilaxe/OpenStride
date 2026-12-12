@@ -42,11 +42,11 @@ def test_preferred_workout_is_kept_while_it_fits():
 
 
 def test_easy_runs_absorb_the_leftover_except_recovery_runs():
-    """Easy runs take up to 1.5 km of the volume left over by the function caps; recovery runs do not."""
+    """Easy runs take up to ABSORB_MAX_KM of the volume left over by the function caps; recovery runs do not."""
     roles = {2: {"role": "assimilation", "factor": 1.0, "context": ""},
              4: {"role": "recovery", "factor": 1.0, "context": ""}}
-    caps = {2: 13.0, 4: 13.0}
-    km = er.allocate(roles, remaining=6.0 + 6.0 + 3.0, min_km=6.0, caps=caps)
+    caps = {2: 20.0, 4: 20.0}
+    km = er.allocate(roles, remaining=6.0 + 6.0 + er.ABSORB_MAX_KM + 2.0, min_km=6.0, caps=caps)
     assert km[4] == 6.0
     assert abs(km[2] - (6.0 + er.ABSORB_MAX_KM)) < 1e-6  # beyond that, not run
 
@@ -94,3 +94,13 @@ def test_easy_needs_a_moderate_rpe():
     """Reps faster than planned at a high average RPE do not raise the paces."""
     state, _ = qs.update(None, _week([(-5, 6.0, 8), (-5, 6.0, 8), (-5, 6.0, 8)]), TODAY)
     assert state["vdot"] == 0.0
+
+
+def test_easy_run_after_a_light_quality_is_not_an_assimilation_run():
+    """Day after a quality at most half as hard as the week's hardest (accelerations): development, not capped."""
+    hard = {"kind": "Q", "name": "threshold", "load_b_quality": 40.0}
+    light = {"kind": "Q", "name": "accelerations", "load_b_quality": 12.0}
+    roles = er.assign_roles([2, 4], {1: [hard], 3: [light], 5: [{"kind": "L"}]}, light_week=False,
+                            strides=False, vdot=50.0, goal="marathon")
+    assert roles[2]["role"] == "assimilation" and roles[2]["factor"] is not None
+    assert roles[4]["role"] == "development" and roles[4]["factor"] is None

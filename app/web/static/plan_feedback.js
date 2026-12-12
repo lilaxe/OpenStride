@@ -69,6 +69,26 @@ function planDoneItem(run, day = null) {
     });
   }
   if (run.sport !== "run" || run.id == null) return item;
+  item.appendChild(planRpeBox(run));
+  return item;
+}
+
+// Completed run paired with the planned workout: foot inside the planned tile, under a dashed line:
+// run name, then duration with the detected type, then RPE and pain; plan.js adds the review
+// (done vs planned) below. The click on the tile opens the planned vs done detail.
+function planDoneFoot(run) {
+  const foot = el("div", "plan-done-foot");
+  foot.appendChild(el("span", "plan-done-foot-name", run.name || "Run"));
+  const line = el("div", "plan-done-foot-line");
+  line.appendChild(el("span", "plan-done-foot-time", run.moving_time_s ? planDuration(run.moving_time_s) : `${run.distance_km} km`));
+  if (run.run_type) line.appendChild(planRunTypeTag(run.run_type));
+  foot.appendChild(line);
+  if (run.sport === "run" && run.id != null) foot.appendChild(planRpeBox(run));
+  return foot;
+}
+
+// RPE selector and pain box of a completed run (saved at once).
+function planRpeBox(run) {
   const box = el("span", "plan-rpe");
   const select = el("select", `plan-rpe-select ${planRpeClass(run.rpe)}`);
   select.title = PLAN_RPE_HINT;
@@ -76,17 +96,24 @@ function planDoneItem(run, day = null) {
   select.appendChild(new Option("RPE ?", ""));
   for (let i = 1; i <= 10; i += 1) select.appendChild(new Option(`RPE ${i}`, String(i)));
   select.value = run.rpe ? String(run.rpe) : "";
-  const pain = el("label", "plan-pain");
+  // pain: toggle chip of the same size as the RPE selector, light grey off, dark and highlighted on
+  const pain = el("button", "plan-pain", "pain");
+  pain.type = "button";
   pain.title = "Pain during or after the workout: the plan will suggest a cautious week";
-  const check = el("input");
-  check.type = "checkbox";
-  check.checked = Boolean(run.pain);
-  pain.append(check, document.createTextNode(" pain"));
-  select.addEventListener("change", () => planSaveFeedback(run, Number(select.value), check.checked));
-  check.addEventListener("change", () => planSaveFeedback(run, Number(select.value), check.checked));
+  const showPain = (on) => {
+    pain.classList.toggle("plan-pain-on", on);
+    pain.setAttribute("aria-pressed", String(on));
+  };
+  showPain(Boolean(run.pain));
+  select.addEventListener("change", () => planSaveFeedback(run, Number(select.value), Boolean(run.pain)));
+  pain.addEventListener("click", (e) => {
+    e.stopPropagation(); // the click does not open the workout detail
+    const on = !pain.classList.contains("plan-pain-on");
+    showPain(on);
+    planSaveFeedback(run, Number(select.value), on);
+  });
   box.append(select, pain);
-  item.appendChild(box);
-  return item;
+  return box;
 }
 
 // Adherence of a week (plan/tracking.py): workouts done, partial, missed, and km done within the plan;
@@ -98,11 +125,27 @@ function planAdherenceTitle(a) {
 
 // Strength on a past day or today: "done" box, stored in the strength log
 // (/api/strength/log, Strength tab).
+// A planned strength workout is also done when an activity of the day was tagged as strength
+// (Overview tab): it then shows the activity name, without the box (untag from the Overview).
+// Returns the strength entries of the day not attached to a planned workout (planStrengthDoneItem).
 function planMarkStrength(d, sessionEls, today) {
-  if (d.date > today) return;
+  const entries = d.strength_done || [];
+  if (d.date > today) return entries;
+  const used = new Set();
   d.sessions.forEach((s, i) => {
     if (s.kind !== "S" || !sessionEls[i]) return;
-    const entry = (d.strength_done || []).find((x) => x.session_id === s.id);
+    const own = entries.find((x) => x.session_id === s.id);
+    const tagged = own ? null : entries.find((x) => x.activity_id != null && !used.has(x.id));
+    if (own) used.add(own.id);
+    if (tagged) {
+      used.add(tagged.id);
+      const note = el("span", "plan-strength-done", "✓ done");
+      note.title = `Activity tagged as strength in the Overview tab: ${tagged.name}`;
+      sessionEls[i].querySelector(".plan-session-kind-row").appendChild(note);
+      sessionEls[i].classList.add("plan-session-done");
+      return;
+    }
+    const entry = own;
     const label = el("label", "plan-strength-done");
     const box = el("input");
     box.type = "checkbox";
@@ -122,9 +165,24 @@ function planMarkStrength(d, sessionEls, today) {
       if (res.ok) loadPlan();
       else box.disabled = false;
     });
-    sessionEls[i].querySelector(".plan-session-head").appendChild(label);
+    sessionEls[i].querySelector(".plan-session-kind-row").appendChild(label);
     if (entry) sessionEls[i].classList.add("plan-session-done");
+    else if (d.date < today) sessionEls[i].classList.add("plan-session-missed");
   });
+  return entries.filter((x) => !used.has(x.id));
+}
+
+// "Done" tile of a strength workout not planned that day: activity tagged as strength (Overview
+// tab) or workout logged from the Strength tab.
+function planStrengthDoneItem(entry) {
+  const item = el("div", "plan-done plan-done-strength");
+  const head = el("div", "plan-done-head");
+  head.appendChild(el("span", "plan-done-kind", "✓ Done · strength"));
+  item.appendChild(head);
+  item.appendChild(el("strong", "plan-done-name", entry.name || "Strength"));
+  if (entry.minutes) item.appendChild(el("span", "plan-done-total", `${entry.minutes} min`));
+  item.title = entry.activity_id != null ? "Activity tagged as strength in the Overview tab" : "Workout of the strength log (Strength tab)";
+  return item;
 }
 
 // Workout type detected on the completed run (app/fitness/run_type.py), tinted like the closest

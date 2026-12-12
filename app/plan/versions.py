@@ -11,7 +11,8 @@ version, copied into SavedPlan (read by the display). Linear history:
 - schedule changes (drag and drop, workout type) are stored in the
   current version, without creating a version: an update or a restore carries them over.
 Beyond MAX_VERSIONS, the oldest are deleted (never the current version). Old versions can
-also be deleted by hand, one by one or all at once (the current version is always kept).
+also be deleted by hand, one by one or all at once (the current version is always kept), and the
+kept versions numbered again from 1 (renumber).
 
 The comparison (plan_diff) is on the plan as displayed (changes applied), from
 the current week: km per week, changed workouts, level (VDOT), adaptations.
@@ -96,6 +97,33 @@ def delete_old(db: Session, row: SavedPlan) -> int:
          .delete(synchronize_session=False))
     db.commit()
     return n
+
+
+def renumber(db: Session, row: SavedPlan) -> int:
+    """Number the kept versions again from 1 (oldest = v1, current = vN); nothing is deleted.
+    Returns the number of the current version. Two passes: the (plan_id, number) pair stays unique."""
+    head(db, row)
+    rows = (db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id)
+            .order_by(SavedPlanVersion.number.asc()).all())
+    for v in rows:
+        v.number = -v.number
+    db.flush()
+    new = {-v.number: i for i, v in enumerate(rows, start=1)}  # old number -> new number
+    for v in rows:
+        v.number = new[-v.number]
+        # a restore names the version it copied: the reference follows the new numbering
+        details = json.loads(v.details_json) if v.details_json else None
+        old = (details or {}).get("restored_from")
+        if old in new:
+            details["restored_from"] = new[old]
+            v.details_json = json.dumps(details)
+            v.summary = v.summary.replace(f"Restored v{old} ", f"Restored v{new[old]} ", 1)
+        elif old is not None:  # copied version since deleted: its old number would name another one
+            details["restored_from"] = None
+            v.details_json = json.dumps(details)
+            v.summary = v.summary.replace(f"Restored v{old} ", "Restored a deleted version ", 1)
+    db.commit()
+    return len(rows)
 
 
 def delete_all(db: Session, plan_id: int) -> None:

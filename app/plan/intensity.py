@@ -87,13 +87,20 @@ def plan_intensity(plan: dict) -> dict:
     for w in plan["weeks"]:
         vdot = w.get("quality_vdot") or plan.get("vdot")
         week = dict.fromkeys(GROUPS[1:], 0.0)
+        # dates of the workouts behind each family (chart: a click on a bar opens the week / the workout);
+        # endurance: the long runs
+        dates: dict[str, list[str]] = {g: [] for g in GROUPS}
         for d in w["days"]:
             for s in d["sessions"]:
+                if s.get("kind") == "L":
+                    dates["easy"].append(d["date"])
                 for g, km in session_km(s, vdot, goal).items():
                     week[g] += km
+                    if km > 0 and d["date"] not in dates[g]:
+                        dates[g].append(d["date"])
         planned = w.get("planned_km") or 0
         week["easy"] = max(planned - sum(week.values()), 0.0)
-        row = {"index": w["index"], **{g: round(week[g], 1) for g in GROUPS}}
+        row = {"index": w["index"], **{g: round(week[g], 1) for g in GROUPS}, "dates": dates}
         weeks.append(row)
         for g in GROUPS:
             totals[g] += week[g]

@@ -143,7 +143,8 @@ let kpiTrend = null;
 
 function kpiDeltaBadge() {
   const t = kpiTrend;
-  if (!t || t.km_change_pct == null) return "";
+  // all sports compared: no badge while a sport is hidden (the distance shown leaves it out)
+  if (!t || t.km_change_pct == null || (currentSport === "all" && overviewHiddenSports.size > 0)) return "";
   const v = t.km_change_pct;
   const pace = t.run_pace_change_pct == null ? ""
     : `; running pace ${t.run_pace_change_pct < 0 ? "faster" : "slower"} by ${Math.abs(t.run_pace_change_pct)} %`;
@@ -163,26 +164,54 @@ function kpiCard({ key, label, icon, value, unit, foot, series }) {
 }
 
 // Four indicators of the period (filtered by sport): the curve follows the last 12 weeks
+let lastStats = null; // arguments of the last renderStats: redrawn when a sport is hidden or shown
+
+// Totals of the week without the sports hidden from the weekly chart (overviewHiddenSports),
+// from its outings: distance, outings, elevation gain, hours.
+function visibleWeek(w) {
+  const out = { km: 0, activities: 0, elevation_m: 0, hours: 0 };
+  Object.entries(w.sessions || {}).forEach(([k, list]) => {
+    if (overviewHiddenSports.has(k)) return;
+    list.forEach((x) => {
+      out.km += x.km; // every outing counts, like the server total (totals.all.km)
+      out.activities += 1;
+      out.elevation_m += x.elevation_m || 0;
+      out.hours += x.hours;
+    });
+  });
+  return out;
+}
+
 function renderStats(totals, consistency, weekly) {
+  lastStats = [totals, consistency, weekly];
   const weeks = Math.max(weekly.length, 1);
   const recent = weekly.slice(-12);
-  const hoursOf = (w) => Object.values(w.hours).reduce((a, b) => a + b, 0);
-  const t = totals.all;
+  // all sports shown and no sport hidden: server totals; otherwise summed from the visible outings
+  const filtered = currentSport === "all" && overviewHiddenSports.size > 0;
+  const hoursOf = filtered ? (w) => visibleWeek(w).hours : (w) => Object.values(w.hours).reduce((a, b) => a + b, 0);
+  const allOf = filtered ? visibleWeek : (w) => w.all;
+  let t = totals.all;
+  if (filtered) {
+    const sums = weekly.map(visibleWeek).reduce((a, w) => ({ km: a.km + w.km, activities: a.activities + w.activities,
+      elevation_m: a.elevation_m + w.elevation_m, moving_time_h: a.moving_time_h + w.hours }),
+    { km: 0, activities: 0, elevation_m: 0, moving_time_h: 0 });
+    t = { ...t, ...sums };
+  }
   const cards = {
     distance: kpiCard({
       key: "distance", label: "Total distance", icon: "distance",
       value: fmt(t.km), unit: "km", foot: `${fmt(t.km / weeks)} km / week`,
-      series: recent.map((w) => w.all.km),
+      series: recent.map((w) => allOf(w).km),
     }),
     activities: kpiCard({
       key: "activities", label: "Recorded activities", icon: "activities",
       value: fmt(t.activities, 0), unit: "", foot: `${fmt(t.activities / weeks)} activities / week`,
-      series: recent.map((w) => w.all.activities),
+      series: recent.map((w) => allOf(w).activities),
     }),
     elevation: kpiCard({
       key: "elevation", label: "Elevation gain", icon: "elevation",
       value: fmt(t.elevation_m, 0), unit: "m", foot: t.activities ? `${fmt(t.elevation_m / t.activities, 0)} m / activity` : "—",
-      series: recent.map((w) => w.all.elevation_m),
+      series: recent.map((w) => allOf(w).elevation_m),
     }),
     time: kpiCard({
       key: "time", label: "Moving time", icon: "time",
@@ -251,7 +280,8 @@ function renderSports(cross, totals) {
       const key = sp.km && k !== "other" ? `${fmt(sp.km, 0)} km` : `${sp.count} outing${sp.count > 1 ? "s" : ""}`;
       const arrow = trend == null || trend === 0 ? "" : ` · <span class="trend-${trend > 0 ? "up" : "down"}">${trend > 0 ? "▲" : "▼"} ${Math.abs(trend)} %</span>`;
       return `
-        <div class="sport-row" title="${details}${trendTxt}">
+        <div class="sport-row${overviewHiddenSports.has(k) ? " sport-off" : ""}" data-sport="${k}" role="button" tabindex="0"
+          title="${details}${trendTxt}\nClick: hide from / show in the weekly chart">
           <i style="background:${ACTIVITY_COLORS[k]}"></i>
           <span>${sp.label}</span>
           <span class="sport-km">${formatHours(sp.hours)}</span>
@@ -260,6 +290,12 @@ function renderSports(cross, totals) {
         </div>`;
     })
     .join("");
+  box.querySelectorAll(".sport-row[data-sport]").forEach((row) => {
+    row.addEventListener("click", () => overviewToggleSport(row.dataset.sport));
+    row.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); overviewToggleSport(row.dataset.sport); }
+    });
+  });
 
   const asRing = keys.length <= RING_MAX_SPORTS && Math.min(...pct) >= RING_MIN_SHARE_PCT;
   donutBox.hidden = !asRing;
@@ -572,6 +608,24 @@ const rangeSelect = {
   },
 };
 
+// Sports hidden from the weekly chart (click on a sport of the legend or of the Distribution card):
+// excluded from the bars, the weekly average and this week's total; kept between sessions.
+const HIDDEN_SPORTS_KEY = "overviewHiddenSports";
+let overviewHiddenSports = new Set((() => {
+  try { return JSON.parse(localStorage.getItem(HIDDEN_SPORTS_KEY) || "[]"); } catch { return []; }
+})());
+
+function overviewToggleSport(key) {
+  if (overviewHiddenSports.has(key)) overviewHiddenSports.delete(key);
+  else overviewHiddenSports.add(key);
+  localStorage.setItem(HIDDEN_SPORTS_KEY, JSON.stringify([...overviewHiddenSports]));
+  document.querySelectorAll("#coach-sports .sport-row[data-sport]").forEach((row) => {
+    row.classList.toggle("sport-off", overviewHiddenSports.has(row.dataset.sport));
+  });
+  if (lastWeekly) renderChart();
+  if (lastStats) renderStats(...lastStats);
+}
+
 function renderChart(weekly = lastWeekly, metric = weeklyMetric) {
   lastWeekly = weekly;
   weeklyMetric = metric;
@@ -584,19 +638,26 @@ function renderChart(weekly = lastWeekly, metric = weeklyMetric) {
     { key: "swim", label: "Swimming", color: ACTIVITY_COLORS.swim },
     { key: "other", label: "Other sports", color: THEME.grey },
   ];
-  const datasets = series
+  const present = series
     .map((s) => ({ label: s.label, data: weekly.map((w) => m.value(w, s.key)), backgroundColor: s.color, sportKey: s.key }))
     .filter((d) => d.data.some((v) => v > 0));
+  const datasets = present.filter((d) => !overviewHiddenSports.has(d.sportKey));
+  const shown = series.filter((s) => !overviewHiddenSports.has(s.key));
 
-  const totals = weekly.map((w) => series.reduce((a, s) => a + m.value(w, s.key), 0));
+  const totals = weekly.map((w) => shown.reduce((a, s) => a + m.value(w, s.key), 0));
   const avg = weekly.length ? totals.reduce((a, b) => a + b, 0) / weekly.length : null;
 
   document.getElementById("weekly-subtitle").textContent =
     `${m.title} · ${overviewRange ? `range of ${weekly.length} week${weekly.length > 1 ? "s" : ""}` : `${currentWeeks} weeks`}`;
-  document.getElementById("weekly-legend").innerHTML =
-    datasets.map((d) => `<span><i style="background:${d.backgroundColor}"></i>${d.label}</span>`).join("") +
+  const legend = document.getElementById("weekly-legend");
+  legend.innerHTML =
+    present.map((d) => `<button type="button" class="legend-toggle${overviewHiddenSports.has(d.sportKey) ? " legend-off" : ""}" data-sport="${d.sportKey}"
+      title="Click: ${overviewHiddenSports.has(d.sportKey) ? "show in" : "hide from"} the chart and the average"><i style="background:${d.backgroundColor}"></i>${d.label}</button>`).join("") +
     `<span class="legend-unit">${m.unit}</span>`;
-  document.getElementById("weekly-average").textContent = avg == null ? "" : `Average: ${m.format(avg)} / week`;
+  legend.querySelectorAll(".legend-toggle").forEach((b) => b.addEventListener("click", () => overviewToggleSport(b.dataset.sport)));
+  const without = present.filter((d) => overviewHiddenSports.has(d.sportKey)).map((d) => d.label.toLowerCase());
+  document.getElementById("weekly-average").textContent = avg == null ? ""
+    : `Average: ${m.format(avg)} / week${without.length ? ` (without ${without.join(", ")})` : ""}`;
   document.getElementById("weekly-current").innerHTML = totals.length
     ? `${overviewRange ? "Last week" : "This week"}: <strong>${m.format(totals[totals.length - 1])}</strong>`
     : "";
@@ -778,7 +839,7 @@ function renderRecentList(activities) {
       <div class="recent-activity">
         <span class="sport-icon" style="--sport-color:${colorForActivity(a.type)}"><svg viewBox="0 0 24 24" aria-hidden="true">${SPORT_ICONS[key]}</svg></span>
         <span class="recent-text">
-          <span class="recent-name">${a.name ?? ""}</span>
+          <span class="recent-name">${a.name ?? ""}${a.strength ? ' <span class="strength-badge" title="Tagged as strength: in the strength log and the plan">Strength</span>' : ""}</span>
           <span class="recent-meta">${when} · ${formatDuration(a.moving_time_min * 60)}${a.elevation_m ? ` · +${fmt(a.elevation_m, 0)} m` : ""}</span>
         </span>
       </div>
@@ -862,6 +923,7 @@ function focusActivity(id, fromList = false) {
     <div class="activity-focus-facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>
     <button type="button" class="activity-focus-close" aria-label="Close">×</button>`;
   panel.querySelector(".activity-focus-close").addEventListener("click", clearActivityFocus);
+  if (strengthTaggable(a)) panel.querySelector(".activity-focus-facts").after(strengthTagToggle(a));
   // double-click on the card: activity detail (activity_detail.js); property, not
   // addEventListener: the card is reused from one activity to the next
   panel.ondblclick = (e) => { if (!e.target.closest(".activity-focus-close")) openActivityDetail(id); };
@@ -883,6 +945,46 @@ function focusActivity(id, fromList = false) {
     map.fitBounds(target.getBounds(), { padding: [30, 30] });
   }
   if (!fromList) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+// Strength tag of an activity (not a run nor a ride: the plan already tracks those): it goes into the
+// strength log (Strength tab) and shows as done strength on its day of the plan.
+function strengthTaggable(a) {
+  return !RUN_ACTIVITY_TYPES.has(a.type) && !RIDE_ACTIVITY_TYPES.has(a.type);
+}
+
+function strengthTagToggle(a) {
+  const label = document.createElement("label");
+  label.className = "strength-tag-toggle";
+  label.title = "Strength workout: added to the strength log (Strength tab) and shown as done strength in the plan";
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = Boolean(a.strength);
+  label.append(box, document.createTextNode(" Strength"));
+  label.addEventListener("dblclick", (e) => e.stopPropagation()); // not the detail window
+  box.addEventListener("change", async () => {
+    box.disabled = true;
+    try {
+      const res = await fetch(`/api/strength/activities/${a.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ strength: box.checked }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      a.strength = (await res.json()).strength;
+      const row = document.querySelector(`#recent-list li[data-id="${a.id}"] .recent-name`);
+      if (row) {
+        row.querySelector(".strength-badge")?.remove();
+        if (a.strength) row.insertAdjacentHTML("beforeend", ' <span class="strength-badge" title="Tagged as strength: in the strength log and the plan">Strength</span>');
+      }
+    } catch (e) {
+      box.checked = Boolean(a.strength);
+      setMapMessage(`Strength tag not saved (${e.message}).`);
+    } finally {
+      box.disabled = false;
+    }
+  });
+  return label;
 }
 
 function clearActivityFocus() {

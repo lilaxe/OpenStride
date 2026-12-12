@@ -7,6 +7,8 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.api.deps import DbSession
+from app.db.models import Activity
+from app.fitness.activity_types import RIDE_TYPES, RUN_TYPES
 from app.strength import journal, service
 
 router = APIRouter(prefix="/api/strength")
@@ -51,3 +53,20 @@ def delete_strength_log(entry_id: int, db: DbSession):
     if not journal.delete(db, entry_id):
         raise HTTPException(404, "workout not found")
     return {"deleted": entry_id}
+
+
+class StrengthTagBody(BaseModel):
+    strength: bool
+
+
+@router.put("/activities/{activity_id}")
+def tag_strength_activity(activity_id: int, body: StrengthTagBody, db: DbSession):
+    """Tag or untag a synced activity as a strength workout (Overview tab): it then goes into the
+    strength log and shows as done strength on its day of the plan. Runs and rides are refused:
+    the plan already tracks them as such."""
+    activity = db.get(Activity, activity_id)
+    if activity is None:
+        raise HTTPException(404, "activity not found")
+    if activity.type in RUN_TYPES | RIDE_TYPES:
+        raise HTTPException(400, "runs and rides cannot be tagged as strength")
+    return {"activity_id": activity_id, "strength": journal.tag_activity(db, activity, body.strength)}

@@ -4,8 +4,8 @@ Each easy run is given a function according to the workouts around it, instead o
 remaining volume:
 - recovery: day after a long run, a test race or a race; very easy;
 - assimilation: day after a quality workout (very easy, all the shorter as the workout
-  was the hardest of the week or a hard workout follows), day before a quality workout, or
-  recovery / taper week;
+  was the hardest of the week or a hard workout follows; not after a light one, LIGHT_QUALITY_SHARE),
+  day before a quality workout, or recovery / taper week;
 - aerobic development: away from quality workouts; longer;
 - strides: once a week at most, on an assimilation easy run the day before
   quality (never the day after a hard workout).
@@ -56,8 +56,13 @@ EVE_MAX_FACTOR = 1.4  # day before quality: at most 1.4 × the minimum
 DEV_MIN_FACTOR = 1.5  # aerobic development served first up to 1.5 × the minimum (marathon: ~45 min)
 # Volume left over by the function caps (e.g. a quality workout shorter than its share of the week):
 # each easy run except a recovery run takes up to this many km more, within its weekly cap, so that
-# the week stays close to its planned volume instead of dropping by the whole gap.
-ABSORB_MAX_KM = 1.5
+# the week stays close to its planned volume instead of dropping by the whole gap. 1.5 km left the
+# weeks with a short 2nd quality 5-8 km under the others (volume in saw teeth, one week in two).
+ABSORB_MAX_KM = 6.0
+# A quality workout whose load is at most this share of the week's hardest (accelerations, strides,
+# short hill sprints) needs no assimilation: the next day's easy run is not capped by it (the weeks
+# holding such a workout otherwise fell short of their volume, one week in two).
+LIGHT_QUALITY_SHARE = 0.5
 # Load of a workout (comparison between workouts of the same week): km weighted by intensity
 LOAD_WEIGHTS = {"speed": 1.4, "threshold": 1.0, "marathon": 0.6}
 LOAD_TOTAL_WEIGHT = 0.3
@@ -122,6 +127,11 @@ def assign_roles(easy_days: list[int], sessions_by_day: dict[int, list[dict]], l
     q_days = [d for d, h in hard.items() if h["kind"] == "Q"]
     q_loads = dict(zip(q_days, quality_loads([hard[d] for d in q_days], vdot, goal)))
     top_q = max(q_loads.values(), default=0.0)
+
+    def light(day: int) -> bool:
+        """Light quality workout on `day` (several in the week, this one at most LIGHT_QUALITY_SHARE of the hardest)."""
+        return len(q_loads) > 1 and day in q_loads and top_q > 0 and q_loads[day] <= LIGHT_QUALITY_SHARE * top_q
+
     out = {}
     for d in easy_days:
         prev, nxt = hard.get(d - 1), hard.get(d + 1)
@@ -130,7 +140,7 @@ def assign_roles(easy_days: list[int], sessions_by_day: dict[int, list[dict]], l
         if prev and prev["kind"] in RECOVERY_AFTER:
             out[d] = {"role": "recovery", "factor": RECOVERY_FACTOR - cut,
                       "context": f"Recovery after {_place(prev)}{after_txt}"}
-        elif prev:
+        elif prev and not light(d - 1):
             # day after quality: the hardest of the week -> the shortest
             r = q_loads.get(d - 1, top_q) / top_q if top_q else 1.0
             lo, hi = ASSIM_AFTER_FACTOR
@@ -140,6 +150,9 @@ def assign_roles(easy_days: list[int], sessions_by_day: dict[int, list[dict]], l
             out[d] = {"role": "assimilation", "factor": None, "context": f"Day before {_place(nxt)}"}
         elif light_week:
             out[d] = {"role": "assimilation", "factor": None, "context": "Recovery week"}
+        elif prev:
+            out[d] = {"role": "development", "factor": None,
+                      "context": f"Aerobic development, after a light workout ({_place(prev)})"}
         else:
             out[d] = {"role": "development", "factor": None,
                       "context": "Aerobic development, away from quality workouts"}
@@ -316,7 +329,8 @@ def _adapted_long(plan: dict, week: dict, s: dict, state: dict) -> dict | None:
     road = goal in ("5k", "10k", "half")
     view = ss.session_view("L", w, q_vdot, race_intensity=ss.RACE_INTENSITY.get(goal) if road else None)
     view.update(long_spec=lr.asdict(new), long_base=run.variant, adapted=state["state"],
-                **({"race_pace": rp} if rp else {}))
+                **({"race_pace": rp} if rp else {}),
+                **({"alternatives": s["alternatives"]} if s.get("alternatives") else {}))
     return view
 
 

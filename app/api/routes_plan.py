@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from app.api.deps import DbSession
-from app.plan import saved
+from app.plan import double_threshold, plan_settings, saved
 from app.plan import sessions as ss
 from app.plan.export import plan_zip
 from app.plan.generator import PLAN_GOALS
@@ -81,13 +81,16 @@ class DayOverride(BaseModel):
     from_: date | None = Field(default=None, alias="from")  # original date of a moved workout
     workout_id: str | None = Field(default=None, max_length=60)
     km: float | None = None
+    long_variant: str | None = Field(default=None, max_length=30)  # long run format (swap, app.plan.alternatives)
     minutes: int | None = None
     moved: bool | None = None  # rest on a past day whose workout was postponed (see overrides.is_moved_away)
+    double: date | None = None  # change made by a double threshold of that date (app.plan.double_threshold)
 
     def value(self) -> dict:
         v = self.model_dump(exclude_none=True, by_alias=True)
-        if "from" in v:
-            v["from"] = v["from"].isoformat()
+        for key in ("from", "double"):
+            if key in v:
+                v[key] = v[key].isoformat()
         return v
 
 
@@ -299,6 +302,15 @@ def delete_old_saved_plan_versions(plan_id: int, db: DbSession):
     return {"deleted": n}
 
 
+@router.post("/saved/{plan_id}/versions/renumber")
+def renumber_saved_plan_versions(plan_id: int, db: DbSession):
+    """Number the kept versions again from 1 (oldest = v1); nothing is deleted."""
+    n = saved.renumber_versions(db, plan_id)
+    if n is None:
+        raise HTTPException(404, "plan not found")
+    return {"current": n}
+
+
 @router.delete("/saved/{plan_id}/versions/{version_id}")
 def delete_saved_plan_version(plan_id: int, version_id: int, db: DbSession):
     """Delete an old version (the current version cannot be deleted)."""
@@ -323,6 +335,49 @@ def set_saved_plan_overrides(plan_id: int, body: OverridesBody, db: DbSession):
     if problem:
         raise HTTPException(400, problem)
     return saved.load_plan(db, plan_id)
+
+
+class DoubleThresholdBody(BaseModel):
+    day: date
+    on: bool = True  # False: the double is removed, the adapted days go back to the plan
+
+
+@router.put("/saved/{plan_id}/double-threshold")
+def set_saved_plan_double_threshold(plan_id: int, body: DoubleThresholdBody, db: DbSession):
+    """Double threshold on a day (or removed): morning + evening sub-threshold, the next days adapted."""
+    try:
+        problem, notes = saved.set_double_threshold(db, plan_id, body.day.isoformat(), body.on)
+    except KeyError as e:
+        raise HTTPException(404, "plan not found") from e
+    if problem:
+        raise HTTPException(400, problem)
+    return {**saved.load_plan(db, plan_id), "double_notes": notes}
+
+
+class DoubleThresholdSetting(BaseModel):  # also the body of the other on/off plan settings
+    enabled: bool
+
+
+@router.get("/double-threshold")
+def get_double_threshold_setting(db: DbSession):
+    """On-demand double threshold option (Tuning tab)."""
+    return {"enabled": double_threshold.is_enabled(db)}
+
+
+@router.put("/double-threshold")
+def put_double_threshold_setting(body: DoubleThresholdSetting, db: DbSession):
+    return {"enabled": double_threshold.set_enabled(db, body.enabled)}
+
+
+@router.get("/bike-alternatives")
+def get_bike_alternatives_setting(db: DbSession):
+    """Bike alternative shown in the workout detail (Tuning tab)."""
+    return {"enabled": plan_settings.bike_alternatives(db)}
+
+
+@router.put("/bike-alternatives")
+def put_bike_alternatives_setting(body: DoubleThresholdSetting, db: DbSession):
+    return {"enabled": plan_settings.set_bike_alternatives(db, body.enabled)}
 
 
 @router.delete("/saved/{plan_id}/overrides")

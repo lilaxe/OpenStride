@@ -4,7 +4,7 @@ Everything is computed on the whole preparation, in "global" week indices (0 = f
 week of the plan, the last = race week): a saved plan recomputed along the
 way (week_offset) finds exactly the same skeleton.
 
-Rules (see reports/Plans marathon sub 3h bibliographie.md):
+Rules (see the research notes: marathon sub-3 bibliography):
 - 3-week taper for the marathon (Pfitzinger; Smyth & Lawlor 2021: median gain of 2.6 %
   for a strict 3-week taper), 2 weeks for shorter distances
   (Bosquet 2007: 2 weeks, volume reduction of 41-60 %);

@@ -17,10 +17,6 @@ __pycache__/
 .venv/
 venv/
 .claude/settings.local.json
-research_notes/
-reports/
 
-# Local reference screenshots (Kiprun plans), not versioned
-data_temp/
 # Archify code analysis reports (local)
 .archify/

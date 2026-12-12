@@ -12,6 +12,7 @@ the time.
 
 from typing import NamedTuple
 
+from app.fitness.laps import EASY_INTENSITIES  # planned blocks that are not work (single definition)
 from app.fitness.vdot import fmt_pace_s
 from app.workouts.intensities import (
     INTENSITIES,
@@ -86,6 +87,12 @@ def _intensity_text(block: dict, pace: tuple[float, float] | None) -> str:
     if pace is None:
         return label
     return f"{label} ({fmt_pace_s(pace[0])}-{fmt_pace_s(pace[1])}/km)"
+
+
+def _intensity_label(block: dict) -> str:
+    """Intensity name without the pace ("100 % MAS", "Threshold")."""
+    key = block["intensity"]
+    return f"{block.get('pct_mas') or 100:g} % MAS" if key == "mas" else INTENSITIES[key][0]
 
 
 # Short notation of intensities (plan week by week): race-pace and Daniels based
@@ -164,6 +171,10 @@ def render_block(block: dict, vdot: float, race_pace: RacePace | None = None) ->
     total_s = sets * reps * rep_s + n_rec * rec_s + (sets - 1) * set_rec_s
     total_m = sets * reps * rep_m + n_rec * rec_m + (sets - 1) * set_rec_m
 
+    # km at the effort intensity (work): warm-up, cool-down, recoveries and easy blocks excluded
+    is_work = block.get("label") not in ("Warm-up", "Cool-down") and block["intensity"] not in EASY_INTENSITIES
+    work_m = sets * reps * rep_m if is_work else 0.0
+
     if block.get("rpe"):
         # easy run by feel: no target pace, time estimated from the % MAS range
         est = fmt_duration(round(total_s / 60) * 60)
@@ -175,6 +186,7 @@ def render_block(block: dict, vdot: float, race_pace: RacePace | None = None) ->
             "pace_slow_s": None,
             "total_s": round(total_s),
             "total_m": round(total_m),
+            "work_m": round(work_m),
         }
 
     effort = f"{_effort_text(block)} {_intensity_text(block, pace)}"
@@ -206,10 +218,15 @@ def render_block(block: dict, vdot: float, race_pace: RacePace | None = None) ->
         **block,
         "text": effort,
         "short": short,
+        # one repetition, its recovery and the recovery between sets (workout flow, app.plan.sessions.flow)
+        "rep_s": round(rep_s), "rep_m": round(rep_m), "rec_s": round(rec_s), "rec_m": round(rec_m),
+        "set_rec_s": round(set_rec_s), "set_rec_m": round(set_rec_m),
+        "intensity_label": _intensity_label(block),
         "pace_fast_s": round(pace[0]) if pace else None,
         "pace_slow_s": round(pace[1]) if pace else None,
         "total_s": round(total_s),
         "total_m": round(total_m),
+        "work_m": round(work_m),
     }
 
 
@@ -218,11 +235,13 @@ def render_workout(workout: dict, vdot: float, race_pace: RacePace | None = None
     blocks = [render_block(b, vdot, race_pace) for b in workout["blocks"]]
     total_s = sum(b["total_s"] for b in blocks)
     total_m = sum(b["total_m"] for b in blocks)
+    work_m = sum(b.get("work_m", 0) for b in blocks)
     return {
         **workout,
         "blocks": blocks,
         "total_s": total_s,
         "total_km": round(total_m / 1000, 1),
+        "work_km": round(work_m / 1000, 1),
         "total_text": f"≈ {fmt_duration(round(total_s / 60) * 60)} · {total_m / 1000:.1f} km",
         "intensities": sorted({b["intensity"] for b in workout["blocks"]}),
     }

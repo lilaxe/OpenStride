@@ -38,3 +38,31 @@ def test_single_category_cell_is_unchanged():
              for d in w["days"] for s in d["sessions"] if s["kind"] == "Q"]
     assert set(_base_categories(plan)) == {"VO2max / MAS"}
     assert all(a != b for a, b in zip(names, names[1:])), names
+
+
+def _rotation_after_vo2(**kw):
+    from app.plan import sessions as ss
+    rotation = ss.Rotation(**kw)
+    rotation.picks, rotation.category_last = 1, {"VO2max / MAS": 1}  # VO2max used last: Threshold is due
+    return rotation
+
+
+def test_category_alternation_keeps_the_volume_first():
+    """The due category is not taken when its only workout is far from its work target (> 1.5 km of work)."""
+    from app.workouts.library import LIBRARY_BY_ID as L
+    # size 8.5 km: work targets 4.9 km (threshold), 3.3 km (VO2max); VDOT 50: 8 km of work, 2.7 km
+    pool = [L["threshold-8x1000"], L["30-30"]]
+    assert _rotation_after_vo2().pick(pool, 50.0, 8.5)["id"] == "30-30"
+    pool = [L["threshold-2x15"], L["30-30"]]  # 30 min of threshold: close enough, the due category wins
+    assert _rotation_after_vo2().pick(pool, 50.0, 8.5)["id"] == "threshold-2x15"
+
+
+def test_shortest_and_mix_picks_leave_the_category_clock():
+    """A shortest pick (3rd quality, replayed apart) and the mix rotation never move the category clock."""
+    from app.workouts.library import LIBRARY_BY_ID as L
+    rotation = _rotation_after_vo2()
+    rotation.pick([L["tempo-20"]], 50.0, shortest=True)
+    assert rotation.category_last == {"VO2max / MAS": 1} and rotation.picks == 1
+    mix = _rotation_after_vo2(alternate_categories=False)
+    mix.pick([L["threshold-8x1000"], L["30-30"]], 50.0, 9.5)
+    assert mix.category_last == {"VO2max / MAS": 1}

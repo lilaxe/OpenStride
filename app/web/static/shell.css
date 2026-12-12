@@ -269,7 +269,7 @@ dialog.app-dialog p {
 
 /* Detail of a plan workout (plan_session.js) */
 dialog.plan-session-dialog {
-  width: min(980px, 94vw);
+  width: min(1100px, 95vw);
   max-width: none;
 }
 
@@ -291,7 +291,7 @@ dialog.plan-session-dialog.psd-single {
 
 .psd-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); /* flow | done (laps folded) */
   gap: 22px;
 }
 
@@ -319,7 +319,11 @@ dialog.plan-session-dialog.psd-single {
 }
 
 .psd-run {
-  margin: 6px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 2px;
+  font-size: var(--fs-md);
 }
 
 .psd-run-box + .psd-run-box {

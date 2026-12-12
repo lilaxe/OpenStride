@@ -1,7 +1,7 @@
 """Long runs of a preparation: week-by-week distance, content (easy, marathon
 pace, progressive) and rendering as a workout.
 
-Distance (cf. reports/Plans marathon sub 3h bibliographie.md) :
+Distance (see the research notes: marathon sub-3 bibliography) :
 - ~30 % of the week's volume, a share that rises up to 40 % at the start of the specific block for the
   marathon, capped at 45 % of volume and according to the goal;
 - marathon: the longest (34 km) 4 weeks before the race, ~30 km at D-21 (McMillan);
@@ -337,13 +337,50 @@ def _assign_variety(goal: str, frames: list[WeekFrame], plan: list[LongRun | Non
         n = seen.get(variant, 0)
         seen[variant] = n + 1
         run.variant = variant
-        if variant == "aerobic_blocks" and goal in AEROBIC_SPLIT:
-            # fixed proportions of the scheme (30 % VT1 for an advanced runner), according to the level
-            split = AEROBIC_SPLIT[goal]
-            run.work_km = _half_down(run.km * (split[1] + split[3]) * lf)
-        elif variant in VARIETY_WORK:
-            _, base, share = VARIETY_WORK[variant]
-            run.work_km = _half_down(min(base * lf * (1 + VARIETY_STEP * min(n, VARIETY_MAX_STEPS)), run.km * share))
+        run.work_km = _work_km(goal, run.km, variant, lf, n)
+
+
+def _work_km(goal: str, km: float, variant: str, lf: float, n: int = 0) -> float:
+    """Km of the intense part of a varied format: level factor `lf`, `n`-th occurrence of the format."""
+    if variant == "aerobic_blocks" and goal in AEROBIC_SPLIT:
+        # fixed proportions of the scheme (30 % VT1 for an advanced runner), according to the level
+        split = AEROBIC_SPLIT[goal]
+        return _half_down(km * (split[1] + split[3]) * lf)
+    if variant in VARIETY_WORK:
+        _, base, share = VARIETY_WORK[variant]
+        return _half_down(min(base * lf * (1 + VARIETY_STEP * min(n, VARIETY_MAX_STEPS)), km * share))
+    return 0.0
+
+
+# Formats offered as alternatives to a long run (app.plan.alternatives), in order of preference; the
+# marathon / half pace formats are not: their km at race pace come from the plan's progression.
+ALTERNATIVE_VARIANTS = {
+    "half": ("easy", "progressive_aerobic", "aerobic_blocks", "fast_finish"),
+    "marathon": ("easy", "progressive_aerobic", "aerobic_blocks", "fast_finish"),
+}
+ALTERNATIVE_VARIANTS_DEFAULT = ("easy", "progressive_aerobic", "threshold_blocks", "fast_finish", "aerobic_blocks")
+
+
+def alternative_variants(goal: str, level: str) -> tuple[str, ...]:
+    """Long run formats that can replace the planned one (no threshold blocks for a beginner)."""
+    out = ALTERNATIVE_VARIANTS.get(goal, ALTERNATIVE_VARIANTS_DEFAULT)
+    return tuple(v for v in out if not (v == "threshold_blocks" and level == "beginner"))
+
+
+def variant_run(goal: str, km: float, variant: str, level: str) -> LongRun:
+    """Long run of `km` in a given format (first occurrence of the format at this level)."""
+    lf = LEVEL_FACTOR.get(level, LEVEL_FACTOR["intermediate"])
+    return LongRun(km, variant=variant, work_km=_work_km(goal, km, variant, lf))
+
+
+def render_variant(goal: str, run: LongRun, vdot: float, q_vdot: float,
+                   race_pace: RacePace | None = None) -> dict | None:
+    """Rendered long run of an alternative format; None if the format does not fit the distance."""
+    if run.variant == "easy":
+        return _easy_long(goal, run.km, vdot)
+    if run.variant in VARIETY_TEXT:
+        return _render_variety(goal, run, vdot, q_vdot, race_pace)
+    return None
 
 
 def scale_work(run: LongRun, factor: float) -> LongRun:
@@ -504,6 +541,10 @@ VARIETY_TEXT = {
     "fast_finish": ("Long run {km} km, brisk finish {work} km",
                     "Brisk finish: resistance to fatigue, speeding up when the legs are heavy."),
 }
+FORMAT_NAMES = {"easy": "steady", "progressive_aerobic": "progressive", "aerobic_blocks": "VT1 blocks",
+                "threshold_blocks": "threshold blocks", "race_blocks": "goal-pace blocks", "fast_finish": "brisk finish",
+                "mp_finish": "marathon pace finish", "mp_blocks": "marathon pace blocks",
+                "rp_finish": "half marathon pace finish", "progressive": "progressive to race pace", "test": "test"}
 RACE_NAMES = {"5k": "5 km", "10k": "10 km", "half": "half marathon", "marathon": "marathon"}
 
 

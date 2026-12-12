@@ -14,8 +14,11 @@ A day change carries the TYPE of the main workout wanted that day (`kind`:
 E easy run, Q quality, L long run, T test race, V bike, S strength only, rest rest) and:
 - `from`: original date of the moved workout (drag and drop): the day receives the workout that
   the plan schedules on that date, recomputed at each update (distance, paces, content);
-- or explicit settings: `workout_id` (library quality workout), `km`
-  (easy run, long run), `minutes` (bike): the workout is built with these settings;
+- or explicit settings: `workout_id` (library quality workout or dosed variant), `km`
+  (easy run, long run), `long_variant` (long run format, app.plan.long_runs.alternative_variants),
+  `minutes` (bike): the workout is built with these settings. A workout swapped for one of its
+  alternatives (app.plan.alternatives) is such a change on its own day: it keeps the alternatives of
+  the planned workout, the planned one among them;
 - or nothing: the day takes a copy of the workout of this type planned in the week, which also stays
   on its own day (failing that, a template workout built for the week).
 
@@ -47,6 +50,9 @@ from the week, failing that a template workout. Same drops as a day change. They
 are displayed after the main workout, marked `extra` (index in the list) for editing.
 An extra workout whose `from` is its own day makes no sense (the workout is already there): ignored.
 
+Double threshold (app.plan.double_threshold): its day changes and extra workout carry `double: <date of
+the double>`, so that removing the double gives all the adapted days back to the plan.
+
 Removed workouts (`removed`, date -> types): workouts planned by the plan deleted from that day
 (for now strength only, REMOVABLE_KINDS); the extra workouts of the day are not touched.
 """
@@ -57,6 +63,7 @@ from datetime import date, timedelta
 
 from app.fitness.vdot import race_time_s
 from app.plan import long_runs as lr
+from app.plan.alternatives import after_swap
 from app.plan import sessions as ss
 from app.plan.bike import endurance_ride
 from app.plan.generator import MIN_EASY_KM
@@ -65,8 +72,10 @@ from app.plan import tuning
 from app.plan.placement import PHASE_STRENGTH, strength_view
 from app.plan.road_goals import road_goal
 from app.workouts.intensities import pace_overrides
-from app.workouts.library import LEVELS, LIBRARY_BY_ID
+from app.workouts.library import LEVELS
 from app.workouts.render import RacePace
+
+LONG_VARIANTS = frozenset(v for goal in ("5k", "10k", "half", "marathon") for v in lr.alternative_variants(goal, LEVELS[-1]))
 
 KINDS = ("E", "Q", "L", "T", "V", "S", "rest")
 HARD_KINDS = ("Q", "L", "T")
@@ -115,7 +124,7 @@ def is_moved_away(value: dict | None) -> bool:
 
 def has_settings(value: dict) -> bool:
     """Explicit settings (built workout) rather than the workout planned by the plan."""
-    return any(value.get(k) for k in ("workout_id", "km", "minutes"))
+    return any(value.get(k) for k in ("workout_id", "km", "long_variant", "minutes"))
 
 
 def context(payload: dict) -> dict:
@@ -186,8 +195,10 @@ def edit_problem(day: str, value: dict | None, plan_dates: set[str], race_date: 
     kind = value.get("kind")
     if kind not in KINDS:
         return "unknown workout type"
-    if value.get("workout_id") and (kind != "Q" or value["workout_id"] not in LIBRARY_BY_ID):
+    if value.get("workout_id") and (kind != "Q" or not ss.known_id(value["workout_id"])):
         return "unknown library workout"
+    if value.get("long_variant") and (kind != "L" or value["long_variant"] not in LONG_VARIANTS):
+        return "unknown long run format"
     if value.get("km") is not None and (kind not in ("E", "L") or not KM_RANGE[0] <= value["km"] <= KM_RANGE[1]):
         return f"distance between {KM_RANGE[0]:g} and {KM_RANGE[1]:g} km (easy run or long run)"
     if value.get("minutes") is not None and (kind != "V" or not MINUTES_RANGE[0] <= value["minutes"] <= MINUTES_RANGE[1]):
@@ -248,7 +259,7 @@ def moved_in_dates(data: dict, today: date) -> set[str]:
 def clean_value(value: dict) -> dict:
     """Useful fields of a change (the rest is ignored)."""
     out = {"kind": value["kind"]}
-    for k in ("from", "workout_id", "km", "minutes", "moved"):
+    for k in ("from", "workout_id", "km", "long_variant", "minutes", "moved", "double"):
         if value.get(k) not in (None, ""):
             out[k] = value[k]
     return out
@@ -321,11 +332,32 @@ def build_session(kind: str, value: dict, week: dict, mains: list[dict], ctx: di
         return view
     if kind == "L":
         km = value.get("km") or _long_km(week, mains)
-        w = lr.render_long_run(ctx["goal"], lr.LongRun(km), vdot, q_vdot, race_pace)
-        return ss.session_view("L", w, q_vdot, race_intensity=intensity)
+        run, w = lr.LongRun(km), None
+        if value.get("long_variant"):
+            run = lr.variant_run(ctx["goal"], km, value["long_variant"], ctx["level"])
+            w = lr.render_variant(ctx["goal"], run, vdot, q_vdot, race_pace)
+            if w is None:  # format not possible at this distance: steady long run
+                run = lr.LongRun(km)
+        w = w or lr.render_long_run(ctx["goal"], run, vdot, q_vdot, race_pace)
+        view = ss.session_view("L", w, q_vdot, race_intensity=intensity)
+        view["long_spec"] = lr.asdict(run)  # adaptation to perceived effort (app.plan.easy_runs)
+        view["selection"] = {"metric": "Distance", "value": km, "target": None,
+                             "rules": ["format chosen by you" if value.get("long_variant") else "distance of the week's long run"]}
+        if race_pace:
+            view["race_pace"] = [race_pace.intensity, race_pace.pace_s]
+        return view
     if kind == "Q":
         if value.get("workout_id"):
             w = ss.by_id(value["workout_id"], q_vdot, race_pace)
+            rule = "double threshold day (Norwegian method), placed by you" if value.get("double") else "workout chosen by you"
+            # target of the week's quality slot (size x share of work of the chosen workout's category),
+            # taken from the plan's own quality workout of the week: shown next to the chosen workout
+            sized = next((m["selection"] for m in mains if m.get("kind") == "Q"
+                          and (m.get("selection") or {}).get("size_km")), None)
+            target = ss.work_target(sized["size_km"], w) if sized else None
+            w["selection"] = ss.selection(w, "work_km", target, [rule])
+            if sized:
+                w["selection"].update(size_km=sized["size_km"], share=ss.work_share(w), category=w.get("category"))
         else:
             if ctx["goal"] in tuning.GOALS and phase in tuning.PHASES:
                 table = quality_table(ctx["goal"], phase)  # categories of the Tuning tab
@@ -524,6 +556,9 @@ def _apply(plan: dict, data: dict | None, ctx: dict, today: date) -> list[str]:
                     extras.append(_strength_for(w))
             elif ref[0] == "new":
                 main = ref[1]
+                change = explicit.get(day) or {}
+                if change.get("workout_id") or change.get("long_variant"):
+                    after_swap(own, main)  # swapped for an alternative: the planned workout among them
             elif ref[0] == "base" and base_main.get(ref[1]):
                 main = copy.deepcopy(base_main[ref[1]])
             if main and main["kind"] == "V":

@@ -102,6 +102,9 @@ class StrengthLog(Base):
     name = Column(String, nullable=False)
     minutes = Column(Integer, nullable=True)
     created_at = Column(DateTime, nullable=False)
+    # synced activity tagged as strength in the Overview tab (None = ticked in the plan or logged
+    # from the Strength tab)
+    activity_id = Column(Integer, nullable=True, index=True)
 
 
 class ActivityLaps(Base):

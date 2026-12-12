@@ -1,7 +1,7 @@
 // Plan tab, saved plan: versions. List (linear history, 20 kept), read-only view of an
 // old version with its comparison to the current version (km per week,
-// changed workouts), restoring a version (creates a new version, a copy of the old one) and
-// deleting old versions (one, or all but the current one).
+// changed workouts), restoring a version (creates a new version, a copy of the old one),
+// deleting old versions (one, or all but the current one) and numbering the kept ones again from 1.
 // Uses el(), planDate(), planDateTime() (plan.js), planApi(), planPanelClose(),
 // planPanelToken(), planFmtDelta() (plan_edit.js), planRun(), planPanelLoading() (plan_loading.js).
 
@@ -48,7 +48,27 @@ async function planRenderVersions(panel) {
   const actions = el("div", "plan-panel-actions");
   if (versions.length > 1) actions.appendChild(planDeleteOldButton(panel, versions.length - 1));
   actions.appendChild(planPanelClose(panel));
+  actions.appendChild(planRenumberButton(panel, versions.length));
   panel.appendChild(actions);
+}
+
+// Numbering restarted from 1 (oldest kept version = v1); with "Delete old versions" first, the
+// current version becomes v1.
+function planRenumberButton(panel, n) {
+  const btn = el("button", "wk-secondary", "Reset numbering");
+  btn.type = "button";
+  btn.title = `Numbers the ${n} kept version${n > 1 ? "s" : ""} again from 1 (oldest = v1); nothing is deleted`;
+  btn.addEventListener("click", async () => {
+    try {
+      await planApi("POST", "/versions/renumber");
+      // the plan shown carries the head number (base_version of the next update): reloaded
+      await planRun("Renumbering versions…", () => planApi("GET"));
+    } catch (e) {
+      appAlert(`Failed: ${e.message}`);
+    }
+    await planRenderVersions(panel);
+  });
+  return btn;
 }
 
 // "Versions (n)" button and the loaded plan kept in step after a deletion.

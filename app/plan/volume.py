@@ -1,7 +1,7 @@
 """Weekly volume of a preparation: target peak, week-by-week trajectory and
 adaptation (downwards only) of a frozen trajectory.
 
-Peak (see reports/Plans marathon sub 3h bibliographie.md): it depends on the ambition. For the marathon,
+Peak (see the research notes: marathon sub-3 bibliography): it depends on the ambition. For the marathon,
 interpolated on the target time (guides from published plans: ~55 km for 4 h, ~80 km for 3 h,
 80-95 km for < 3 h: Pfitzinger 18/55-18/70, French plans 75-90 km, field reports 2:50-2:59 ~94 km);
 for a 5 km / 10 km / half, level guide and cap according to the number of runs from their

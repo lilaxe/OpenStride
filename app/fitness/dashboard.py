@@ -189,6 +189,7 @@ def _aggregate(rows: list[Activity], start=None, end=None) -> tuple[dict, list[d
             "date": a.start_date_local.date().isoformat(),
             "km": round(km, 1),
             "hours": round(hours, 2),
+            "elevation_m": round(a.total_elevation_gain or 0),  # Overview totals without the hidden sports
         })
 
         if a.type in RUN_TYPES:

@@ -98,6 +98,8 @@ EXPECTED_STATUS = {
     "strength_log_invalid": 422,
     "strength_log_delete": 200,
     "strength_log_delete_missing": 404,
+    "strength_tag_run": 400,
+    "strength_tag_missing": 404,
     "workouts": 200,
     "workouts_mas": 200,
     "workouts_vo2_out_of_range": 400,
@@ -133,6 +135,14 @@ EXPECTED_STATUS = {
     "saved_overrides_set": 200,
     "saved_overrides_extra": 200,
     "saved_overrides_reset": 200,
+    "double_setting": 200,
+    "double_setting_put": 200,
+    "double_past_day": 400,
+    "double_remove_none": 400,
+    "double_setting_off": 200,
+    "bike_alt_setting": 200,
+    "bike_alt_setting_off": 200,
+    "bike_alt_setting_bad": 422,
     "saved_adjust": 200,
     "saved_adjust_out_of_range": 422,
     "saved_week": 200,
@@ -154,6 +164,8 @@ EXPECTED_STATUS = {
     "saved_version_delete_missing": 404,
     "saved_versions_delete_old": 200,
     "saved_versions_pruned": 200,
+    "saved_versions_renumber": 200,
+    "saved_versions_renumbered": 200,
     "saved_missing_get": 404,
     "saved_missing_update": 404,
     "saved_missing_adjust": 404,
@@ -330,6 +342,9 @@ def test_saved_plan_lifecycle(calls):
     assert body(calls, "saved_versions_delete_old")["deleted"] == len(after) - 2
     pruned = body(calls, "saved_versions_pruned")
     assert [v["id"] for v in pruned] == [after[0]["id"]] and pruned[0]["current"]
+    assert body(calls, "saved_versions_renumber") == {"current": 1}  # the only version left becomes v1
+    renumbered = body(calls, "saved_versions_renumbered")
+    assert [(v["id"], v["number"], v["current"]) for v in renumbered] == [(after[0]["id"], 1, True)]
     assert body(calls, "saved_delete") == {"deleted": created["id"]}
     assert body(calls, "saved_delete_all") == {"deleted": 0}
 

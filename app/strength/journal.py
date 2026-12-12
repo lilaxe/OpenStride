@@ -1,11 +1,11 @@
-"""Strength log: strength workouts completed (ticked in the plan or recorded from
-the Strength tab), with the weekly total."""
+"""Strength log: strength workouts completed (ticked in the plan, recorded from the Strength
+tab, or a synced activity tagged as strength in the Overview tab), with the weekly total."""
 
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.db.models import StrengthLog
+from app.db.models import Activity, StrengthLog
 
 RECENT_ENTRIES = 30
 SUMMARY_WEEKS = 8
@@ -13,7 +13,7 @@ SUMMARY_WEEKS = 8
 
 def _entry(row: StrengthLog) -> dict:
     return {"id": row.id, "date": row.date.isoformat(), "session_id": row.session_id, "name": row.name,
-            "minutes": row.minutes}
+            "minutes": row.minutes, "activity_id": row.activity_id}
 
 
 def add(db: Session, day: date, name: str, session_id: str | None = None, minutes: int | None = None) -> dict:
@@ -31,6 +31,30 @@ def delete(db: Session, entry_id: int) -> bool:
     db.delete(row)
     db.commit()
     return True
+
+
+def tag_activity(db: Session, activity: Activity, strength: bool) -> bool:
+    """Tag (strength=True) or untag a synced activity as a strength workout: one log entry linked to
+    the activity, on its local date. Idempotent; returns the resulting state."""
+    rows = db.query(StrengthLog).filter(StrengthLog.activity_id == activity.id).all()
+    if strength and not rows:
+        day = (activity.start_date_local or activity.start_date or datetime.now()).date()
+        minutes = round((activity.moving_time_s or 0) / 60) or None
+        db.add(StrengthLog(date=day, name=(activity.name or "Strength").strip()[:120] or "Strength",
+                           minutes=minutes, activity_id=activity.id, created_at=datetime.now()))
+    elif not strength:
+        for row in rows:
+            db.delete(row)
+    db.commit()
+    return strength
+
+
+def tagged_activity_ids(db: Session, activity_ids: list[int]) -> set[int]:
+    """Ids, among `activity_ids`, of the activities tagged as strength."""
+    if not activity_ids:
+        return set()
+    rows = db.query(StrengthLog.activity_id).filter(StrengthLog.activity_id.in_(activity_ids)).all()
+    return {r[0] for r in rows}
 
 
 def by_dates(db: Session, start: date, end: date) -> dict[str, list[dict]]:

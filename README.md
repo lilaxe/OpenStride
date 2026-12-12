@@ -65,6 +65,14 @@ Commands for Windows, typed in a terminal (PowerShell or Command Prompt):
   .venv\Scripts\python.exe run.py
   ```
 
+- *Optional:* desktop shortcut (icon, no console window). Double-click `create_shortcut.bat` at the root of the folder, or:
+
+  ```
+  .venv\Scripts\python.exe scripts\create_shortcut.py
+  ```
+
+  `OpenStride.lnk` appears on the desktop; it can be moved anywhere (folder, Start menu, taskbar). Create it again if the OpenStride folder is moved.
+
 Settings by source:
 
 | Source | Setting |

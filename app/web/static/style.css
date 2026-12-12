@@ -2847,6 +2847,10 @@ button.wk-danger:hover {
   --done: var(--text-faint);
 }
 
+.plan-done-strength {
+  --done: var(--data-violet);
+}
+
 .plan-done-open {
   cursor: pointer;
   transition: border-color 0.15s;
@@ -2893,13 +2897,14 @@ button.wk-danger:hover {
 }
 
 .plan-done .plan-rpe {
-  flex-wrap: wrap;
+  flex-wrap: nowrap; /* RPE and pain on one line */
   margin-top: 4px;
 }
 
-.plan-done select.plan-rpe-select {
-  width: auto;
-  min-width: 64px;
+.plan-done select.plan-rpe-select,
+.plan-done-foot select.plan-rpe-select {
+  width: 66px; /* "RPE 10" and its chevron; narrow enough to keep the pain chip beside it */
+  flex: none;
   white-space: nowrap;
 }
 
@@ -3052,14 +3057,6 @@ button.plan-btn-active {
 
 .plan-week-warnings {
   margin: 8px 0 0;
-}
-
-.plan-day-edited {
-  box-shadow: inset 0 2px 0 var(--accent);
-}
-
-.plan-day-pattern {
-  box-shadow: inset 0 2px 0 var(--accent-soft);
 }
 
 .plan-day-editable {
@@ -4699,8 +4696,15 @@ button.plan-extra-del {
 }
 
 select.plan-rpe-select {
-  padding: 1px 4px;
+  /* same size as the pain chip (button.plan-pain): 1px padding, xs text, small chevron */
+  padding: 1px 18px 1px 8px;
   font-size: var(--fs-xs);
+  line-height: var(--ctl-line);
+  height: calc(var(--ctl-line) + 4px);
+  min-height: 0; /* a compact-control minimum (24px) applies to selects elsewhere */
+  box-sizing: border-box;
+  background-position: right 5px center;
+  background-size: 9px;
   border-radius: 6px;
   background: var(--input-bg);
   border: 1px solid var(--input-border);
@@ -4712,10 +4716,26 @@ select.plan-rpe-select.rpe-moderate { color: color-mix(in srgb, var(--data-blue)
 select.plan-rpe-select.rpe-hard { color: color-mix(in srgb, var(--data-amber) var(--data-text-mix), var(--text)); border-color: color-mix(in srgb, var(--data-amber) 55%, transparent); }
 select.plan-rpe-select.rpe-max { color: var(--red-text); border-color: rgba(255, 138, 142, 0.55); }
 
-.plan-pain {
+/* pain: toggle chip with the look of the RPE selector (plan_feedback.js planRpeBox) */
+button.plan-pain {
+  padding: 1px 8px;
+  height: calc(var(--ctl-line) + 4px);
+  box-sizing: border-box;
+  font: inherit;
   font-size: var(--fs-xs);
+  line-height: var(--ctl-line);
+  border-radius: 6px;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
   color: var(--text-faint);
   cursor: pointer;
+}
+
+button.plan-pain.plan-pain-on {
+  color: var(--text);
+  border-color: var(--text);
+  background: rgba(var(--ink-rgb), 0.1);
+  font-weight: 600;
 }
 
 /* Two cards side by side: plan management | intensity (average RPE + slider -2..+2) */
@@ -5042,6 +5062,79 @@ button.plan-export-btn {
   font-size: var(--fs-xs);
   color: var(--text-faint);
   line-height: 1.5;
+}
+
+/* Alternatives of a quality workout / long run (plan_session.js): dropdown, then one tile per workout */
+.plan-alts {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--input-border);
+}
+
+.plan-alts-summary {
+  cursor: pointer;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.85em;
+}
+
+.plan-alt-tile {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+}
+
+.plan-alt-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.plan-alt-head::-webkit-details-marker {
+  display: none;
+}
+
+.plan-alt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.plan-alt-label {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.plan-alt-name {
+  font-size: var(--fs-sm);
+}
+
+.plan-alt-sub,
+.plan-alt-total {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.plan-alt-swap {
+  flex: none;
+}
+
+/* Selection criterion of a workout (plan_session.js psdMetric), its rules in the bubble */
+.psd-metric {
+  color: var(--text-faint);
+}
+
+.psd-metric .info {
+  margin-left: 4px;
 }
 
 /* Bike alternative collapsed in the workout */
@@ -5771,7 +5864,7 @@ summary.wk-filter-title::before {
 }
 
 /* Plan: function of an easy run (recovery, assimilation, development, stride) */
-.plan-easy-role {
+.plan-easy-role, .plan-moved {
   align-self: flex-start;
   padding: 0 6px;
   border: 1px solid var(--card-border);
@@ -6877,4 +6970,603 @@ button.plan-explain-help {
 .plan-manage .plan-panel:not([hidden]) ~ .plan-tuning-hint,
 .plan-manage .plan-loading:not([hidden]) ~ .plan-tuning-hint {
   display: none !important;
+}
+
+/* Double threshold on demand (plan_edit.js, tuning.js) */
+.plan-double-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  align-self: flex-start;
+}
+
+.plan-double-btn {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.tn-double {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* Week of the plan (plan.js): fixed slots per day, aligned across the week (planAlignWeek) */
+.plan-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.plan-slot:empty {
+  display: block;
+}
+
+.plan-day-double .plan-day-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.plan-day-double .plan-day-head .plan-double-tag {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plan-day-head .plan-double-tag {
+  padding: 0 6px;
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* planned tile: four fixed lines (type, title, bold subtitle, duration / distance), one line each */
+.plan-session-title,
+.plan-session-detail,
+.plan-session .wk-total {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-session-title {
+  color: var(--text);
+}
+
+.plan-session-head strong.plan-session-detail {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* statuses on the type line (missed, done?, adapted chip): never an extra line */
+.plan-session-kind-row {
+  flex-wrap: nowrap;
+}
+
+.plan-session-kind-row .plan-session-kind {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-session-kind-row .plan-status,
+.plan-session-kind-row .plan-strength-done {
+  margin: 0 0 0 auto;
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+}
+
+/* completed run inside its planned tile */
+.plan-done-foot {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed color-mix(in srgb, var(--k) 35%, transparent);
+  font-size: var(--fs-xs);
+}
+
+.plan-done-foot-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  color: var(--text-muted);
+}
+
+.plan-done-foot-name {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* review of the run (done vs planned): its main figure; the analysis is in the workout detail */
+.plan-done-foot .plan-track {
+  margin-top: 4px;
+}
+
+.plan-track-more,
+.plan-track-why {
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.plan-track-why {
+  color: var(--text-faint);
+}
+
+/* workout detail, Done column (plan_session.js psdRun): figures in an aligned grid, verdict, laps folded */
+.psd-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin: 8px 0;
+}
+
+.psd-figure strong {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.psd-figure span {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.psd-figure.psd-ok strong { color: var(--green-text); }
+.psd-figure.psd-slow strong { color: var(--amber-text); }
+
+.psd-verdict {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.psd-note {
+  margin: 4px 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.psd-laps-box > summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  margin: 6px 0 4px;
+}
+
+/* workout flow (plan_session.js psdWorkoutSteps): histogram, then one compact line per step */
+.psd-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 8px 0 10px;
+}
+
+.psd-hist {
+  width: 100%;
+  height: 64px;
+  margin-bottom: 6px;
+}
+
+/* step colours (histograms, step lines, phase dots): warm-up / cool-down grey, recoveries light grey,
+   reps in the theme colour, a lighter shade for the slower reps of a multi-pace workout */
+.psd-flow, .psd-cmp, .psd-phases {
+  --c-warm: color-mix(in srgb, var(--text-faint) 75%, transparent);
+  --c-rec: color-mix(in srgb, var(--text-faint) 35%, transparent);
+  --c-work: color-mix(in srgb, var(--accent) 85%, var(--text));
+  --c-work2: color-mix(in srgb, var(--accent) 45%, transparent);
+  --c-easy: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.psd-hist rect { fill: var(--c-rec); }
+.psd-hist .psd-hist-warmup,
+.psd-hist .psd-hist-cooldown { fill: var(--c-warm); }
+.psd-hist .psd-hist-work { fill: var(--c-work); }
+.psd-hist .psd-hist-work2 { fill: var(--c-work2); }
+.psd-hist .psd-hist-easy { fill: var(--c-easy); }
+.psd-hist .psd-hist-recovery { fill: var(--c-rec); }
+
+.psd-hist {
+  border-left: 1px solid var(--row-border); /* thin axis line on the left, like the pace scale */
+}
+
+.psd-step {
+  --step-color: var(--text-faint);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px 64px 84px;
+  gap: 8px;
+  align-items: baseline;
+  border-left: 3px solid var(--step-color);
+  border-radius: 4px;
+  background: var(--stat-run-bg);
+  padding: 3px 8px;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.psd-step-warmup, .psd-step-cooldown { --step-color: var(--c-warm); }
+.psd-step-work { --step-color: var(--c-work); }
+.psd-step-work2 { --step-color: var(--c-work2); }
+.psd-step-easy { --step-color: var(--c-easy); }
+.psd-step-recovery { --step-color: var(--c-rec); }
+
+.psd-step-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.psd-step-sub {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.psd-step-time,
+.psd-step-km,
+.psd-step-pace {
+  text-align: right;
+  color: var(--text-muted);
+}
+
+.psd-step-recovery .psd-step-title {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+/* reps: indented block with a vertical line, the number of reps at its top (like a code block) */
+.psd-repeat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 2px 0 2px 4px;
+  padding: 0 0 2px 18px;
+}
+
+.psd-repeat::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 18px;
+  bottom: 2px;
+  border-left: 2px solid var(--c-work);
+}
+
+.psd-repeat-head {
+  margin-left: -18px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--text);
+  line-height: 16px;
+}
+
+.psd-repeat-note {
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.plan-done-foot .plan-rpe {
+  flex-wrap: nowrap; /* RPE and pain on one line */
+  margin-top: 4px;
+}
+
+/* missed workout: greyed out */
+.plan-session.plan-session-missed {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.plan-session-missed .plan-session-title {
+  text-decoration: line-through;
+  text-decoration-color: var(--text-faint);
+}
+
+/* Review of a done workout (plan_session.js psdReview): one column; key figures, planned vs done chart,
+   phases, verdict banner, folds */
+dialog.plan-session-dialog.psd-review {
+  width: min(900px, 95vw);
+}
+
+.psd-subtitle {
+  margin: -2px 0 12px;
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+
+.psd-kpis {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-bottom: 14px;
+}
+
+.psd-kpi {
+  text-align: center;
+  padding: 2px 8px;
+}
+
+.psd-kpi + .psd-kpi {
+  border-left: 1px solid var(--row-border);
+}
+
+.psd-kpi-value {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.psd-kpi-unit {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.psd-kpi-label {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* why the workout was picked, under the key figures */
+.psd-selection {
+  margin: 0 0 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.psd-selection-rules {
+  color: var(--text-faint);
+}
+
+/* selection bubble: wide enough for one line per workout */
+.psd-ib-wide .info-bubble {
+  width: min(520px, 80vw);
+}
+
+.psd-ib-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 2px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.psd-ib-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-faint);
+  padding: 1px 6px 2px 0;
+}
+
+.psd-ib-table td {
+  padding: 2px 6px 2px 0;
+  white-space: nowrap;
+}
+
+.psd-ib-table td:nth-child(2) {
+  white-space: normal;
+}
+
+.psd-ib-table td:nth-child(n + 3),
+.psd-ib-table th:nth-child(n + 3) {
+  text-align: right;
+}
+
+.psd-ib-current td {
+  font-weight: 600;
+}
+
+.psd-ib-sum td {
+  border-top: 1px solid var(--row-border);
+  color: var(--text-muted);
+}
+
+.psd-kpi-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.psd-cmp {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 44px;
+  grid-template-rows: 44px 44px auto;
+  column-gap: 8px;
+  row-gap: 14px;
+  align-items: end;
+  margin: 4px 0 16px;
+}
+
+.psd-cmp-label {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  align-self: center;
+  line-height: 1.35;
+}
+
+.psd-cmp-label strong {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+/* planned workout: time / distance / selection on the right of the heading */
+.psd-planned-head {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.psd-planned-total {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.psd-cmp-row {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  border-bottom: 1px solid var(--row-border);
+}
+
+.psd-cmp-paces {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-left: 1px solid var(--row-border);
+  padding-left: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.psd-cmp-ticks {
+  position: relative;
+  height: 16px;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.psd-cmp-ticks span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* planned workout (no label column): taller bars, room before the step lines */
+.psd-cmp-single {
+  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-rows: 64px auto;
+  row-gap: 4px;
+  margin: 2px 0 14px;
+}
+
+.psd-cmp-single .psd-cmp-row {
+  height: 64px;
+}
+
+.psd-cmp-single .psd-cmp-paces {
+  grid-column: 2;
+}
+
+.psd-cmp-ticks span:first-child { transform: none; }
+.psd-cmp-ticks span:last-child { transform: translateX(-100%); }
+
+.psd-phases {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 14px;
+}
+
+.psd-phases th {
+  text-align: left;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-faint);
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--row-border);
+}
+
+.psd-phases td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--row-border);
+  white-space: nowrap;
+}
+
+.psd-phases td.psd-ok { color: var(--green-text); font-weight: 600; }
+.psd-phases td.psd-fast { color: var(--amber-text); font-weight: 600; }
+.psd-phases td.psd-slow { color: var(--red-text); font-weight: 600; }
+.psd-phases td.psd-muted { color: var(--text-faint); }
+.psd-phases tr.psd-phase-recovery td { color: var(--text-muted); }
+
+.psd-phase-name .psd-dot {
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: 1px;
+}
+
+.psd-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  flex: none;
+}
+
+.psd-dot.psd-hist-warmup, .psd-dot.psd-hist-cooldown { background: var(--c-warm); }
+.psd-dot.psd-hist-work { background: var(--c-work); }
+.psd-dot.psd-hist-work2 { background: var(--c-work2); }
+.psd-dot.psd-hist-easy { background: var(--c-easy); }
+.psd-dot.psd-hist-recovery { background: var(--c-rec); }
+
+.psd-banner {
+  padding: 10px 14px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+
+.psd-banner-done {
+  background: color-mix(in srgb, var(--data-green) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--data-green) 35%, transparent);
+}
+
+.psd-banner-partial {
+  background: color-mix(in srgb, var(--data-amber) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--data-amber) 35%, transparent);
+}
+
+.psd-banner-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: var(--fs-md);
+}
+
+.psd-banner-done .psd-banner-title { color: var(--green-text); }
+.psd-banner-partial .psd-banner-title { color: var(--amber-text); }
+
+.psd-banner-text {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.psd-fold {
+  border-top: 1px solid var(--row-border);
+  padding: 6px 0;
+}
+
+.psd-fold > summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.psd-fold > .psd-col h4 {
+  display: none; /* "Planned" heading: the fold says it */
 }

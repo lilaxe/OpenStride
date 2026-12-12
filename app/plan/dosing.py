@@ -165,9 +165,9 @@ def shape_of(variant_id: str) -> tuple[int, int, int]:
     return n, rep, 1
 
 
-def workout_from_id(workout_id: str | None) -> dict | None:
+def workout_from_id(workout_id: str | None, vdot: float | None = None) -> dict | None:
     """Library-format workout of a dosed variant id ("thr-time:4x480"), or None (library id, unknown id).
-    Recovery is not restored (km per intensity only need the effort blocks)."""
+    Recovery of distance reps: from the rep duration at `vdot` (REF_VDOT if not given)."""
     if not workout_id or ":" not in workout_id:
         return None
     sid, _, shape = workout_id.partition(":")
@@ -178,7 +178,7 @@ def workout_from_id(workout_id: str | None) -> dict | None:
         return None
     if structure is None or (len(shape.split("x")) == 3) != _has_sets(structure):
         return None
-    rep_s = _rep_s(structure, rep, REF_VDOT)
+    rep_s = _rep_s(structure, rep, vdot or REF_VDOT)
     return _variant(structure, n, rep, _recovery(structure, rep, rep_s, n), _min_level(structure, rep), sets)
 
 

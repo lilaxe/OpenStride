@@ -13,9 +13,6 @@ const PLAN_DEFAULT_KM = "21.1";
 const PLAN_EASY_ROLE_NAMES = {
   recovery: "recovery", assimilation: "assimilation", development: "aerobic development", strides: "stride maintenance",
 };
-const PLAN_EASY_ROLES = {
-  recovery: "Recov", assimilation: "Assim", development: "Aerobic", strides: "Stride",
-};
 
 const PLAN_KIND = {
   Q: { label: "Quality", cls: "plan-q", get color() { return THEME.amber; }, icon: "⚡" },
@@ -775,41 +772,73 @@ function planRenderEstimateBody(box, data) {
   box.appendChild(text);
 }
 
+let planChartPlan = null; // plan shown by the chart (tooltip and click callbacks)
+// Y scale kept while the same plan is shown (planChartScaleKey): a change of setting (intensity, runs per
+// week...) moves the bars on fixed axes, the scale only grows when a week no longer fits
+let planChartYMax = null;
+let planChartScaleKey = null;
+
+function planChartScale(plan, datasets) {
+  const key = planLastData && planLastData.saved ? `saved-${planLastData.saved.id}` : `new-${plan.goal}`;
+  const bars = datasets.filter((d) => d.type === "bar");
+  const top = Math.max(0, ...plan.weeks.map((_, i) => bars.reduce((a, d) => a + (Number(d.data[i]) || 0), 0)),
+    ...plan.weeks.map((w) => Number(w.done_km) || 0));
+  const needed = Math.ceil((top * 1.05) / 10) * 10;
+  planChartYMax = key === planChartScaleKey && planChartYMax ? Math.max(planChartYMax, needed) : needed;
+  planChartScaleKey = key;
+  return planChartYMax;
+}
+
+// Weekly chart. Re-rendered in place (Chart.js update): after a change of setting the bars move from
+// their previous height instead of growing again from zero, so that what changed can be seen.
+// A click on a bar goes to its week; on a family of a single workout (a threshold workout, the long
+// run...), the workout's detail opens too.
 function planRenderChart(plan) {
   const ctx = document.getElementById("chart-plan");
-  if (planChart) planChart.destroy();
+  planChartPlan = plan;
   const labels = plan.weeks.map((w) => `W${w.index}`);
   const stacked = planIntensityDatasets(plan); // plan_intensity.js: bars per intensity
+  const datasets = [
+    ...(stacked || [{
+      type: "bar",
+      label: "Planned running (km)",
+      data: plan.weeks.map((w) => w.planned_km),
+      backgroundColor: plan.weeks.map((w) => planBarColor() + (w.recovery_week ? "66" : "")),
+    }]),
+    {
+      type: "line",
+      label: "Done (km)",
+      data: plan.weeks.map((w) => (w.days.some((d) => d.past) ? w.done_km : null)),
+      borderColor: THEME.white,
+      backgroundColor: THEME.white,
+      spanGaps: false,
+      pointRadius: 4,
+      pointHoverRadius: 5,
+      pointBorderColor: THEME.surface,
+      pointBorderWidth: 1.5,
+      stack: "done", // not stacked on the bars
+      order: -1, // drawn over the bars (Chart.js draws higher orders first)
+    },
+  ];
+  const same = planChart && planChart.canvas === ctx && planChart.data.datasets.length === datasets.length
+    && planChart.data.datasets.every((d, k) => d.label === datasets[k].label);
+  const yMax = planChartScale(plan, datasets);
+  if (same) {
+    planChart.data.labels = labels;
+    datasets.forEach((d, k) => Object.assign(planChart.data.datasets[k], d));
+    planChart.options.scales.y.max = yMax;
+    planChart.update();
+    return;
+  }
+  if (planChart) planChart.destroy();
   planChart = new Chart(ctx, {
     type: "bar",
-    data: {
-      labels,
-      datasets: [
-        ...(stacked || [{
-          type: "bar",
-          label: "Planned running (km)",
-          data: plan.weeks.map((w) => w.planned_km),
-          backgroundColor: plan.weeks.map((w) => planBarColor() + (w.recovery_week ? "66" : "")),
-        }]),
-        {
-          type: "line",
-          label: "Done (km)",
-          data: plan.weeks.map((w) => (w.days.some((d) => d.past) ? w.done_km : null)),
-          borderColor: THEME.white,
-          backgroundColor: THEME.white,
-          spanGaps: false,
-          pointRadius: 4,
-          pointHoverRadius: 5,
-          pointBorderColor: THEME.surface,
-          pointBorderWidth: 1.5,
-          stack: "done", // not stacked on the bars
-          order: -1, // drawn over the bars (Chart.js draws higher orders first)
-        },
-      ],
-    },
+    data: { labels, datasets },
     options: chartStyleScales({
       responsive: true,
       maintainAspectRatio: false,
+      onClick: (evt) => planChartClick(evt),
+      onHover: (evt, items) => { evt.native.target.style.cursor = items.length ? "pointer" : ""; },
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -817,19 +846,47 @@ function planRenderChart(plan) {
           filter: (item) => item.raw !== null && item.raw !== 0,
           callbacks: {
             title: (items) => {
-              const w = plan.weeks[items[0].dataIndex];
+              const w = planChartPlan.weeks[items[0].dataIndex];
               return `W${w.index} · ${w.phase}${w.recovery_week ? " (recovery)" : ""} · ${w.planned_km} km · ${w.planned_time}`;
             },
             label: (item) => `${item.dataset.label}: ${planIntensityNum(item.raw)} km`,
+            footer: () => "Click: go to the week",
           },
         },
       },
       scales: {
         x: { type: "category", stacked: true, ticks: { color: THEME.text }, grid: { color: THEME.grid } },
-        y: { stacked: true, ticks: { color: THEME.text }, grid: { color: THEME.grid }, title: { display: true, text: "km", color: THEME.text } },
+        y: { stacked: true, min: 0, max: yMax, ticks: { color: THEME.text }, grid: { color: THEME.grid },
+          title: { display: true, text: "km", color: THEME.text }, afterFit: (axis) => { axis.width = 52; } }, // fixed width: the plot does not shift
       },
     }),
   });
+}
+
+function planChartClick(evt) {
+  const hit = planChart.getElementsAtEventForMode(evt, "nearest", { intersect: true }, true)[0]
+    || planChart.getElementsAtEventForMode(evt, "index", { intersect: false }, true)[0];
+  if (!hit) return;
+  const plan = planChartPlan;
+  const key = planChart.data.datasets[hit.datasetIndex].key;
+  const mix = plan.meta && plan.meta.intensity;
+  const dates = key && mix && mix.weeks[hit.index] && mix.weeks[hit.index].dates ? mix.weeks[hit.index].dates[key] || [] : [];
+  planGoToWeek(plan.weeks[hit.index], dates.length === 1 ? dates[0] : null, key);
+}
+
+// Opens and scrolls to a week of the plan; `date`: also opens the detail of its workout of the family `key`
+// (endurance: the long run; the others: the quality workout or test race)
+function planGoToWeek(week, date, key) {
+  const box = document.getElementById("plan-weeks");
+  const node = [...box.querySelectorAll("details.plan-week")].find((x) => x.dataset.monday === week.monday);
+  if (!node) return;
+  node.open = true;
+  node.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!date) return;
+  const day = week.days.find((d) => d.date === date);
+  const kinds = key === "easy" ? ["L"] : ["Q", "T", "L"];
+  const s = day && day.sessions.find((x) => kinds.includes(x.kind));
+  if (s) setTimeout(() => planOpenSessionDetail(s, date), 450); // plan_session.js, after the scroll
 }
 
 function planLegendItem(color, label, extraClass = "") {
@@ -881,29 +938,23 @@ function planSession(s, date = null) {
   const tag = el("span", "plan-session-kind");
   tag.appendChild(el("span", "plan-session-icon", kind.icon));
   tag.appendChild(document.createTextNode(kind.label + (s.extra != null ? " · extra" : "")));
-  // type line; for an easy run, its function in the week (app/plan/easy_runs.py) as a grey
-  // label to the right of "Easy", adapted to perceived effort if needed
+  // four fixed lines, the same on every planned tile: type (colour), title, subtitle (bold), duration
+  // and distance; statuses and chips go on the type line, so the tile never grows
   const kindRow = el("span", "plan-session-kind-row");
   kindRow.appendChild(tag);
-  const easyRole = s.kind === "E" && PLAN_EASY_ROLES[s.role];
-  if (easyRole) {
-    const role = el("span", `plan-easy-role role-${s.role}` + (s.adapted ? ` is-${s.adapted}` : ""), PLAN_EASY_ROLES[s.role]);
-    role.title = (s.adapted === "fatigue" ? "Lightened based on your latest RPE (fatigue)"
-      : s.adapted === "fresh" ? "Lengthened: your latest workouts are well absorbed" : "Function of the easy run in the week") +
-      `: ${PLAN_EASY_ROLE_NAMES[s.role]}`;
-    kindRow.appendChild(role);
+  // easy run / long run adapted to perceived effort (app/plan/easy_runs.py)
+  if ((s.kind === "E" || s.kind === "L") && s.adapted) {
+    const chip = el("span", `plan-easy-role is-${s.adapted}`, s.adapted === "fatigue" ? "Lightened" : s.kind === "E" ? "Longer" : "Progression");
+    chip.title = s.adapted === "fatigue" ? "Lightened based on your latest RPE (fatigue)"
+      : s.kind === "E" ? "Lengthened: your latest workouts are well absorbed" : "Slightly longer blocks: your latest workouts are well absorbed";
+    kindRow.appendChild(chip);
   }
   head.appendChild(kindRow);
-  // long run adapted to perceived effort (blocks reduced / removed, or slightly lengthened)
-  if (s.kind === "L" && s.adapted) {
-    const chip = el("span", `plan-easy-role is-${s.adapted}`, s.adapted === "fatigue" ? "Lightened" : "Progression");
-    chip.title = s.adapted === "fatigue" ? "Intensity blocks reduced or removed based on your latest RPE"
-      : "Slightly longer blocks: your latest workouts are well absorbed";
-    head.appendChild(chip);
-  }
-  // title: "Easy run" already said by the type line, only the RPE remains ("RPE 1-2")
-  head.appendChild(el("strong", null, easyRole ? s.name.replace(/^Easy run /, "") : s.name));
-  if (s.total_text) head.appendChild(el("span", "wk-total", s.total_text));
+  const [title, subtitle] = planTitleParts(s.name, s);
+  const t = el("span", "plan-session-title", title);
+  const sub = el("strong", "plan-session-detail", subtitle);
+  t.title = sub.title = s.name;
+  head.append(t, sub, el("span", "wk-total", s.total_text || "\u00a0"));
   box.appendChild(head);
   if (!hasSteps) return box;
   box.tabIndex = 0;
@@ -925,6 +976,37 @@ function planSession(s, date = null) {
   return box;
 }
 
+// Title and subtitle of a planned tile; the subtitle is never empty:
+// quality "4 × 1200 m at threshold" -> "Threshold" / "4 × 1200 m";
+// easy run "Easy run" / "Assimilation · RPE 1-2"; long run "Long run" / "Steady", "Progressive",
+// "2 × 3 km VT1", "Brisk finish 3 km"; strength "Leg strength" / "Gym".
+function planTitleParts(name, s = {}) {
+  const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+  const fallback = s.category || (PLAN_KIND[s.kind] || {}).label || "";
+  if (s.kind === "E" && /^easy run/i.test(name)) {
+    const rest = name.replace(/^easy run\s*/i, "").replace(/^\+\s*/, "+ ");
+    return [rest ? `Easy run ${rest}` : "Easy run", cap(PLAN_EASY_ROLE_NAMES[s.role]) || "Base endurance"];
+  }
+  if (s.kind === "L" && /long run/i.test(name)) {
+    const progressive = /^progressive/i.test(name);
+    const rest = name.replace(/^(progressive\s+)?long run\s+[\d.,]+\s*km/i, "").replace(/^[\s:,]+/, "").replace(/^including\s+/i, "");
+    return ["Long run", cap(rest) || (progressive ? "Progressive" : "Steady")];
+  }
+  const colon = name.indexOf(": ");
+  if (colon > 0) return [name.slice(0, colon), cap(name.slice(colon + 2))];
+  const reps = name.search(/\d+(?:[.,]\d+)?\s*×/);
+  if (reps === 0) {
+    if (/^[^(]*×\s*\(/.test(name)) return [fallback || name, name]; // "6 × (3' at X / 1' at Y)": several paces
+    const at = name.match(/^(.*?)\s+at\s+([^(]+?)\s*(\(.*\))?$/);
+    if (at) return [cap(at[2]), at[1] + (at[3] ? ` ${at[3]}` : "")];
+    return [fallback || name, name];
+  }
+  if (reps > 0) return [name.slice(0, reps).replace(/[\s,—–-]+$/, ""), name.slice(reps)];
+  const paren = name.match(/^(.+?)\s*\((.+)\)$/);
+  if (paren) return [paren[1], cap(paren[2])];
+  return [name, fallback && fallback !== name ? fallback : "\u00a0"];
+}
+
 // Duration of a completed run: "52 min", "1 h 05".
 function planDuration(seconds) {
   const m = Math.round(seconds / 60);
@@ -943,18 +1025,18 @@ function planMarkDone(d, sessionEls) {
       box.classList.add("plan-session-missed");
       const badge = el("span", "plan-status plan-status-missed", "missed");
       badge.title = "No run covering this workout. Drag the workout onto an upcoming day of the week to postpone it.";
-      (box.querySelector(".plan-session-head") || box).appendChild(badge);
+      (box.querySelector(".plan-session-kind-row") || box).appendChild(badge);
       return;
     }
     box.classList.add(t.status === "done" ? "plan-session-done" : "plan-session-partial");
-    box.appendChild(planTrackingLine(s, t));
   });
 }
 
 // "✓ 14.6 / 16 km (−9 %)": done vs planned of a workout; for a quality workout measured on its reps,
-// a short line ("✓ 5.9/6.4 km at pace · 12 km"), the gap and the plan's total in the tooltip; pace gap
-// for quality workouts only (easy runs are run by feel); day shift if the run was done the day before or after.
-function planTrackingLine(s, t) {
+// a short line ("✓ 5.9/6.4 km at pace") and the other figures; pace gap for quality workouts only
+// (easy runs are run by feel); day shift if the run was done the day before or after.
+// Returns { summary, more: [figures], why: how the status is judged }.
+function planTrackingParts(s, t) {
   const sign = (v) => (v > 0 ? "+" : v < 0 ? "−" : "");
   const mark = t.status === "done" ? "✓" : "½";
   const delta = `${sign(t.delta_pct)}${Math.abs(t.delta_pct)} %`;
@@ -964,13 +1046,20 @@ function planTrackingLine(s, t) {
     : [`${mark} ${t.done_km} / ${t.planned_km} km (${delta})`];
   if (s.kind === "Q" && t.pace_delta_s != null) parts.push(`pace ${sign(t.pace_delta_s)}${Math.abs(t.pace_delta_s)} s/km`);
   if (t.moved_days) parts.push(t.moved_days < 0 ? "a day early" : "a day late");
-  const line = el("div", `plan-track plan-track-${t.status}`, parts.join(" · "));
   const what = p ? "of the planned km at pace (reps at the planned pace or faster; a slightly slow rep counts in part, nothing beyond 5 % slower; warm-up, recoveries and cool-down not counted)"
     : "of the planned distance";
-  const detail = p ? `\nKm at pace: ${delta} vs plan. Total run: ${t.done_km} / ${t.planned_km} km. Pace: average gap of the reps.` : "";
-  line.title = (t.status === "done"
-    ? `Done: at least 75 % ${what}.`
-    : `Partial: between 25 % and 75 % ${what}.`) + detail;
+  const more = parts.slice(1);
+  if (p) more.push(`km at pace ${delta} vs plan`, `total ${t.done_km} / ${t.planned_km} km`);
+  const why = t.status === "done" ? `Done: at least 75 % ${what}.` : `Partial: between 25 % and 75 % ${what}.`;
+  return { summary: parts[0], more, why };
+}
+
+// Week tile: the main figure only; the analysis (other figures, how the status is judged) is in the
+// workout detail ("Analysis", plan_session.js) and in the tooltip.
+function planTrackingLine(s, t) {
+  const { summary, more, why } = planTrackingParts(s, t);
+  const line = el("div", `plan-track plan-track-${t.status}`, summary);
+  line.title = [more.join(" · "), why].filter(Boolean).join("\n");
   return line;
 }
 
@@ -1035,11 +1124,38 @@ function planRenderWeeks(data) {
       const multi = d.sessions.length > 1 ? " plan-day-multi" : "";
       const day = el("div", "plan-day" + multi + (d.past ? " plan-day-past" : "") + (d.date === today ? " plan-day-today" : ""));
       day.appendChild(el("div", "plan-day-head", `${d.day} ${planDate(d.date, { day: "numeric" })}`));
-      if (!d.sessions.length && !d.done.length) day.appendChild(el("div", "plan-rest", "Rest"));
-      const sessionEls = d.sessions.map((s) => day.appendChild(planSession(s, d.date)));
+      // slots in a fixed order: strength, main workout, second workout, other done
+      const slots = Object.fromEntries(PLAN_SLOTS.map((k) => [k, day.appendChild(el("div", `plan-slot plan-slot-${k}`))]));
+      const mainIndex = planMainIndex(d); // plan_edit.js
+      if (mainIndex < 0 && !d.done.length && !(d.strength_done || []).length) slots.main.appendChild(el("div", "plan-rest", "Rest"));
+      const sessionEls = d.sessions.map((s, i) => {
+        const slot = i === mainIndex ? slots.main : s.kind === "S" ? slots.strength : slots.second;
+        return slot.appendChild(planSession(s, d.date));
+      });
       planMarkDone(d, sessionEls);
-      planMarkStrength(d, sessionEls, today); // plan_feedback.js
-      d.done.forEach((r) => day.appendChild(planDoneItem(r, d))); // plan_feedback.js
+      const extraStrength = planMarkStrength(d, sessionEls, today); // plan_feedback.js
+      // a run paired with a workout of the day goes into its tile; the others keep their own tile
+      // (compared with the plan under the run: done vs planned is a review of what was done)
+      const paired = new Map(d.sessions.map((s, i) => [s.tracking && s.tracking.run_id, i]));
+      const reviewed = new Set();
+      d.done.forEach((r) => {
+        const i = r.id != null ? paired.get(r.id) : undefined;
+        if (i === undefined || !sessionEls[i]) {
+          slots.done.appendChild(planDoneItem(r, d));
+          return;
+        }
+        const foot = sessionEls[i].appendChild(planDoneFoot(r)); // plan_feedback.js
+        foot.appendChild(planTrackingLine(d.sessions[i], d.sessions[i].tracking));
+        reviewed.add(i);
+      });
+      // run of the day before or after: the review stays on the planned tile
+      d.sessions.forEach((s, i) => {
+        const t = s.tracking;
+        if (!reviewed.has(i) && sessionEls[i] && t && (t.status === "done" || t.status === "partial")) {
+          sessionEls[i].appendChild(planTrackingLine(s, t));
+        }
+      });
+      extraStrength.forEach((x) => slots.strength.appendChild(planStrengthDoneItem(x)));
       planEditDecorateDay(day, d, data, sessionEls); // plan_edit.js
       grid.appendChild(day);
     });
@@ -1053,6 +1169,11 @@ function planRenderWeeks(data) {
     box.appendChild(week);
   });
 }
+
+// Slots of a day cell, in order. Planned tiles all have the same height (four fixed lines), so the
+// first workout of each day lines up across the week without any alignment code; a done run below a
+// workout lengthens its own day only.
+const PLAN_SLOTS = ["strength", "main", "second", "done"];
 
 // grey note of the plan header: link to the Tuning tab
 document.getElementById("plan-tuning-link").addEventListener("click", (e) => {

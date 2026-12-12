@@ -27,7 +27,9 @@ def test_removed_recovery_week_gets_the_volume_and_long_run_of_a_load_week():
     week, before = removed["weeks"][i], removed["weeks"][i - 1]
     assert not week["recovery_week"]
     assert week["target_km"] > default["weeks"][i]["target_km"]
-    assert week["target_km"] >= 0.95 * before["target_km"]  # load level, not a recovery cut
+    # load level, not a recovery cut: at least the load week two weeks before (the week just before can be
+    # raised above its level by the minimum volume of its workouts, e.g. a long 2nd quality workout)
+    assert week["target_km"] >= removed["weeks"][i - 2]["target_km"]
     assert (week["long_km"] or 0) > (default["weeks"][i]["long_km"] or 0)
     assert (week["long_km"] or 0) >= (before["long_km"] or 0)  # progression, no recovery cut of the long run
 

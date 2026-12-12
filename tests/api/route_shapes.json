@@ -93,6 +93,36 @@
   "status": 403,
   "type": "application/json"
  },
+ "bike_alt_setting": {
+  "shape": {
+   "enabled": "bool"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "bike_alt_setting_bad": {
+  "shape": {
+   "detail": [
+    {
+     "input": {},
+     "loc": [
+      "str"
+     ],
+     "msg": "str",
+     "type": "str"
+    }
+   ]
+  },
+  "status": 422,
+  "type": "application/json"
+ },
+ "bike_alt_setting_off": {
+  "shape": {
+   "enabled": "bool"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
  "coach": {
   "shape": {
    "acwr_explainer": "str",
@@ -375,6 +405,41 @@
  "coach_settings_put": {
   "shape": {
    "bike": "bool"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "double_past_day": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 400,
+  "type": "application/json"
+ },
+ "double_remove_none": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 400,
+  "type": "application/json"
+ },
+ "double_setting": {
+  "shape": {
+   "enabled": "bool"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "double_setting_off": {
+  "shape": {
+   "enabled": "bool"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "double_setting_put": {
+  "shape": {
+   "enabled": "bool"
   },
   "status": 200,
   "type": "application/json"
@@ -895,6 +960,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -1235,6 +1310,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -1602,6 +1687,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [],
+         "threshold": [
+          "str"
+         ]
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -1891,6 +1986,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -2276,6 +2381,7 @@
      "start_date_local": "str",
      "start_lat": "null",
      "start_lng": "null",
+     "strength": "bool",
      "summary_polyline": "null",
      "type": "str",
      "weather": "null"
@@ -2396,6 +2502,12 @@
     "changed": "bool",
     "current_pct": "float",
     "plan_pct": "float"
+   },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
    },
    "endurance": {
     "end": "float",
@@ -2584,6 +2696,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -3291,6 +3413,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -3477,6 +3605,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -3810,6 +3948,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -4002,6 +4146,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -4366,6 +4520,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -4552,6 +4712,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -4932,6 +5102,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -5118,6 +5294,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -5650,6 +5836,12 @@
      "current_pct": "float",
      "plan_pct": "float"
     },
+    "double_threshold": {
+     "doubles": [],
+     "eligible": [],
+     "enabled": "bool",
+     "level_ok": "bool"
+    },
     "endurance": {
      "end": "float",
      "end_custom": "bool",
@@ -5837,6 +6029,16 @@
        "total_km": "int",
        "weeks": [
         {
+         "dates": {
+          "easy": [
+           "str"
+          ],
+          "race": [],
+          "speed": [
+           "str"
+          ],
+          "threshold": []
+         },
          "easy": "float",
          "index": "int",
          "race": "float",
@@ -6320,6 +6522,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -6513,6 +6721,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -6847,6 +7065,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -7033,6 +7257,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -7367,6 +7601,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -7553,6 +7793,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -7887,6 +8137,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -8085,6 +8341,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -8465,6 +8731,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -8652,6 +8924,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -9032,6 +9314,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -9219,6 +9507,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -9586,6 +9884,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -9773,6 +10077,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -10158,6 +10472,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -10344,6 +10664,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -10678,6 +11008,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -10865,6 +11201,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -11246,6 +11592,12 @@
      "current_pct": "float",
      "plan_pct": "float"
     },
+    "double_threshold": {
+     "doubles": [],
+     "eligible": [],
+     "enabled": "bool",
+     "level_ok": "bool"
+    },
     "endurance": {
      "end": "float",
      "end_custom": "bool",
@@ -11438,6 +11790,16 @@
        "total_km": "int",
        "weeks": [
         {
+         "dates": {
+          "easy": [
+           "str"
+          ],
+          "race": [],
+          "speed": [
+           "str"
+          ],
+          "threshold": []
+         },
          "easy": "float",
          "index": "int",
          "race": "float",
@@ -11894,6 +12256,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -12081,6 +12449,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -12462,6 +12840,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -12649,6 +13033,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -13016,6 +13410,12 @@
      "current_pct": "float",
      "plan_pct": "float"
     },
+    "double_threshold": {
+     "doubles": [],
+     "eligible": [],
+     "enabled": "bool",
+     "level_ok": "bool"
+    },
     "endurance": {
      "end": "float",
      "end_custom": "bool",
@@ -13202,6 +13602,16 @@
        "total_km": "int",
        "weeks": [
         {
+         "dates": {
+          "easy": [
+           "str"
+          ],
+          "race": [],
+          "speed": [
+           "str"
+          ],
+          "threshold": []
+         },
          "easy": "float",
          "index": "int",
          "race": "float",
@@ -13604,6 +14014,12 @@
      "current_pct": "float",
      "plan_pct": "float"
     },
+    "double_threshold": {
+     "doubles": [],
+     "eligible": [],
+     "enabled": "bool",
+     "level_ok": "bool"
+    },
     "endurance": {
      "end": "float",
      "end_custom": "bool",
@@ -13790,6 +14206,16 @@
        "total_km": "int",
        "weeks": [
         {
+         "dates": {
+          "easy": [
+           "str"
+          ],
+          "race": [],
+          "speed": [
+           "str"
+          ],
+          "threshold": []
+         },
          "easy": "float",
          "index": "int",
          "race": "float",
@@ -14228,6 +14654,12 @@
     "current_pct": "float",
     "plan_pct": "float"
    },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
+   },
    "endurance": {
     "end": "float",
     "end_custom": "bool",
@@ -14414,6 +14846,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -14823,6 +15265,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -15086,12 +15538,67 @@
   "status": 200,
   "type": "application/json"
  },
+ "saved_versions_renumber": {
+  "shape": {
+   "current": "int"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "saved_versions_renumbered": {
+  "shape": [
+   {
+    "computed_at": "str",
+    "created_at": "str",
+    "current": "bool",
+    "details": {
+     "mp_km_last10w": {
+      "after": "int",
+      "before": "int"
+     },
+     "notes": [],
+     "peak_km": {
+      "after": "int",
+      "before": "int"
+     },
+     "sessions_changed": "int",
+     "vdot": {
+      "after": "float",
+      "before": "float"
+     },
+     "weeks": [
+      {
+       "after_km": "int",
+       "before_km": "int",
+       "index": "int",
+       "monday": "str",
+       "phase": "str",
+       "sessions_changed": "int"
+      }
+     ]
+    },
+    "has_overrides": "bool",
+    "id": "int",
+    "kind": "str",
+    "number": "int",
+    "summary": "str"
+   }
+  ],
+  "status": 200,
+  "type": "application/json"
+ },
  "saved_week": {
   "shape": {
    "calibration": {
     "changed": "bool",
     "current_pct": "float",
     "plan_pct": "float"
+   },
+   "double_threshold": {
+    "doubles": [],
+    "eligible": [],
+    "enabled": "bool",
+    "level_ok": "bool"
    },
    "endurance": {
     "end": "float",
@@ -15280,6 +15787,16 @@
       "total_km": "int",
       "weeks": [
        {
+        "dates": {
+         "easy": [
+          "str"
+         ],
+         "race": [],
+         "speed": [
+          "str"
+         ],
+         "threshold": []
+        },
         "easy": "float",
         "index": "int",
         "race": "float",
@@ -15713,6 +16230,7 @@
  },
  "strength_log_add": {
   "shape": {
+   "activity_id": "null",
    "date": "str",
    "id": "int",
    "minutes": "int",
@@ -15726,6 +16244,7 @@
   "shape": {
    "entries": [
     {
+     "activity_id": "null",
      "date": "str",
      "id": "int",
      "minutes": "int",
@@ -15846,6 +16365,20 @@
    ]
   },
   "status": 200,
+  "type": "application/json"
+ },
+ "strength_tag_missing": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 404,
+  "type": "application/json"
+ },
+ "strength_tag_run": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 400,
   "type": "application/json"
  },
  "summary": {
@@ -16007,6 +16540,7 @@
       "run": [
        {
         "date": "str",
+        "elevation_m": "int",
         "hours": "float",
         "id": "int",
         "km": "float",
@@ -16307,6 +16841,7 @@
       "run": [
        {
         "date": "str",
+        "elevation_m": "int",
         "hours": "float",
         "id": "int",
         "km": "float",
@@ -17395,16 +17930,24 @@
       {
        "duration_s": "float",
        "intensity": "str",
+       "intensity_label": "str",
        "label": "str",
        "pace_fast_s": "int",
        "pace_slow_s": "int",
+       "rec_m": "int",
+       "rec_s": "int",
        "recovery_kind": "str",
+       "rep_m": "int",
+       "rep_s": "int",
        "reps": "int",
+       "set_rec_m": "int",
+       "set_rec_s": "int",
        "sets": "int",
        "short": "str",
        "text": "str",
        "total_m": "int",
-       "total_s": "int"
+       "total_s": "int",
+       "work_m": "int"
       }
      ],
      "category": "str",
@@ -17422,7 +17965,8 @@
      "total_km": "float",
      "total_s": "int",
      "total_text": "str",
-     "when": "str"
+     "when": "str",
+     "work_km": "float"
     }
    ]
   },
@@ -17440,16 +17984,24 @@
     {
      "duration_s": "float",
      "intensity": "str",
+     "intensity_label": "str",
      "label": "str",
      "pace_fast_s": "int",
      "pace_slow_s": "int",
+     "rec_m": "int",
+     "rec_s": "int",
      "recovery_kind": "str",
+     "rep_m": "int",
+     "rep_s": "int",
      "reps": "int",
+     "set_rec_m": "int",
+     "set_rec_s": "int",
      "sets": "int",
      "short": "str",
      "text": "str",
      "total_m": "int",
-     "total_s": "int"
+     "total_s": "int",
+     "work_m": "int"
     }
    ],
    "intensities": [
@@ -17458,7 +18010,8 @@
    "name": "str",
    "total_km": "float",
    "total_s": "int",
-   "total_text": "str"
+   "total_text": "str",
+   "work_km": "float"
   },
   "status": 200,
   "type": "application/json"
@@ -17544,13 +18097,21 @@
       {
        "duration_s": "int",
        "intensity": "str",
+       "intensity_label": "str",
        "label": "str",
        "pace_fast_s": "int",
        "pace_slow_s": "int",
+       "rec_m": "int",
+       "rec_s": "int",
+       "rep_m": "int",
+       "rep_s": "int",
+       "set_rec_m": "int",
+       "set_rec_s": "int",
        "short": "str",
        "text": "str",
        "total_m": "int",
-       "total_s": "int"
+       "total_s": "int",
+       "work_m": "int"
       }
      ],
      "category": "str",
@@ -17569,7 +18130,8 @@
      "total_km": "float",
      "total_s": "int",
      "total_text": "str",
-     "when": "str"
+     "when": "str",
+     "work_km": "float"
     }
    ]
   },
@@ -17628,13 +18190,21 @@
       {
        "duration_s": "int",
        "intensity": "str",
+       "intensity_label": "str",
        "label": "str",
        "pace_fast_s": "int",
        "pace_slow_s": "int",
+       "rec_m": "int",
+       "rec_s": "int",
+       "rep_m": "int",
+       "rep_s": "int",
+       "set_rec_m": "int",
+       "set_rec_s": "int",
        "short": "str",
        "text": "str",
        "total_m": "int",
-       "total_s": "int"
+       "total_s": "int",
+       "work_m": "int"
       }
      ],
      "category": "str",
@@ -17653,7 +18223,8 @@
      "total_km": "float",
      "total_s": "int",
      "total_text": "str",
-     "when": "str"
+     "when": "str",
+     "work_km": "float"
     }
    ]
   },

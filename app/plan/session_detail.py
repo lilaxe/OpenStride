@@ -1,7 +1,8 @@
 """Detail of a plan workout (exploration): what was planned, what was run that day,
 and, for a quality workout, each planned rep compared with the corresponding watch lap.
 
-Laps: cache app.fitness.laps_cache (original Garmin file); reps and comparison: app.fitness.laps.
+Laps: cache app.fitness.laps_cache (original Garmin file); reps and comparison: app.fitness.laps;
+each planned step paired with its laps: app.fitness.phases.
 """
 
 from datetime import date, datetime, timedelta
@@ -12,6 +13,7 @@ from app.db.models import Activity
 from app.fitness.activity_types import RUN_TYPES
 from app.fitness.laps import compare, planned_efforts
 from app.fitness.laps_cache import get_or_fetch_laps
+from app.fitness.phases import phases
 from app.fitness.run_type import run_type_info
 
 
@@ -36,5 +38,6 @@ def session_detail(db: Session, day: date, blocks: list[dict] | None) -> dict:
             "moving_time_s": a.moving_time_s, "average_heartrate": a.average_heartrate,
             "run_type": run_type_info(a), "laps": annotated, "summary": summary,
             "laps_available": laps is not None,
+            "phases": phases(laps, blocks or []) if laps else None,  # planned step <-> laps
         })
     return {"date": day.isoformat(), "planned_efforts": planned, "runs": runs}

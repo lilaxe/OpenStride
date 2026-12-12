@@ -28,6 +28,7 @@ from app.fitness.race_prediction import predict_races
 from app.fitness.records import get_records
 from app.fitness.training_status import estimate_vo2max
 from app.plan.training_week import training_week_facts
+from app.strength import journal
 from app.weather.cache import get_or_fetch_weather
 
 router = APIRouter(prefix="/api/fitness")
@@ -245,6 +246,7 @@ def fitness_recent(db: DbSession, weeks: int = 12, sport: str = "all", start: da
     elif sport == "other":
         query = query.filter(or_(Activity.type.is_(None), Activity.type.notin_(KNOWN_TYPES)))
     rows = query.order_by(Activity.start_date_local.desc()).all()
+    strength = journal.tagged_activity_ids(db, [a.id for a in rows])
     activities = [
         {
             "id": a.id,
@@ -259,6 +261,7 @@ def fitness_recent(db: DbSession, weeks: int = 12, sport: str = "all", start: da
             "start_lng": a.start_lng,
             "summary_polyline": a.summary_polyline or None,  # "" = FIT lu, sans GPS
             "weather": get_or_fetch_weather(a, db),
+            "strength": a.id in strength,  # tagged as strength (Strength log, plan)
         }
         for a in rows
     ]

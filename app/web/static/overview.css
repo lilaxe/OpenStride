@@ -724,3 +724,55 @@ button.range-reset:hover {
 .period-pill.weeks-control {
   gap: 6px;
 }
+
+/* Strength tag of an activity (dashboard.js): badge in the list, toggle in the focus card */
+.strength-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--data-violet) 16%, transparent);
+  color: color-mix(in srgb, var(--data-violet) var(--data-text-mix), var(--text));
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+.strength-tag-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+/* sports hidden from the weekly chart (dashboard.js overviewToggleSport): legend and Distribution rows */
+.chart-legend .legend-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chart-legend .legend-toggle.legend-off,
+.sport-row.sport-off {
+  opacity: 0.4;
+}
+
+.chart-legend .legend-toggle.legend-off {
+  text-decoration: line-through;
+}
+
+.sport-row[data-sport] {
+  cursor: pointer;
+}
+
+.sport-row[data-sport]:hover {
+  background: rgba(var(--ink-rgb), 0.03);
+}
