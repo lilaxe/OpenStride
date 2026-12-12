@@ -798,7 +798,12 @@ function planRenderChart(plan) {
           borderColor: THEME.white,
           backgroundColor: THEME.white,
           spanGaps: false,
+          pointRadius: 4,
+          pointHoverRadius: 5,
+          pointBorderColor: THEME.surface,
+          pointBorderWidth: 1.5,
           stack: "done", // not stacked on the bars
+          order: -1, // drawn over the bars (Chart.js draws higher orders first)
         },
       ],
     },
@@ -946,17 +951,26 @@ function planMarkDone(d, sessionEls) {
   });
 }
 
-// "✓ 14.6 / 16 km (−9 %)": done vs planned of a workout; pace gap for quality workouts only
-// (easy runs are run by feel); day shift if the run was done the day before or after.
+// "✓ 14.6 / 16 km (−9 %)": done vs planned of a workout; for a quality workout measured on its reps,
+// a short line ("✓ 5.9/6.4 km at pace · 12 km"), the gap and the plan's total in the tooltip; pace gap
+// for quality workouts only (easy runs are run by feel); day shift if the run was done the day before or after.
 function planTrackingLine(s, t) {
   const sign = (v) => (v > 0 ? "+" : v < 0 ? "−" : "");
-  const parts = [`${t.status === "done" ? "✓" : "½"} ${t.done_km} / ${t.planned_km} km (${sign(t.delta_pct)}${Math.abs(t.delta_pct)} %)`];
+  const mark = t.status === "done" ? "✓" : "½";
+  const delta = `${sign(t.delta_pct)}${Math.abs(t.delta_pct)} %`;
+  const p = t.at_pace;
+  const parts = p
+    ? [`${mark} ${p.done_km}/${p.planned_km} km at pace`, `${t.done_km} km`]
+    : [`${mark} ${t.done_km} / ${t.planned_km} km (${delta})`];
   if (s.kind === "Q" && t.pace_delta_s != null) parts.push(`pace ${sign(t.pace_delta_s)}${Math.abs(t.pace_delta_s)} s/km`);
   if (t.moved_days) parts.push(t.moved_days < 0 ? "a day early" : "a day late");
   const line = el("div", `plan-track plan-track-${t.status}`, parts.join(" · "));
-  line.title = t.status === "done"
-    ? "Done: at least 75 % of the planned distance (a longer run counts as done)."
-    : "Partial: between 25 % and 75 % of the planned distance.";
+  const what = p ? "of the planned km at pace (reps at the planned pace or faster; a slightly slow rep counts in part, nothing beyond 5 % slower; warm-up, recoveries and cool-down not counted)"
+    : "of the planned distance";
+  const detail = p ? `\nKm at pace: ${delta} vs plan. Total run: ${t.done_km} / ${t.planned_km} km. Pace: average gap of the reps.` : "";
+  line.title = (t.status === "done"
+    ? `Done: at least 75 % ${what}.`
+    : `Partial: between 25 % and 75 % ${what}.`) + detail;
   return line;
 }
 
@@ -970,7 +984,6 @@ function planRenderWeeks(data) {
     planOpenWeeksKey = key;
     planOpenWeeks = null;
   }
-  planRenderAdherence(plan); // plan_feedback.js
   plan.weeks.forEach((w) => {
     const current = w.days.some((d) => d.date === today);
     const week = el("details", "plan-week" + (current ? " plan-week-current" : ""));
@@ -1006,7 +1019,6 @@ function planRenderWeeks(data) {
       tag.title = planAdherenceTitle(adh);
       tags.appendChild(tag);
     }
-    if (w.edited) tags.appendChild(el("span", "wk-tag wk-tag-muted", "modified"));
     if (w.runs && w.runs !== plan.runs_per_week && !w.race_week) tags.appendChild(el("span", "wk-tag wk-tag-muted", `${w.runs} workouts`));
     if ((w.warnings || []).length) {
       const warn = el("span", "wk-tag wk-tag-warn", `⚠ ${w.warnings.length}`);

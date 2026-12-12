@@ -152,7 +152,8 @@ def _tcx_points_and_summary(data: bytes) -> tuple[list[dict], dict, dict, list[d
                 "avg_hr": int(float(avg_hr)) if avg_hr else None,
                 "max_hr": int(float(max_hr)) if max_hr else None,
                 "intensity": "rest" if (intensity or "").lower() == "resting" else "active",
-                "trigger": "manual",
+                # TriggerMethod: Manual, Distance (auto lap), Location, Time, HeartRate
+                "trigger": (_child_text(lap, "TriggerMethod") or "manual").lower(),
             })
         for tp in (n for n in lap.iter() if n.tag.endswith("Trackpoint")):
             when = _child_text(tp, "Time")

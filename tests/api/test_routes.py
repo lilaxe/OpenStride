@@ -149,6 +149,11 @@ EXPECTED_STATUS = {
     "saved_options": 200,
     "saved_options_conflict": 409,
     "saved_versions_after": 200,
+    "saved_version_delete": 200,
+    "saved_version_delete_current": 409,
+    "saved_version_delete_missing": 404,
+    "saved_versions_delete_old": 200,
+    "saved_versions_pruned": 200,
     "saved_missing_get": 404,
     "saved_missing_update": 404,
     "saved_missing_adjust": 404,
@@ -320,6 +325,11 @@ def test_saved_plan_lifecycle(calls):
     after = body(calls, "saved_versions_after")
     assert len(after) > len(first)  # the schedule changes and settings stored new versions
     assert sum(v["current"] for v in after) == 1
+    deleted = body(calls, "saved_version_delete")["deleted"]
+    assert deleted == first[0]["id"] and deleted != after[0]["id"]  # an old version, not the current one
+    assert body(calls, "saved_versions_delete_old")["deleted"] == len(after) - 2
+    pruned = body(calls, "saved_versions_pruned")
+    assert [v["id"] for v in pruned] == [after[0]["id"]] and pruned[0]["current"]
     assert body(calls, "saved_delete") == {"deleted": created["id"]}
     assert body(calls, "saved_delete_all") == {"deleted": 0}
 

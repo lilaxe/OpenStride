@@ -86,7 +86,7 @@ function planPipelineSourceLink(label) {
 // term is defined here but never hinted (too generic a word, or used as a title).
 const PLAN_PIPELINE_GLOSSARY = [
   ["Active recovery", "Recovery between reps run as a slow jog (it has its own intensity in the load index B), as opposed to passive recovery (standing or walking, counted 0).", ["active recovery", "jog recovery"]],
-  ["Adherence", "Share of the planned workouts done, partial or missed, and km done within the plan, per week and over the plan (Tracking).", ["adherence"]],
+  ["Adherence", "Share of the planned workouts done, partial or missed, and km done within the plan, per week (Tracking).", ["adherence"]],
   ["Aerobic development", "Function of an easy run away from the quality workouts: the longest easy run, RPE 3-4 (65-70 % MAS).", ["aerobic development"]],
   ["Assimilation", "Function of an easy run next to a quality workout (the day after it, or the day before): very easy, RPE 1-2 (60-65 % MAS), to absorb the work.", ["assimilation"]],
   ["Base (phase)", "First phase: builds volume with short MAS work, hills and strides. Beyond the useful prep duration, the extra weeks go to the base.", ["base phase"]],
@@ -156,7 +156,7 @@ const PLAN_PIPELINE_GLOSSARY = [
   ["Role", "Purpose of a quality slot in the block: develop, progress, sustain or maintain.", ["role"]],
   ["Rotation", "Choice of the structure among the valid ones: the least used first, never the same twice within 2 weeks.", ["rotation"]],
   ["RPE", "Rating of perceived exertion, from 1 (very easy) to 10 (maximal) (Foster 2001), that you record on each run.", ["RPE"]],
-  ["Saved plan / version", "A saved plan keeps its versions (the last 20); an update or a restore creates a new version.", ["saved plan", "version history"]],
+  ["Saved plan / version", "A saved plan keeps its versions (the last 20); an update or a restore creates a new version. Old versions can be deleted from the version history (the current one is always kept).", ["saved plan", "version history"]],
   ["Slot", "Place of a quality workout in the week (weekday workout, second quality).", ["slot", "slots"]],
   ["Specific (phase)", "Third phase: race pace and long runs with race pace; about 55 % of the weeks outside the taper.", ["specific block", "specific phase"]],
   ["Starting endurance", "Share of MAS you can sustain over the race distance, at the start of the prep; sets the starting race pace.", ["starting endurance", "endurance gap", "sustainable share"]],

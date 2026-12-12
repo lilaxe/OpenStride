@@ -53,7 +53,7 @@ from app.plan.intensity import plan_intensity
 from app.plan.live_estimate import live_estimate
 from app.plan.meta import plan_meta
 from app.plan.periodization import race_frames
-from app.plan import tracking, tuning, tuning_store, tuning_tab
+from app.plan import quality_shift, tracking, tuning, tuning_store, tuning_tab
 from app.plan.service import attach_done, base_payload, plan_payload
 from app.plan.volume import ADAPT_WEEKS, adapt_volumes
 from app.wellness.readiness import get_readiness
@@ -261,13 +261,37 @@ def _displayed(stored: dict, overrides: dict, today: date) -> tuple[dict, list[s
     return shown, notes
 
 
+def _stored_quality(plan: dict, today: date) -> dict[str, dict]:
+    """Quality workouts of the stored plan from today on, `{ISO date: {"ids", "q_vdot"}}`: kept by
+    the regeneration while they still fit (build_plan's `previous_quality`)."""
+    out = {}
+    for w in plan["weeks"]:
+        if w.get("quality_vdot") is None:
+            continue
+        for d in w["days"]:
+            ids = [s["id"] for s in d["sessions"] if s.get("kind") == "Q" and s.get("id")]
+            if ids and d["date"] >= today.isoformat():
+                out[d["date"]] = {"ids": ids, "q_vdot": w["quality_vdot"]}
+    return out
+
+
+def _quality_shift(db: Session, shown: dict, today: date) -> dict:
+    """Quality pace shift updated from the quality workouts run since the last step (app.plan.quality_shift)."""
+    plan = copy.deepcopy(shown["plan"])
+    attach_done(db, plan, today)  # runs done and tracking (km at pace, pace of the reps)
+    state, _ = quality_shift.update(shown["plan"].get("quality_shift"), plan, today)
+    return state
+
+
 def _recompute(db: Session, row: SavedPlan, today: date, fitness: dict | None = None,
                history: dict | None = None, params: dict | None = None, replan: bool = False) -> dict | None:
     """Stored plan recomputed for `today` (past weeks frozen, rest regenerated on the
     frozen trajectory); None if no plan is possible (race passed, VO2 unavailable).
     `params`: settings to compute with instead of the stored ones (generation options or tuning
     being previewed). `replan`: the upcoming weeks get a new trajectory (volumes and long runs
-    recomputed with the current tuning from this week's planned volume), instead of the frozen one."""
+    recomputed with the current tuning from this week's planned volume), instead of the frozen one.
+    The quality workouts of the stored plan are kept while they still fit (not with `replan`), and
+    their paces follow the quality pace shift (app.plan.quality_shift)."""
     params = json.loads(row.params_json) if params is None else params
     stored = json.loads(row.payload_json)
     old_weeks = stored["plan"]["weeks"]
@@ -280,8 +304,11 @@ def _recompute(db: Session, row: SavedPlan, today: date, fitness: dict | None = 
     # old plan without trajectory, or new trajectory: do not restart lower than what it planned this week
     current = next((w for w in old_weeks if w["monday"] == current_monday), None)
     start_km_min = current["target_km"] if current and not trajectory else None
+    shift = _quality_shift(db, shown, today)
+    previous = None if replan else _stored_quality(stored["plan"], today)
     payload = _payload_for(db, params, week_offset=offset, today=today, trajectory=trajectory,
-                           start_km_min=start_km_min, fitness=fitness, history=history)
+                           start_km_min=start_km_min, fitness=fitness, history=history,
+                           quality_shift=shift["vdot"], previous_quality=previous)
     if not payload.get("plan"):
         return None
     plan = payload["plan"]
@@ -298,6 +325,8 @@ def _recompute(db: Session, row: SavedPlan, today: date, fitness: dict | None = 
             d.pop("strength_done", None)
             d.pop("past", None)
     tracking.clear(plan)  # display layer (plan/tracking.py), not stored
+    if shift["runs"]:
+        plan["quality_shift"] = shift
     _fill_past_volumes(plan)
     plan["meta"] = plan_meta(plan)
     return _stored(payload)
@@ -316,11 +345,23 @@ def _candidate(db: Session, row: SavedPlan, today: date, **context) -> dict:
     before, _ = _displayed(stored, overrides, today)
     after, _ = _displayed(new, kept, today)
     diff = versions.plan_diff(before, after, today)
+    step = _shift_note(stored["plan"].get("quality_shift"), new["plan"].get("quality_shift"))
+    if step:
+        diff.update(changed=True, summary="; ".join([step, *([diff["summary"]] if diff["changed"] else [])]))
     if notes:
         parts = [diff["summary"]] if diff["changed"] else []
         diff.update(changed=True, summary="; ".join([*parts, f"{len(notes)} schedule change(s) dropped"]))
     n_kept = len(kept["days"]) + (1 if kept["pattern"] else 0)
     return {"possible": True, "stored": new, "overrides": kept, "notes": notes, "overrides_kept": n_kept, **diff}
+
+
+def _shift_note(before: dict | None, after: dict | None) -> str | None:
+    """Summary of a quality pace step between two stored plans, None without one."""
+    old, new = (before or {}).get("vdot", 0.0), (after or {}).get("vdot", 0.0)
+    if old == new:
+        return None
+    last = (after or {}).get("history", [{}])[-1]
+    return f"quality paces {new - old:+.1f} VDOT ({last.get('reason', 'quality workouts')})"
 
 
 def _public(candidate: dict, base_version: int) -> dict:
@@ -543,6 +584,22 @@ def restore_version(db: Session, plan_id: int, version_id: int) -> bool:
     versions.add(db, row, versions.KIND_RESTORED, f"Restored v{v.number} ({v.kind} of {v.created_at:%d %b %H:%M})",
                  v.payload_json, v.overrides_json, {"restored_from": v.number}, computed_at=v.computed_at)
     return True
+
+
+def delete_version(db: Session, plan_id: int, version_id: int) -> bool | None:
+    """Delete an old version: True if deleted, False if it is the current version
+    (kept), None if the plan or the version does not exist."""
+    row = db.get(SavedPlan, plan_id)
+    v = db.get(SavedPlanVersion, version_id)
+    if not row or not v or v.plan_id != plan_id:
+        return None
+    return versions.delete_version(db, row, v)
+
+
+def delete_old_versions(db: Session, plan_id: int) -> int | None:
+    """Delete every version except the current one; None if the plan does not exist."""
+    row = db.get(SavedPlan, plan_id)
+    return versions.delete_old(db, row) if row else None
 
 
 def list_versions(db: Session, plan_id: int) -> list[dict] | None:

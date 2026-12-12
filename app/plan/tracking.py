@@ -3,15 +3,21 @@
 Each planned running workout (easy run, quality, long run, test race) of a past day or of today is
 paired with the run actually done, then given a status: done, partial, missed (or pending for today).
 A run of the adjacent day counts for a workout whose own day has none (a workout done a day early or
-late). From the statuses: adherence per week and over the plan (workouts done, km done within the
-plan). Strength and cycling are not tracked.
+late). A quality workout is measured on its km at pace (its reps, read from the watch laps):
+warm-up, recoveries and cool-down vary from one day to the next and do not count; without laps,
+on its total km. From the statuses: adherence per week and over the plan (workouts done, km done
+within the plan). Strength and cycling are not tracked.
 
 Display layer only, recomputed at each display: nothing is stored in the plan.
 """
 
+from collections.abc import Callable
 from datetime import date
 
+from app.fitness.laps import pace_km, planned_efforts, planned_pace_km
+
 RUNNING_KINDS = ("E", "Q", "L", "T")
+PACE_KINDS = ("Q",)  # workouts measured on their km at pace when the laps are available
 DONE_RATIO = 0.75  # at least this share of the planned km: done
 PARTIAL_RATIO = 0.25  # between PARTIAL_RATIO and DONE_RATIO: partial; below: the workout is missed
 DAY_TOLERANCE = 1  # a run of the day before or after can stand in for a workout
@@ -42,8 +48,31 @@ def _status(ratio: float) -> str:
     return "done" if ratio >= DONE_RATIO else "partial" if ratio >= PARTIAL_RATIO else "missed"
 
 
-def attach_tracking(plan: dict, today: date) -> None:
-    """Adds `tracking` to each planned running workout up to today, `adherence` to each week and to the plan (needs attach_done first)."""
+def _measure(p: dict, laps_for: Callable[[int], list[dict] | None] | None) -> None:
+    """Km planned and done that count for a paired or missed workout (`p["planned_km"]`,
+    `p["done_km"]`): km at pace for a quality workout whose laps are readable, total km otherwise."""
+    s, run = p["session"], p["run"]
+    p["planned_km"], p["done_km"], p["pace"] = p["km"], run["km"] if run else 0.0, None
+    if s["kind"] not in PACE_KINDS or laps_for is None:
+        return
+    planned = planned_efforts(s.get("fit") or [])
+    target_km = planned_pace_km(planned)
+    if not target_km:
+        return
+    if run is None:
+        p["planned_km"] = target_km
+        return
+    laps = laps_for(run["item"]["id"])
+    if not laps:
+        return
+    p["pace"] = pace_km(laps, planned)
+    p["planned_km"], p["done_km"] = target_km, p["pace"]["done_km"]
+
+
+def attach_tracking(plan: dict, today: date, laps_for: Callable[[int], list[dict] | None] | None = None) -> None:
+    """Adds `tracking` to each planned running workout up to today, `adherence` to each week and to
+    the plan (needs attach_done first). `laps_for(activity_id)`: watch laps of a run, None if
+    unavailable; without it, every workout is measured on its total km."""
     planned, runs = [], []
     for w in plan["weeks"]:
         for d in w["days"]:
@@ -69,23 +98,31 @@ def attach_tracking(plan: dict, today: date) -> None:
 
     for p in planned:
         s, run = p["session"], p["run"]
+        _measure(p, laps_for)
         if run is None:
             if p["date"] == today:
                 s["tracking"] = {"status": "pending", "planned_km": s["total_km"]}
             else:
                 s["tracking"] = {"status": "missed", "planned_km": s["total_km"]}
             continue
-        ratio = run["km"] / p["km"]
+        ratio = p["done_km"] / p["planned_km"]
         item = run["item"]
+        status = _status(ratio)
+        if status == "missed":  # run long enough, but too few km at pace: not a missed workout
+            status = "partial"
         tracking = {
-            "status": _status(ratio),
+            "status": status,
             "planned_km": s["total_km"],
             "done_km": run["km"],
             "delta_pct": round((ratio - 1) * 100),
             "run_id": item["id"],
             "moved_days": (run["date"] - p["date"]).days,
         }
-        if s.get("total_s") and item.get("moving_time_s"):
+        if p["pace"] is not None:  # quality workout measured on its reps
+            tracking["at_pace"] = {"planned_km": round(p["planned_km"], 1), "done_km": round(p["done_km"], 1)}
+            if p["pace"]["pace_delta_s"] is not None:
+                tracking["pace_delta_s"] = p["pace"]["pace_delta_s"]
+        elif s.get("total_s") and item.get("moving_time_s"):
             tracking["pace_delta_s"] = round(item["moving_time_s"] / run["km"] - s["total_s"] / s["total_km"])
         s["tracking"] = tracking
 
@@ -105,12 +142,13 @@ def attach_tracking(plan: dict, today: date) -> None:
 
 def _adherence(items: list[dict]) -> dict:
     """Workouts done / partial / missed (today's pending ones excluded) and km done within the plan
-    (per workout, at most the planned km: a longer run does not make up for a missed one)."""
+    (per workout, at most the planned km: a longer run does not make up for a missed one; km at
+    pace for a quality workout measured on its reps)."""
     scored = [p for p in items if p["session"]["tracking"]["status"] != "pending"]
     done = sum(p["session"]["tracking"]["status"] == "done" for p in scored)
     partial = sum(p["session"]["tracking"]["status"] == "partial" for p in scored)
-    planned_km = sum(p["km"] for p in scored)
-    done_km = sum(min(p["run"]["km"], p["km"]) for p in scored if p["run"])
+    planned_km = sum(p["planned_km"] for p in scored)
+    done_km = sum(min(p["done_km"], p["planned_km"]) for p in scored)
     return {
         "count": len(scored), "done": done, "partial": partial, "missed": len(scored) - done - partial,
         "planned_km": round(planned_km, 1), "done_km": round(done_km, 1),

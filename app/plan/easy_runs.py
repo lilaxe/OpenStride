@@ -54,6 +54,10 @@ ASSIM_AFTER_FACTOR = (1.15, 1.35)  # day after quality: from the hardest of the 
 NEXT_HARD_CUT = 0.1  # hard workout the next day: easy run shortened by as much
 EVE_MAX_FACTOR = 1.4  # day before quality: at most 1.4 × the minimum
 DEV_MIN_FACTOR = 1.5  # aerobic development served first up to 1.5 × the minimum (marathon: ~45 min)
+# Volume left over by the function caps (e.g. a quality workout shorter than its share of the week):
+# each easy run except a recovery run takes up to this many km more, within its weekly cap, so that
+# the week stays close to its planned volume instead of dropping by the whole gap.
+ABSORB_MAX_KM = 1.5
 # Load of a workout (comparison between workouts of the same week): km weighted by intensity
 LOAD_WEIGHTS = {"speed": 1.4, "threshold": 1.0, "marathon": 0.6}
 LOAD_TOTAL_WEIGHT = 0.3
@@ -153,7 +157,9 @@ def allocate(roles: dict[int, dict], remaining: float, min_km: float, caps: dict
     2. aerobic development up to DEV_MIN_FACTOR × minimum (the longest of the week);
     3. recovery and day-after-quality assimilation up to their fixed duration (never beyond);
     4. the rest pro rata of the function weights, up to each one's cap (day before quality:
-       EVE_MAX_FACTOR × minimum). Volume the caps do not allow is not run."""
+       EVE_MAX_FACTOR × minimum);
+    5. what is still left: up to ABSORB_MAX_KM more per easy run (recovery runs excluded), within
+       `caps`. Volume beyond that is not run."""
     hi = {}
     for d, x in roles.items():
         if x["factor"] is not None:
@@ -185,6 +191,8 @@ def allocate(roles: dict[int, dict], remaining: float, min_km: float, caps: dict
     fill(dev, {d: min(hi[d], min_km * DEV_MIN_FACTOR) for d in dev})
     fill([d for d, x in roles.items() if x["factor"] is not None], hi)
     fill([d for d, x in roles.items() if x["factor"] is None], hi)
+    absorb = [d for d, x in roles.items() if x["role"] != "recovery"]
+    fill(absorb, {d: max(km[d], min(caps[d], km[d] + ABSORB_MAX_KM)) for d in absorb})
     return km
 
 

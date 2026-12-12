@@ -31,6 +31,7 @@ function psdHowInfo() {
     el("span", "ib-title", "How the reps are identified"),
     el("span", "ib-row", "Workout started on the watch: the watch's \"effort\" steps"),
     el("span", "ib-row", "Otherwise: the laps clearly faster than the others (at least 8 %)"),
+    el("span", "ib-row", "A rep split by the watch's auto lap (every 1 km) counts once, with its total"),
     el("span", "ib-sec", "Comparison with the plan"),
     el("span", "ib-row", "1st rep run ↔ 1st planned rep, and so on"),
     el("span", "ib-row", "On pace: within the planned range, to within 3 s/km"),
@@ -58,7 +59,7 @@ function psdPlural(n, word) {
 function psdSummary(sum) {
   if (!sum) return null;
   if (!sum.planned) {
-    return el("p", "status-meta", `${psdPlural(sum.done, "lap")} clearly faster than the others (in bold).`);
+    return el("p", "status-meta", `${psdPlural(sum.done, "rep")} clearly faster than the rest (laps in bold).`);
   }
   const parts = [`${psdPlural(sum.done, "rep")} detected / ${sum.planned} planned`];
   if (sum.ok) parts.push(`${sum.ok} on pace`);
@@ -67,11 +68,27 @@ function psdSummary(sum) {
   return el("p", "psd-summary", parts.join(" · "));
 }
 
+// Rep split into several laps by the auto lap: its total, compared with the planned rep
+function psdRepTotalRow(rep, t) {
+  const tr = el("tr", "psd-effort psd-rep-total");
+  const status = PSD_STATUS[t.status];
+  [
+    `R${rep} total`,
+    psdDuration(t.duration_s),
+    t.distance_m >= 1000 ? `${(t.distance_m / 1000).toFixed(2)} km` : `${Math.round(t.distance_m)} m`,
+    psdPace(t.pace_s),
+    t.avg_hr ?? "—",
+    psdTarget(t.target),
+  ].forEach((v) => tr.appendChild(el("td", null, String(v))));
+  tr.appendChild(el("td", status ? status[1] : "", status ? status[0] : ""));
+  return tr;
+}
+
 function psdLapsTable(run) {
   const table = el("table", "psd-laps");
   const head = el("tr");
   // "Planned" and verdict columns only if there are planned reps to compare
-  const withPlan = run.laps.some((lap) => lap.target);
+  const withPlan = run.laps.some((lap) => lap.target || lap.rep_total);
   ["Lap", "Duration", "Distance", "Pace", "HR", ...(withPlan ? ["Planned", ""] : [])].forEach((h) => head.appendChild(el("th", null, h)));
   table.appendChild(el("thead")).appendChild(head);
   const body = el("tbody");
@@ -88,6 +105,7 @@ function psdLapsTable(run) {
     ].forEach((v) => tr.appendChild(el("td", null, String(v))));
     if (withPlan) tr.appendChild(el("td", status ? status[1] : "", status ? status[0] : ""));
     body.appendChild(tr);
+    if (lap.rep_total) body.appendChild(psdRepTotalRow(lap.rep, lap.rep_total));
   });
   table.appendChild(body);
   return table;

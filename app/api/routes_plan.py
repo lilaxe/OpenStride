@@ -290,6 +290,26 @@ def restore_saved_plan_version(plan_id: int, version_id: int, db: DbSession):
     return saved.load_plan(db, plan_id)
 
 
+@router.delete("/saved/{plan_id}/versions")
+def delete_old_saved_plan_versions(plan_id: int, db: DbSession):
+    """Delete every version except the current one."""
+    n = saved.delete_old_versions(db, plan_id)
+    if n is None:
+        raise HTTPException(404, "plan not found")
+    return {"deleted": n}
+
+
+@router.delete("/saved/{plan_id}/versions/{version_id}")
+def delete_saved_plan_version(plan_id: int, version_id: int, db: DbSession):
+    """Delete an old version (the current version cannot be deleted)."""
+    result = saved.delete_version(db, plan_id, version_id)
+    if result is None:
+        raise HTTPException(404, "plan or version not found")
+    if not result:
+        raise HTTPException(409, "the current version cannot be deleted")
+    return {"deleted": version_id}
+
+
 @router.post("/saved/{plan_id}/overrides")
 def set_saved_plan_overrides(plan_id: int, body: OverridesBody, db: DbSession):
     """Schedule changes of a few days (move, type, distance, rest, extra workouts)."""

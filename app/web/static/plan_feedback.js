@@ -89,34 +89,11 @@ function planDoneItem(run, day = null) {
   return item;
 }
 
-// Adherence to the plan (plan/tracking.py): workouts done, partial, missed, and km done within the plan,
-// over the whole plan and over the last weeks; shown above the list of weeks.
+// Adherence of a week (plan/tracking.py): workouts done, partial, missed, and km done within the plan;
+// tooltip of the week's adherence tag (plan.js).
 function planAdherenceTitle(a) {
-  return `${a.count} workouts up to today: ${a.done} done, ${a.partial} partial, ${a.missed} missed. ` +
-    `${a.done_km} km done within the plan out of ${a.planned_km} km planned (a longer run does not make up for a missed one).`;
-}
-
-function planRenderAdherence(plan) {
-  const box = document.getElementById("plan-adherence");
-  box.replaceChildren();
-  const a = plan.adherence;
-  box.hidden = !a || !a.count;
-  if (box.hidden) return;
-  const chips = el("div", "help-chips");
-  const chip = (text, title, cls = "") => {
-    const c = el("span", `help-chip ${cls}`.trim(), text);
-    if (title) c.title = title;
-    chips.appendChild(c);
-  };
-  chip(`${a.done}/${a.count} workouts done`, planAdherenceTitle(a));
-  if (a.partial) chip(`${a.partial} partial`, "Between 25 % and 75 % of the planned distance.");
-  if (a.missed) chip(`${a.missed} missed`, "No run covering the workout (a run of the day before or after counts).", "help-chip-warn");
-  chip(`${a.km_pct} % of planned km`, "Km done within the plan, workout by workout, over the planned km of past workouts.");
-  const r = a.recent;
-  if (r && r.count && a.recent_weeks > 1) {
-    chip(`last ${a.recent_weeks} weeks: ${r.done}/${r.count} · ${r.km_pct} % km`, planAdherenceTitle(r));
-  }
-  box.appendChild(chips);
+  return `${a.done} done, ${a.partial} partial, ${a.missed} missed (of ${a.count}). ` +
+    `${a.done_km} / ${a.planned_km} km within the plan. Quality: km at pace only (watch laps).`;
 }
 
 // Strength on a past day or today: "done" box, stored in the strength log

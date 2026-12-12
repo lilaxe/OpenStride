@@ -836,7 +836,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -844,7 +844,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -974,7 +974,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -1177,7 +1177,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -1185,7 +1185,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -1314,7 +1314,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -1540,7 +1540,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -1548,7 +1548,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -1641,7 +1641,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -1832,7 +1832,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -1840,7 +1840,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -1993,7 +1993,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -2524,7 +2524,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -2532,7 +2532,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -2664,7 +2664,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -3418,7 +3418,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -3426,7 +3426,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -3556,7 +3556,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -3937,7 +3937,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -3945,7 +3945,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -4087,7 +4087,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -4493,7 +4493,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -4501,7 +4501,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -4654,7 +4654,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -5059,7 +5059,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -5067,7 +5067,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -5221,7 +5221,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -5777,7 +5777,7 @@
      "adherence": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -5785,7 +5785,7 @@
       "recent": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -5926,7 +5926,7 @@
        "adherence": {
         "count": "int",
         "done": "int",
-        "done_km": "int",
+        "done_km": "float",
         "km_pct": "int",
         "missed": "int",
         "partial": "int",
@@ -6454,7 +6454,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -6462,7 +6462,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -6593,7 +6593,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -6974,7 +6974,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -6982,7 +6982,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -7113,7 +7113,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -7494,7 +7494,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -7502,7 +7502,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -7633,7 +7633,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -8025,7 +8025,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -8033,7 +8033,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -8175,7 +8175,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -8592,7 +8592,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -8600,7 +8600,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -8742,7 +8742,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -9159,7 +9159,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -9167,7 +9167,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -9303,7 +9303,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -9713,7 +9713,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -9721,7 +9721,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -9856,7 +9856,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -10285,7 +10285,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -10293,7 +10293,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -10424,7 +10424,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -10805,7 +10805,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -10813,7 +10813,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -10955,7 +10955,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -11373,7 +11373,7 @@
      "adherence": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -11381,7 +11381,7 @@
       "recent": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -11523,7 +11523,7 @@
        "adherence": {
         "count": "int",
         "done": "int",
-        "done_km": "int",
+        "done_km": "float",
         "km_pct": "int",
         "missed": "int",
         "partial": "int",
@@ -12021,7 +12021,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -12029,7 +12029,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -12164,7 +12164,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -12589,7 +12589,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -12597,7 +12597,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -12732,7 +12732,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -13143,7 +13143,7 @@
      "adherence": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -13151,7 +13151,7 @@
       "recent": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -13282,7 +13282,7 @@
        "adherence": {
         "count": "int",
         "done": "int",
-        "done_km": "int",
+        "done_km": "float",
         "km_pct": "int",
         "missed": "int",
         "partial": "int",
@@ -13731,7 +13731,7 @@
      "adherence": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -13739,7 +13739,7 @@
       "recent": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -13893,7 +13893,7 @@
        "adherence": {
         "count": "int",
         "done": "int",
-        "done_km": "int",
+        "done_km": "float",
         "km_pct": "int",
         "missed": "int",
         "partial": "int",
@@ -14193,6 +14193,27 @@
   "status": 200,
   "type": "application/json"
  },
+ "saved_version_delete": {
+  "shape": {
+   "deleted": "int"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "saved_version_delete_current": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 409,
+  "type": "application/json"
+ },
+ "saved_version_delete_missing": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 404,
+  "type": "application/json"
+ },
  "saved_version_missing": {
   "shape": {
    "detail": "str"
@@ -14334,7 +14355,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -14342,7 +14363,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -14473,7 +14494,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -14751,7 +14772,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -14759,7 +14780,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -14882,7 +14903,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",
@@ -14975,6 +14996,55 @@
   "type": "application/json"
  },
  "saved_versions_after": {
+  "shape": [
+   {
+    "computed_at": "str",
+    "created_at": "str",
+    "current": "bool",
+    "details": {
+     "mp_km_last10w": {
+      "after": "int",
+      "before": "int"
+     },
+     "notes": [],
+     "peak_km": {
+      "after": "int",
+      "before": "int"
+     },
+     "sessions_changed": "int",
+     "vdot": {
+      "after": "float",
+      "before": "float"
+     },
+     "weeks": [
+      {
+       "after_km": "int",
+       "before_km": "int",
+       "index": "int",
+       "monday": "str",
+       "phase": "str",
+       "sessions_changed": "int"
+      }
+     ]
+    },
+    "has_overrides": "bool",
+    "id": "int",
+    "kind": "str",
+    "number": "int",
+    "summary": "str"
+   }
+  ],
+  "status": 200,
+  "type": "application/json"
+ },
+ "saved_versions_delete_old": {
+  "shape": {
+   "deleted": "int"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "saved_versions_pruned": {
   "shape": [
    {
     "computed_at": "str",
@@ -15150,7 +15220,7 @@
     "adherence": {
      "count": "int",
      "done": "int",
-     "done_km": "int",
+     "done_km": "float",
      "km_pct": "int",
      "missed": "int",
      "partial": "int",
@@ -15158,7 +15228,7 @@
      "recent": {
       "count": "int",
       "done": "int",
-      "done_km": "int",
+      "done_km": "float",
       "km_pct": "int",
       "missed": "int",
       "partial": "int",
@@ -15293,7 +15363,7 @@
       "adherence": {
        "count": "int",
        "done": "int",
-       "done_km": "int",
+       "done_km": "float",
        "km_pct": "int",
        "missed": "int",
        "partial": "int",

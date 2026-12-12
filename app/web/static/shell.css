@@ -366,6 +366,7 @@ dialog.plan-session-dialog.psd-single {
   box-shadow: inset 3px 0 0 var(--data-amber);
 }
 
+.psd-laps tr.psd-rep-total td { font-weight: 600; }
 .psd-laps td.psd-ok { color: var(--green-text); }
 .psd-laps td.psd-fast { color: var(--amber-text); }
 .psd-laps td.psd-slow { color: var(--red-text); }

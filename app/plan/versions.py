@@ -10,7 +10,8 @@ version, copied into SavedPlan (read by the display). Linear history:
   lost: a rollback can itself be rolled back);
 - schedule changes (drag and drop, workout type) are stored in the
   current version, without creating a version: an update or a restore carries them over.
-Beyond MAX_VERSIONS, the oldest are deleted (never the current version).
+Beyond MAX_VERSIONS, the oldest are deleted (never the current version). Old versions can
+also be deleted by hand, one by one or all at once (the current version is always kept).
 
 The comparison (plan_diff) is on the plan as displayed (changes applied), from
 the current week: km per week, changed workouts, level (VDOT), adaptations.
@@ -76,6 +77,25 @@ def list_versions(db: Session, row: SavedPlan) -> list[dict]:
     rows = (db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id)
             .order_by(SavedPlanVersion.number.desc()).all())
     return [version_dict(v, current.number) for v in rows]
+
+
+def delete_version(db: Session, row: SavedPlan, v: SavedPlanVersion) -> bool:
+    """Delete an old version; False (nothing deleted) if it is the current version."""
+    if v.number == head(db, row).number:
+        return False
+    db.delete(v)
+    db.commit()
+    return True
+
+
+def delete_old(db: Session, row: SavedPlan) -> int:
+    """Delete every version except the current one; returns the number deleted."""
+    current = head(db, row)
+    n = (db.query(SavedPlanVersion)
+         .filter(SavedPlanVersion.plan_id == row.id, SavedPlanVersion.id != current.id)
+         .delete(synchronize_session=False))
+    db.commit()
+    return n
 
 
 def delete_all(db: Session, plan_id: int) -> None:
@@ -182,7 +202,7 @@ def plan_diff(old: dict, new: dict, today: date) -> dict:
     old_meta, new_meta = old["plan"].get("meta") or {}, new["plan"].get("meta") or {}
     diff = {
         "changed": bool(weeks) or bool(parts),
-        "summary": " ; ".join(parts) if parts else "aucun changement",
+        "summary": "; ".join(parts) if parts else "no change",
         "weeks": weeks,
         "sessions_changed": changed_sessions,
         "vdot": {"before": vdot_before, "after": vdot_after},

@@ -4175,27 +4175,6 @@ button.plan-extra-del {
   color: var(--amber-text);
 }
 
-/* adherence to the plan, above the list of weeks */
-/* adherence chips to the right of the "Week by week" title, after a short vertical rule */
-.plan-adherence {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-right: auto;
-  padding-left: 12px;
-  border-left: 1px solid var(--row-border);
-  font-size: var(--fs-sm);
-}
-
-.plan-adherence[hidden] {
-  display: none;
-}
-
-.plan-adherence .help-chips {
-  margin-top: 0;
-}
-
 /* Infobulle maison opaque (tooltip.js) */
 /* Custom tooltip (tooltip.js): same styling as the ⓘ bubbles (.info-bubble) */
 .app-tip {
@@ -5049,7 +5028,7 @@ button.plan-adjust-btn.active strong {
   margin-bottom: 12px;
 }
 
-.plan-weeks-head > .section-label:has(+ .plan-adherence[hidden]) {
+.plan-weeks-head > .section-label {
   margin-right: auto;
 }
 

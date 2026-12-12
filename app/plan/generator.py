@@ -208,6 +208,13 @@ ADJUST_EFFECTS = {
 }
 
 
+# Plan update (build_plan's `previous_quality`): the workout the stored plan had on a day is kept if it
+# still fits, unless the quality level of the week (VDOT of its paces) moved by at least this much
+# (intensity slider, quality workouts run clearly faster / slower than planned): then the day's
+# workout is chosen again for the new level.
+QUALITY_REPICK_VDOT = 0.5
+
+
 def adjust_effect(level: int, frame: WeekFrame) -> tuple[float, float, bool]:
     """(volume factor, VDOT shift of the quality workouts, without 2nd quality) of a level."""
     factor, dv, drop = ADJUST_EFFECTS[max(-2, min(2, int(level or 0)))]
@@ -523,7 +530,7 @@ class _WeekSessions:
                 cap = max(cap, min(budget, free - self.q_min_km))
         w = self._q1(f, quality, target, q_vdot, cap)
         if (w and f.phase == BASE and self.goal in SPEED_GOALS
-                and (f.recovery or f.test or (cap is not None and w["total_km"] > cap))):
+                and (f.recovery or f.test or (cap is not None and w["total_km"] > cap + ss.BUDGET_TOLERANCE_KM))):
             # recovery week or low volume (no MAS workout fits): the shortest workout of the Q1
             # categories; with the alternation setting, hill sprints / strides of the Q2 family
             fallback = quality[1] if self.alternate() and quality[1] else quality[0]
@@ -989,17 +996,49 @@ def _volume_trajectory(*, maintenance: bool, goal: str, race: dict | None, road:
     return frames, traj, volumes, store
 
 
+def _forced_recovery(frames: list[WeekFrame], volumes: list[float | None], recovery_weeks: dict[str, bool] | None,
+                     first_monday: date, offset: int, max_week_km: float | None):
+    """Recovery weeks imposed or removed by the user (`{ISO Monday: bool}`), upcoming weeks only, never in the
+    taper, race week nor test race week. Applied to the skeleton before the long runs and the workouts, so that
+    the week is built exactly like a structural load (or recovery) week: frame flag switched, volume of the
+    trajectory ÷ (or ×) the recovery factor, i.e. the load level of the cycle (week_volumes: a recovery week
+    is the level × the factor). Returns (frames, volumes, {global week: scale}); the frozen trajectory keeps
+    the structural values (divide by the scale to store)."""
+    scale: dict[int, float] = {}
+    if not recovery_weeks:
+        return frames, volumes, scale
+    frames, volumes = list(frames), list(volumes)
+    factor = tuning.get("recovery_week_factor")
+    for g in range(offset, len(frames)):
+        f = frames[g]
+        forced = recovery_weeks.get((first_monday + timedelta(weeks=g - offset)).isoformat())
+        if forced is None or forced == f.recovery or f.taper_step is not None or f.race_week or f.test:
+            continue
+        frames[g] = replace(f, recovery=forced)
+        scale[g] = factor if forced else 1 / factor
+        if volumes[g] is not None:
+            v = volumes[g] * scale[g]
+            if max_week_km and not forced:  # a load week never exceeds the user's cap
+                v = min(v, max(max_week_km, volumes[g]))
+                scale[g] = v / volumes[g] if volumes[g] else scale[g]
+            volumes[g] = round(v, 1)
+    return frames, volumes, scale
+
+
 def _long_runs_and_volumes(frames: list[WeekFrame], volumes: list[float | None], traj: dict | None, store: bool,
                            profiles: list[dict], *, maintenance: bool, goal: str, level: str, road: RoadGoal | None,
                            level_vdot: float, vdot: float, runs: int, template: dict[int, str], q_share: float,
                            offset: int, spec_start: int, longest_recent_run_km: float | None,
-                           max_week_km: float | None):
+                           max_week_km: float | None, scale: dict[int, float] | None = None):
     """Long runs (safety rule), then volumes capped by what the runs allow; a new trajectory stores them.
     Returns (frames, volumes, long run distances, long run plan, marathon-pace scale). The frames lose the
     test races that are too long compared with the recent runs."""
     # long runs (safety rule), then volume capped by what the runs allow
     # frozen long runs are recomputed when the cap changes the volumes
     frozen_long = None if store or not traj or max_week_km else traj["long_runs"]
+    scale = scale or {}
+    if frozen_long and scale:  # recovery imposed / removed: the long run of the week is recomputed
+        frozen_long = [None if g in scale else km for g, km in enumerate(frozen_long)]
     past_long = (traj or {}).get("past_long_runs")
     # longest easy run: 25 % of volume, more at 3 runs for a short road race
     easy_share = road.easy_max_share(runs, tuning.get("easy_max_share")) if road else tuning.get("easy_max_share")
@@ -1029,8 +1068,9 @@ def _long_runs_and_volumes(frames: list[WeekFrame], volumes: list[float | None],
     if frozen_long is None:  # long runs realigned on the final volumes
         kms = long_kms(frames)
     if traj:
-        if store:
-            traj["volumes"] = volumes
+        if store:  # structural values (recovery imposed / removed: scale undone)
+            traj["volumes"] = [round(v / scale[g], 1) if g in scale and v is not None else v
+                               for g, v in enumerate(volumes)]
             traj["long_runs"] = [traj["long_runs"][g] if g < offset else kms[g] for g in range(len(frames))]
         # past weeks: frozen distances (for the content of the runs placed at D-14 / D-7)
         kms = [traj["long_runs"][g] if g < offset else kms[g] for g in range(len(frames))]
@@ -1089,6 +1129,8 @@ class _PlanBuild:
     race_fraction: float | None = None
     q3_day: int | None = None
     max_week_km: float | None = None
+    quality_shift: float = 0.0
+    previous_quality: dict[str, dict] | None = None
 
     def __post_init__(self) -> None:
         """Frames, volumes, long runs and workout picker of the whole preparation (before the weeks)."""
@@ -1125,6 +1167,8 @@ class _PlanBuild:
             trajectory=self.trajectory, level_vdot=self.level_vdot, runs=self.runs, ambition_vdot=self.ambition_vdot,
             endurance_now=self.endurance_now, race_fraction=self.race_fraction, max_week_km=self.max_week_km, prior_km=self.prior_km,
             capacity_km=self.capacity_km, longest_recent_run_km=self.longest_recent_run_km, target_vdot=self.target_vdot)
+        self.frames, self.volumes, self.recovery_scale = _forced_recovery(
+            self.frames, self.volumes, self.recovery_weeks, self.first_monday, self.offset, self.max_week_km)
         self.spec_start = specific_start(self.frames)
         if not self.target_s and self.target_vdot and self.race_km:
             self.target_s = race_time_s(self.target_vdot, self.race_km)
@@ -1136,7 +1180,8 @@ class _PlanBuild:
         self.frames, self.volumes, self.kms, self.long_plan, self.mp_scale = _long_runs_and_volumes(
             self.frames, self.volumes, self.traj, self.store, self.profiles, maintenance=self.maintenance, goal=self.goal, level=self.level, road=self.road,
             level_vdot=self.level_vdot, vdot=self.vdot, runs=self.runs, template=self.template, q_share=self.q_share, offset=self.offset,
-            spec_start=self.spec_start, longest_recent_run_km=self.longest_recent_run_km, max_week_km=self.max_week_km)
+            spec_start=self.spec_start, longest_recent_run_km=self.longest_recent_run_km, max_week_km=self.max_week_km,
+            scale=self.recovery_scale)
         self.picker = _WeekSessions(self.goal, self.level, self.frames, None, self.road, self.level_vdot, self.template,
                                {g for g, run in enumerate(self.long_plan) if run and run.rp_km},
                                {g for g, run in enumerate(self.long_plan) if run and run.mp_km})
@@ -1341,14 +1386,11 @@ class _PlanBuild:
         # that of the week if it is set, otherwise that of the plan
         upcoming = g >= self.offset and not stub
         level_g = (self.week_adjust or {}).get(monday.isoformat(), self.adjust) if upcoming else 0
-        # recovery week moved (user setting): volume and workouts of a recovery week
-        forced = (self.recovery_weeks or {}).get(monday.isoformat()) if upcoming else None
-        recovery_factor = 1.0
-        if forced is not None and f.taper_step is None and not f.race_week and not f.test and forced != f.recovery:
-            recovery_factor = tuning.get("recovery_week_factor") if forced else 1 / tuning.get("recovery_week_factor")
-            f = replace(f, recovery=forced)
+        # recovery week imposed / removed (user setting): already in the frame and the volume (_forced_recovery);
+        # a realigned week (shift_weeks) takes the content of `src`, the setting of its own Monday applies
+        if src != g and g in self.recovery_scale:
+            f = replace(f, recovery=self.frames[g].recovery)
         vol_factor, dv, drop_q2 = adjust_effect(level_g, f) if level_g else (1.0, 0.0, False)
-        vol_factor *= recovery_factor
         is_load = not (f.recovery or f.taper_step is not None or f.race_week or f.test or stub)
         slots, specials = self.calendar.week_slots(monday, self.wk["profile"]["template"], f.test)
         # reduced number of quality workouts (plan setting): -1 without 2nd quality, -2 without quality
@@ -1356,6 +1398,11 @@ class _PlanBuild:
         drop_q2 = drop_q2 or (upcoming and self.quality_delta <= -1)
         if dv:
             q_vdot = round(q_vdot + dv, 1)
+        shift = self.quality_shift if upcoming else 0.0
+        if f.taper_step is not None or f.race_week:
+            shift = min(shift, 0.0)  # never harder during the taper and race week
+        if shift:
+            q_vdot = round(q_vdot + shift, 1)
         # slider -2 or 1 quality chosen: a single quality this week (full budget)
         self.picker.has_q2 = base_has_q2 and not drop_q2
         self.week_extra_easy[0] = 1 if drop_q2 and base_has_q2 else 0
@@ -1462,6 +1509,13 @@ class _PlanBuild:
                 "total_text": f"{self.race['distance_km']:g} km" if self.race.get("distance_km") else "",
             })
 
+    def _prefer_stored(self, day: date, q_vdot: float, stub: bool) -> None:
+        """Workouts of the stored plan on `day` kept by the rotation if they still fit (plan update,
+        see `previous_quality`); none if the week's quality level moved by QUALITY_REPICK_VDOT or more."""
+        stored = None if stub else (self.previous_quality or {}).get(day.isoformat())
+        keep = stored and abs(stored["q_vdot"] - q_vdot) < QUALITY_REPICK_VDOT - 1e-6
+        self.picker.rotation.prefer = set(stored["ids"]) if keep else set()
+
     def _place_sessions(self, slots, specials, f, *, quality, target, q_vdot, stub, monday, src, vol_factor,
                         q3_day):
         """Quality workouts, long run and test race of the week first (the easy runs complete the volume);
@@ -1477,6 +1531,7 @@ class _PlanBuild:
         q2_dropped = False
         for d, kind in sorted(slots.items()):
             view = None
+            self._prefer_stored(monday + timedelta(days=d), q_vdot, stub)
             if d in specials:
                 j = (self.race_date - (monday + timedelta(days=d))).days
                 picked = self.special_session(specials[d], j, q_vdot)
@@ -1514,6 +1569,7 @@ class _PlanBuild:
             days[d].append(view)
             planned_km += view["total_km"]
         if q3_day is not None:
+            self._prefer_stored(monday + timedelta(days=q3_day), q_vdot, stub)
             picked = self.picker.q3(f, quality, target, q_vdot, budget, free,
                                q1_km + (q2_w["total_km"] if q2_w else 0.0), [q1_w, q2_w])
             view = self.view_of(picked[0], picked[1], q_vdot) if picked else None
@@ -1523,6 +1579,7 @@ class _PlanBuild:
                 planned_km += view["total_km"]
             else:
                 slots[q3_day] = "E"  # no room: becomes an easy run again
+        self.picker.rotation.prefer = set()
         # low volume: the dated easy runs (strides) are skipped if the week already overflows
         for d in sorted((d for d in specials if days[d] and days[d][0]["kind"] == "E"), reverse=True):
             if planned_km <= target * (1 + OVERFILL_TOLERANCE):
@@ -1554,7 +1611,7 @@ class _PlanBuild:
         # the recomputation of a frozen plan finds exactly the same workouts (a volume brought down to
         # the achievable then rounded would shorten easy runs and long runs at each recomputation)
         if self.store and self.traj and not stub and not self.road:
-            self.traj["volumes"][g] = round(target / vol_factor - moved_adj, 1)
+            self.traj["volumes"][g] = round((target / vol_factor - moved_adj) / self.recovery_scale.get(g, 1.0), 1)
 
         return target
 
@@ -1619,8 +1676,9 @@ def build_plan(**kwargs) -> dict:
     `adjust`: intensity slider -2..+2 (see ADJUST_EFFECTS), upcoming weeks only.
     `week_adjust`: slider specific to some weeks `{ISO Monday: -2..+2}`, instead of `adjust`.
     `recovery_weeks`: recovery week imposed `{ISO Monday: True}` or removed `{ISO Monday: False}`,
-    even against the structure (scheduling constraints); volume ×/÷ RECOVERY_FACTOR, workouts
-    of a recovery week. Never during the taper, race week nor test race week.
+    even against the structure (scheduling constraints): the week is then built exactly like a structural
+    recovery (or load) week: volume ×/÷ the recovery factor, long run and workouts (_forced_recovery).
+    Never during the taper, race week nor test race week.
     `maintenance_weeks`: duration of the maintenance cycle (MAINTENANCE_WEEKS by default);
     `maintenance_km`: its weekly volume, frozen at save time (otherwise recent volume).
     `shift_weeks`: realignment after missed workouts (ISO Mondays): from this
@@ -1647,7 +1705,11 @@ def build_plan(**kwargs) -> dict:
     their guides; deduced from `target_vdot` otherwise). `bike_easy`: easy runs done by bike.
     `hours_per_week`: target running + cycling training time; free days are
     completed by endurance rides. `week_offset`: weeks already elapsed when
-    recomputing the rest of a saved plan. `race=None`: maintenance plan (see header)."""
+    recomputing the rest of a saved plan. `race=None`: maintenance plan (see header).
+    `quality_shift`: VDOT added to the quality paces of the upcoming weeks (quality workouts run
+    clearly faster / slower than planned, see app.plan.quality_shift); never positive in the taper and
+    race week. `previous_quality`: quality workouts of the stored plan, `{ISO date: {"ids": [...],
+    "q_vdot": x}}` (plan update): kept on their day while they still fit the week (see QUALITY_REPICK_VDOT)."""
     return _PlanBuild(**kwargs).run()
 
 

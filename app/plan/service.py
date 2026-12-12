@@ -16,6 +16,7 @@ from app.fitness.activity_types import RIDE_TYPES, RUN_TYPES
 from app.fitness.cache import fitness_reference, training_history
 from app.fitness.coach_analysis import intensity_needs
 from app.fitness.history import recent_running
+from app.fitness.laps_cache import get_or_fetch_laps
 from app.fitness.run_type import run_type_info
 from app.fitness.vdot import vdot_from_mas, mas_kmh, vo2max_leger
 from app.goals.service import upcoming_events
@@ -198,6 +199,8 @@ def _plan_payload(
     race_pct: float | None = None,
     max_week_km: float | None = None,
     adapt_easy: bool = True,
+    quality_shift: float = 0.0,
+    previous_quality: dict[str, dict] | None = None,
 ) -> dict:
     """Plan towards the race `event_id` (Goals tab calendar) or, if `race_date`
     is given, towards a manually entered race (date + distance, optional text target `race_target`
@@ -219,7 +222,8 @@ def _plan_payload(
     layout (app.plan.week_layout). `endurance_pct`: share of MAS sustainable today over the
     distance (%), set by the user; None: predicted from the last weeks
     (app.fitness.endurance). `race_pct`: share of MAS targeted on race day (%), set by
-    the user instead of that of the distance (target MAS, estimate, race pace)."""
+    the user instead of that of the distance (target MAS, estimate, race pace). `quality_shift`,
+    `previous_quality`: plan update (see build_plan)."""
     today = today or date.today()
     race_end = race_pct / 100 if race_pct else None
     base = base_payload(db, today)
@@ -323,6 +327,8 @@ def _plan_payload(
         endurance_now=endurance["value"] if endurance else None,
         race_fraction=race_end if race is not None else None,
         max_week_km=max_week_km,
+        quality_shift=quality_shift,
+        previous_quality=previous_quality,
     )
     estimate = success_estimate(
         goal=goal, distance_km=distance, target_s=target_s, current_vdot=current_vdot,
@@ -422,4 +428,11 @@ def attach_done(db: Session, plan: dict, today: date) -> None:
             day["strength_done"] = strength.get(day["date"], [])
             day["past"] = day["date"] < today.isoformat()
         week["done_km"] = round(sum(r["distance_km"] for d in week["days"] for r in d["done"] if r["sport"] == "run"))
-    tracking.attach_tracking(plan, today)  # workout by workout: planned vs done, adherence
+    # workout by workout: planned vs done (quality: km at pace, from the watch laps), adherence
+    tracking.attach_tracking(plan, today, lambda run_id: _laps(db, run_id))
+
+
+def _laps(db: Session, activity_id: int) -> list[dict] | None:
+    """Watch laps of a run (cache, downloaded once otherwise); None if unavailable."""
+    activity = db.get(Activity, activity_id)
+    return get_or_fetch_laps(activity, db) if activity is not None else None

@@ -842,7 +842,7 @@ function planWeekSettingsControl(weekEl, w, data) {
     const auto = forced === undefined ? (w.recovery_week ? "yes" : "no") : "according to the structure";
     planFillSelect(recSelect, [["", `Auto (${auto})`], ["1", "Yes (−20 %)"], ["0", "No"]],
       forced === undefined ? "" : forced ? "1" : "0");
-    recSelect.title = "Moves the recovery weeks according to your constraints: volume −20 % and lighter workouts, or normal load week.";
+    recSelect.title = "Moves the recovery weeks according to your constraints: volume −20 %, shorter long run and lighter workouts, or a normal load week (volume, long run and workouts of a load week).";
     recSelect.addEventListener("change", () =>
       planSend("PUT", "/week", { monday: w.monday, recovery: recSelect.value === "" ? null : recSelect.value === "1" }));
     rec.appendChild(recSelect);

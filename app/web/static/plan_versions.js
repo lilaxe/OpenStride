@@ -1,6 +1,7 @@
 // Plan tab, saved plan: versions. List (linear history, 20 kept), read-only view of an
 // old version with its comparison to the current version (km per week,
-// changed workouts), and restoring a version (creates a new version, a copy of the old one).
+// changed workouts), restoring a version (creates a new version, a copy of the old one) and
+// deleting old versions (one, or all but the current one).
 // Uses el(), planDate(), planDateTime() (plan.js), planApi(), planPanelClose(),
 // planPanelToken(), planFmtDelta() (plan_edit.js), planRun(), planPanelLoading() (plan_loading.js).
 
@@ -35,14 +36,59 @@ async function planRenderVersions(panel) {
     el("span", "ib-title", "Version history"),
     el("span", "ib-row", "Created at each confirmed update or rollback"),
     el("span", "ib-row", "Restoring creates a new version: nothing is lost"),
+    el("span", "ib-row", "Old versions can be deleted (the current version is always kept)"),
     el("span", "ib-note", "Last 20 versions kept."),
   );
   title.appendChild(planInfoBubble(info));
   panel.replaceChildren(title);
+  planSetVersionsCount(versions.length);
   const list = el("ul", "plan-versions");
   versions.forEach((v) => list.appendChild(planVersionItem(panel, v)));
   panel.appendChild(list);
-  panel.appendChild(planPanelClose(panel));
+  const actions = el("div", "plan-panel-actions");
+  if (versions.length > 1) actions.appendChild(planDeleteOldButton(panel, versions.length - 1));
+  actions.appendChild(planPanelClose(panel));
+  panel.appendChild(actions);
+}
+
+// "Versions (n)" button and the loaded plan kept in step after a deletion.
+function planSetVersionsCount(n) {
+  if (planLastData && planLastData.saved) planLastData.saved.versions_count = n;
+  PLAN_VERSIONS_BTN.textContent = `Versions (${n || 1})`;
+}
+
+function planDeleteOldButton(panel, n) {
+  const btn = el("button", "wk-secondary", "Delete old versions");
+  btn.type = "button";
+  btn.title = "Deletes every version except the current one";
+  btn.addEventListener("click", async () => {
+    if (!(await appConfirm(`Delete the ${n} old version${n > 1 ? "s" : ""}? Only the current version is kept. This cannot be undone.`,
+      { title: "Delete old versions", ok: "Delete", danger: true }))) return;
+    try {
+      await planApi("DELETE", "/versions");
+    } catch (e) {
+      appAlert(`Failed: ${e.message}`);
+    }
+    await planRenderVersions(panel);
+  });
+  return btn;
+}
+
+function planDeleteVersionButton(panel, v) {
+  const btn = el("button", "wk-secondary", "Delete");
+  btn.type = "button";
+  btn.title = "Deletes this version from the history (the current version is not affected)";
+  btn.addEventListener("click", async () => {
+    if (!(await appConfirm(`Delete version ${v.number} (${v.kind} of ${planDateTime(v.created_at)})? This cannot be undone.`,
+      { title: `Delete version ${v.number}`, ok: "Delete", danger: true }))) return;
+    try {
+      await planApi("DELETE", `/versions/${v.id}`);
+    } catch (e) {
+      appAlert(`Failed: ${e.message}`);
+    }
+    await planRenderVersions(panel);
+  });
+  return btn;
 }
 
 function planVersionItem(panel, v) {
@@ -60,7 +106,7 @@ function planVersionItem(panel, v) {
     view.type = "button";
     view.title = "Shows this version and its differences with the current version, without modifying anything";
     view.addEventListener("click", () => planViewVersion(panel, v));
-    actions.append(view, planRestoreButton(panel, v));
+    actions.append(view, planRestoreButton(panel, v), planDeleteVersionButton(panel, v));
     li.appendChild(actions);
   }
   li.appendChild(el("div", "plan-version-summary", v.summary));
@@ -118,7 +164,7 @@ async function planViewVersion(panel, v) {
   panel.appendChild(planVersionWeeks(view));
 
   const actions = el("div", "plan-panel-actions");
-  actions.append(planRestoreButton(panel, v), planBackButton(panel), planPanelClose(panel));
+  actions.append(planRestoreButton(panel, v), planDeleteVersionButton(panel, v), planBackButton(panel), planPanelClose(panel));
   panel.appendChild(actions);
 }
 

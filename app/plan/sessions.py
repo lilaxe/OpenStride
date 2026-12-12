@@ -114,13 +114,24 @@ def light_warmup(workout: dict) -> dict:
     return {**workout, "blocks": blocks}
 
 
+# Margin over the quality budget of a week (`max_km` of Rotation.pick): a workout up to this many km over
+# the budget still fits. Without it, a budget a few hundred metres lower (long run +0.5 km, pace
+# re-estimated) drops the workout to the next smaller variant, 2-3 km shorter.
+BUDGET_TOLERANCE_KM = 1.0
+
+
 class Rotation:
-    """Rotate the workouts of the same pool so as not to repeat the same one every week."""
+    """Rotate the workouts of the same pool so as not to repeat the same one every week.
+
+    `prefer`: workout ids to keep if they are still possible (set by the generator for the day being
+    built: the workout the stored plan had that day, see build_plan's `previous_quality`). A plan update
+    then only changes a workout when it no longer fits, instead of re-ranking the whole pool."""
 
     def __init__(self):
         self.used: dict[str, int] = {}  # per structure (dosed variants) or library id
         self.used_variant: dict[str, int] = {}  # per exact variant (rep length x number of reps)
         self.light = False  # low-volume week: short warm-up / cool-down (set by the generator)
+        self.prefer: set[str] = set()
 
     @staticmethod
     def key(workout: dict) -> str:
@@ -145,15 +156,22 @@ class Rotation:
         marathon (race) pace are within MP_TOLERANCE_KM of `goal` (or the closest if
         none), usage only deciding between them; `max_over`: first discards those that
         exceed `goal` by more than `max_over` km (if any remain); `shortest`: the shortest
-        (recovery week); `max_km`: only workouts of at most `max_km` km in total (the
-        shortest if none), quality budget of the week."""
+        (recovery week); `max_km`: only workouts of at most `max_km` (+ BUDGET_TOLERANCE_KM) km in
+        total (the shortest if none), quality budget of the week. A workout of `prefer` that passes
+        these filters is taken first."""
         if not candidates:
             return None
         rendered = [render_workout(light_warmup(w) if self.light else w, vdot, race_pace) for w in candidates]
         if max_km is not None:
-            rendered = ([w for w in rendered if w["total_km"] <= max_km]
+            rendered = ([w for w in rendered if w["total_km"] <= max_km + BUDGET_TOLERANCE_KM]
                         or [min(rendered, key=lambda w: w["total_km"])])
-        if shortest:
+        kept = [w for w in rendered if w["id"] in self.prefer]
+        if kept and metric in ("mp_km", "rp_km") and max_over is not None:
+            intensity = race_intensity if metric == "rp_km" else "marathon"
+            kept = [w for w in kept if pace_km(w, intensity) <= goal + max_over]
+        if kept:
+            best = kept[0]
+        elif shortest:
             best = min(rendered, key=lambda w: (w["total_km"], self.used.get(self.key(w), 0)))
         elif metric in ("mp_km", "rp_km"):
             intensity = race_intensity if metric == "rp_km" else "marathon"
