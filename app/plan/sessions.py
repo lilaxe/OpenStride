@@ -125,13 +125,21 @@ class Rotation:
 
     `prefer`: workout ids to keep if they are still possible (set by the generator for the day being
     built: the workout the stored plan had that day, see build_plan's `previous_quality`). A plan update
-    then only changes a workout when it no longer fits, instead of re-ranking the whole pool."""
+    then only changes a workout when it no longer fits, instead of re-ranking the whole pool.
+
+    Pool spanning several categories (a Tuning cell such as "VO2max / MAS + Threshold"): the categories
+    alternate, the least recently used first, then the structure within it. Ranking on structures
+    alone ran through every short MAS format (30/30, 45/45, 200 m, 400 m: the same stimulus) before
+    the first threshold workout."""
 
     def __init__(self):
         self.used: dict[str, int] = {}  # per structure (dosed variants) or library id
         self.used_variant: dict[str, int] = {}  # per exact variant (rep length x number of reps)
         self.light = False  # low-volume week: short warm-up / cool-down (set by the generator)
         self.prefer: set[str] = set()
+        self.picks = 0  # picks made, clock of `category_last`
+        self.category_last: dict[str, int] = {}  # category -> pick number of its last use
+        self._undo: list[tuple[str | None, int | None, int]] = []  # (category, previous last use, picks) of each pick
 
     @staticmethod
     def key(workout: dict) -> str:
@@ -142,10 +150,20 @@ class Rotation:
         """Cancel the usage of a workout finally not placed."""
         self.used[self.key(workout)] -= 1
         self.used_variant[workout["id"]] -= 1
+        if self._undo and self._undo[-1][0] == workout.get("category"):
+            category, previous, self.picks = self._undo.pop()
+            if previous is None:
+                self.category_last.pop(category, None)
+            else:
+                self.category_last[category] = previous
 
     def _rank(self, w: dict, gap: float) -> tuple:
         """Least used structure, then (km gap within the km) the least used variant, then the closest."""
         return (self.used.get(self.key(w), 0), int(gap), self.used_variant.get(w["id"], 0), gap)
+
+    def _category_rank(self, w: dict) -> int:
+        """Least recently used category first (-1: never used)."""
+        return self.category_last.get(w.get("category"), -1)
 
     def pick(self, candidates: list[dict], vdot: float, goal: float = 0.0, *, shortest: bool = False,
              metric: str = "total_km", race_pace: RacePace | None = None,
@@ -185,9 +203,13 @@ class Rotation:
             close = [w for w in rendered if gaps[w["id"]] <= limit]
             best = min(close, key=lambda w: self._rank(w, gaps[w["id"]]))
         else:
-            best = min(rendered, key=lambda w: self._rank(w, abs(w["total_km"] - goal)))
+            best = min(rendered, key=lambda w: (self._category_rank(w), *self._rank(w, abs(w["total_km"] - goal))))
         self.used[self.key(best)] = self.used.get(self.key(best), 0) + 1
         self.used_variant[best["id"]] = self.used_variant.get(best["id"], 0) + 1
+        category = best.get("category")
+        self._undo = [*self._undo[-7:], (category, self.category_last.get(category), self.picks)]
+        self.picks += 1
+        self.category_last[category] = self.picks
         return best
 
 
