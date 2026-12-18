@@ -26,7 +26,8 @@ from app.fitness.coach_settings import bike_suggestions
 from app.fitness.cross_training import cross_training as compute_cross_training
 from app.fitness.footing_heat import footing_heat
 from app.fitness.evolution import long_term_evolution
-from app.fitness.level import current_level, with_level_mas
+from app.fitness.running_tolerance import running_tolerance
+from app.fitness.level import current_level, level_history, with_level_mas
 from app.fitness.period import clamp_weeks, period_start
 from app.fitness.records import best_vdot, get_records
 from app.fitness.training_status import estimate_vo2max, training_status
@@ -94,6 +95,7 @@ def get_coach_analysis(weeks: int = DEFAULT_WEEKS) -> dict:
         cross_training = compute_cross_training(runs, rides, hikes, now, weeks)
         paces_block = _training_paces_block(records_data)
         training_load_history = _training_load_history(db, now, weeks)
+        tolerance = running_tolerance(db, now.date(), weeks)
         acwr_explainer = _acwr_explainer(training_load_history[-1] if training_load_history else None)
         combined_load_history = _combined_load_history(db, now, weeks, zone_time)
         hr_gap = _blank_weeks_without_hr(db, combined_load_history)
@@ -101,6 +103,7 @@ def get_coach_analysis(weeks: int = DEFAULT_WEEKS) -> dict:
         # only the VO2max curve follows the selected period.
         # MAS / Léger: reference level of the app (same values as plan, prediction, Workouts)
         vo2max = with_level_mas(estimate_vo2max(db, now, weeks), current_level(db, now.date()))
+        _add_level_series(db, now.date(), vo2max)
         status = training_status(vo2max, combined_load_history[-1] if combined_load_history else None)
         status_history = _training_status_history(db, now, weeks, zone_time)
         # easy runs against temperature, over 2 years (independent of the slider, see app.fitness.footing_heat)
@@ -123,6 +126,7 @@ def get_coach_analysis(weeks: int = DEFAULT_WEEKS) -> dict:
             "training_paces": paces_block,
             "half_projection": records_data.get("prediction"),
             "training_load_history": training_load_history,
+            "running_tolerance": tolerance,
             "acwr_explainer": acwr_explainer,
             "combined_load_history": combined_load_history,
             "environment": environment,
@@ -135,7 +139,7 @@ def get_coach_analysis(weeks: int = DEFAULT_WEEKS) -> dict:
             "evolution": evolution,
             "training_status": status,
             "training_status_history": status_history,
-            "goal": {"mode": mode.key, "mode_label": mode.label, "upcoming_events": upcoming_events(db)},
+            "goal": {"mode": mode.key, "mode_label": mode.label, "upcoming_events": upcoming_events(db, limit=10)},
         }
     finally:
         db.close()
@@ -298,6 +302,17 @@ def _zone_distribution(runs: list[Activity], zone_time: _ZoneTimer | None, now: 
         "hard_pct": round(hard_pct, 1),
         "verdict": verdict,
     }
+
+
+def _add_level_series(db: Session, today: date, vo2: dict) -> None:
+    """Reference level (VDOT, MAS, Léger VO2max) at each point of the VO2max curve: the Analysis tile
+    can draw any of the four (app.fitness.level.level_history)."""
+    series = vo2.get("series") or []
+    if not series:
+        return
+    levels = level_history(db, today, [date.fromisoformat(p["week_ending"]) for p in series])
+    for point, level in zip(series, levels, strict=True):
+        point.update(level or {"vdot": None, "mas": None, "leger": None})
 
 
 # --- Training load ----------------------------------------------------------------------

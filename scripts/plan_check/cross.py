@@ -1,6 +1,7 @@
-"""Random plan crosscheck report: `cross.py N SEED EXAMPLES [KINDS [DETAIL ...]]`.
+"""Random plan crosscheck report: `cross.py N SEED EXAMPLES [KINDS [DETAIL ...]] [--trail]`.
 
-The invariants live in `invariants.py` (also run by `tests/plan/test_crosscheck.py`).
+The invariants live in `invariants.py` (also run by `tests/plan/test_crosscheck.py`); with `--trail`, the trail
+races of `trail_invariants.py` (`tests/plan/test_trail_crosscheck.py`).
 """
 
 import collections
@@ -12,7 +13,11 @@ from pathlib import Path
 
 sys.path.insert(0, ".")  # the `app` package of the current directory
 sys.path.insert(1, str(Path(__file__).resolve().parent))
-from invariants import TODAY, build, check, random_params
+if "--trail" in sys.argv:  # trail races XS-XXL (V2-3.9): trail_invariants.py instead of the road invariants
+    sys.argv.remove("--trail")
+    from trail_invariants import TODAY, build, check, random_params
+else:
+    from invariants import TODAY, build, check, random_params
 
 today = TODAY
 
@@ -38,7 +43,7 @@ def main(argv):
             errs[type(e).__name__ + ": " + str(e)[:100]].append(P)
             continue
         n += 1
-        n_qd1 += P["qd"] == 1
+        n_qd1 += P.get("qd") == 1
         for k, m in check(P, p, race):
             viol[k].append((m, P))
     print("plans ok", n, "errors", sum(len(x) for x in errs.values()))

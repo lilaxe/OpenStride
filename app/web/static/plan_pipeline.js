@@ -1,7 +1,7 @@
 // Help › Plan: "How the plan is computed". This file renders the reference parts that are data-driven:
 //   - the horizontal flowchart of the 7 stages (Macro phases → Week budget → Week training needs → Workout
-//     structure selection → Workout dosing → Assembly → Plan check) and the Updates box: above each stage the data that feeds it (blue, as the "your data" bullets), below it the
-//     assumptions (amber, as the "assumption" bullets) and the sources (neutral, linked to plan_sources.js
+//     structure selection → Workout dosing → Assembly → Plan check) and the Updates box: above each stage the data that feeds it (blue, as the "your data" bullets), below it its
+//     inputs / outputs (`in`, `out`), then the assumptions (amber, as the "assumption" bullets) and the sources (neutral, linked to plan_sources.js
 //     when listed). A stage opens its block in the page (index.html, #pp-stage-N), which holds the text;
 //   - the Glossary (single place where every term of the Help › Plan is defined), the dosing table and the
 //     load index B (slots of the stage 5 block), the limits;
@@ -14,42 +14,56 @@
 const PLAN_PIPELINE_STAGES = [
   {
     name: "Macro phases", sub: "phases, volume",
+    in: ["recent volume, capacity", "race date, target time", "runs / wk"],
+    out: ["phase per week", "recovery weeks", "km / wk trajectory"],
     data: ["recent volume", "recoverable capacity", "race date", "target time", "runs per week"],
     assume: ["phase proportions", "+12 % / +5 % per week", "recovery week −20 %", "peak set by target time", "ramp smoothing"],
     sources: ["Pfitzinger & Douglas", "Daniels", "Hansons", "Mujika & Padilla 2000", "Bosquet 2007"],
   },
   {
     name: "Week budget", sub: "capacity, budgets", back: "capacity of a week bounds the volume trajectory (stage 1)",
+    in: ["week km, phase", "runs, qualities / wk", "longest run"],
+    out: ["long run km", "quality slots + budget", "easy-run envelope"],
     data: ["runs per week", "longest run", "quality workouts per week"],
     assume: ["long run 30-40 % and ≤ 110 % of the longest of 4 weeks", "capacity = minimums + caps", "easy-run caps"],
     sources: ["Garmin-RUNSAFE"],
   },
   {
     name: "Week training needs", sub: "domain + dose per slot",
+    in: ["quality slots", "goal × phase", "level, pace ramp"],
+    out: ["per slot: domain", "role, target dose"],
     data: ["goal", "level class", "pace ramp", "test races option"],
     assume: ["emphasis per goal × phase", "dose ramp, level factors 0.7 / 0.85 / 1", "recovery × 0.65, taper: no dose window", "race-pace totals"],
     sources: ["Daniels", "Pfitzinger", "Hansons", "McMillan", "Mujika & Padilla 2000"],
   },
   {
     name: "Workout structure selection", sub: "valid for the domain",
+    in: ["need: domain, dose", "budget → work target", "structures used"],
+    out: ["structure per slot", "closest on work km"],
     data: ["structures already used", "mix alternatives per week"],
     assume: ["domain-valid rep lengths", "rotation, no repeat within 2 weeks", "short → long reps with the phase"],
     sources: ["Daniels", "Billat 2001", "Norwegian method", "Casado 2021-2022"],
   },
   {
     name: "Workout dosing", sub: "reps, length, pace",
+    in: ["structure, dose", "paces (VDOT / MAS)", "slot budget"],
+    out: ["reps × length @ pace", "recovery, warm-up", "work / total km, load B"],
     data: ["VDOT / MAS", "paces", "km budget", "target time"],
     assume: ["dose ranges per domain", "usual rep values", "recovery rules", "10 % / 8 % of weekly volume caps", "load index B"],
     sources: ["Daniels", "Hansons", "Norwegian method", "ranges are inferences"],
   },
   {
     name: "Assembly", sub: "placement, easy runs", back: "volume a week cannot carry lowers the trajectory (stage 1)",
+    in: ["long run, workouts", "week layout", "RPE, recovery data"],
+    out: ["days of the week", "long-run format", "easy runs (function, km)"],
     data: ["week layout", "perceived effort (RPE)", "recent runs", "recovery data"],
     assume: ["easy-run functions and caps", "long-run formats", "heavy-week softening", "last days"],
     sources: ["Foster 2001", "Pfitzinger", "Hansons"],
   },
   {
     name: "Plan check", sub: "invariants, estimate",
+    in: ["generated plan", "current level"],
+    out: ["warnings", "success estimate"],
     data: ["generated plan", "current level"],
     assume: ["thresholds of the invariants", "estimate factors"],
     sources: ["internal quality control", "estimate factors are inferences"],
@@ -69,7 +83,8 @@ const PLAN_PIPELINE_LOOPS = [
 // Sources of the Help › Plan list: link when the name starts with the key
 function planPipelineSourceLink(label) {
   const lists = [typeof PLAN_SOURCES_MARATHON !== "undefined" ? PLAN_SOURCES_MARATHON : [],
-    typeof PLAN_SOURCES_ROAD !== "undefined" ? PLAN_SOURCES_ROAD : []];
+    typeof PLAN_SOURCES_ROAD !== "undefined" ? PLAN_SOURCES_ROAD : [],
+    typeof PLAN_SOURCES_TRAIL !== "undefined" ? PLAN_SOURCES_TRAIL : []];
   const key = label.replace(/ \d{4}.*$/, "").split(" & ")[0].toLowerCase();
   const hit = lists.flat().find((s) => s.url && s.name.toLowerCase().includes(key));
   if (!hit) return el("span", "pp-src-name", label);
@@ -183,6 +198,24 @@ const PLAN_PIPELINE_GLOSSARY = [
   ["Marathon pace blocks", "Long-run format of the marathon: 45 % aerobic endurance, a first block at marathon pace, 20 % aerobic endurance, a second block at marathon pace to finish (6 → 19 km at marathon pace).", ["marathon pace blocks"]],
   ["Threshold blocks", "Long-run format with blocks of about 2 km at threshold, 500 m jogged in between; occasional, never for beginners.", ["threshold blocks"]],
   ["Goal-pace blocks", "Long-run format with short blocks at the goal race pace in the second half (5 km about 0.5 km, 10 km about 1 km, half about 2 km).", ["goal-pace blocks"]],
+  ["A / B / C race (priority)", "Role of a race in the season: A = main goal (full peak and taper), B = secondary (mini-taper, no full peak), C = run as a workout at controlled effort, no taper. Asked for every race in Races.", []],
+  ["Back-to-back (weekend)", "Trail long-effort format: a long run, then a second long day the next day at 60 % of its duration (e.g. 5 h + 3 h), on tired legs; in the last big weeks of the specific block. Not the same as hard days on consecutive days (flagged by the layout).", []],
+  ["Big descent", "Week with one outing carrying at least half of the race D- (long run or downhill session): a primer 10-12 weeks before the race, then every 3 weeks, none in the last 14 days (21 for XL-XXL).", ["big descent", "big-descent"]],
+  ["Coverage (vertical)", "D+ the sessions place with the means of their days (terrain profile) divided by the D+ the race asks for, per week and per block. Below 80 % in the specific block: substitutes are listed.", ["vertical coverage"]],
+  ["D+ / D-", "Elevation gain / loss in metres (dénivelé positif / négatif). D+ drives the climbing work; D- is the load of the eccentric work of descents.", ["D\\+", "D-(?![n\\d])"]],
+  ["Double peak", "Two A races closer than a macrocycle but beyond the spacing minimum: the earlier one gets a short taper (about 65 % of the load level), then the load weeks resume towards the plan race.", ["double peak"]],
+  ["Easy outing", "Mountain trip that cannot be a shock weekend (last 21 days, or less than 3 weeks after the previous shock weekend): replaces a planned run (at most 1 h 30), or keeps the long run of its day.", ["easy outing", "easy outings"]],
+  ["Governing goal", "Goal (race profile) that rules a week of the season: its phase, volume, workouts and taper; the next A race ahead of the week.", ["governing goal"]],
+  ["Interruption", "Declared break without running (injury, illness, other): the runs become cross-training of the tolerated activities, the return follows a ramp, the goal is reviewed (keep, finish, shorter course or later race).", []],
+  ["ITRA category", "Class of a trail race by km-effort: XXS < 25, XS 25-44, S 45-74, M 75-114, L 115-154, XL 155-209, XXL 210 and more. Sets the volume, the long efforts and the taper of the plan.", ["ITRA"]],
+  ["km-effort", "ITRA measure of a trail race or outing: km + D+ (m) / 100; D- is ignored. 70 km with 4,700 m D+ = 117 km-effort (category L).", ["km-effort", "effort-km"]],
+  ["Macrocycle", "Preparation from base to taper for one A race: 20 weeks (30 for trail XL-XXL). A later A race closer than that shares the specific block (double peak).", ["macrocycle"]],
+  ["Mini-taper", "Taper of a B race: the week at about 70 % of the load level, nothing hard in the 48 h before, no long run; easy days after.", ["mini-taper"]],
+  ["Muscular endurance", "Trail strength session (\"Trail muscular endurance and eccentric\": step-ups, slow step-downs, eccentric squats, wall sit) and long-climb stimulus on a short hill; trains climbing and braking strength under fatigue.", []],
+  ["Power hike", "Fast hiking on a steep grade (12-15 %, treadmill or mountain) at HR zone 2-3, poles if the race uses them; most of the climbing time of a long race is walked.", ["power hike", "power hikes"]],
+  ["Return ramp", "Volume of the weeks after an interruption: 75 % after a break of a week or less, then 65, 55 and 50 %, climbing back over 2 to 6 weeks.", ["return ramp"]],
+  ["Season", "The planned races of the next 12 months, up to the last A race; the plans are built around its A races, with their B and C races placed in them.", []],
+  ["Shock weekend", "Mountain trip of 1-3 days far enough from the race: long days at low intensity carrying the trip's D+, which replace the week's long run (hours by category: 4 h XXS to 18 h XXL). Not within 21 days of the race, nor within 21 days of the previous one.", ["shock weekend", "shock weekends"]],
   ["Prep (preparation)", "The period from the start of the plan to the race (or the maintenance period); its duration sets the length of the phases.", ["prep duration", "prep"]],
   ["Race week", "Last week of the prep, containing the race; easy long run, taper volume.", ["race week"]],
   ["Pool", "Set of workouts or structures eligible for a slot in a given phase; the lightest variant of the pool is used in a recovery or test race week.", ["pool"]],
@@ -236,7 +269,8 @@ const PLAN_PIPELINE_EXAMPLES = [
 
 // [topic, limit]: what the plan cannot guarantee, by cause
 const PLAN_PIPELINE_LIMITS = [
-  ["Scope", "Road 5 km to marathon only. No trail, triathlon, 400-3,000 m track plans (shortest rep: 30 s or 200 m)."],
+  ["Scope", "Road 5 km to marathon, and trail by ITRA category (XXS-XXL) up to 170 km / 10,000 m D+ (beyond: the race is kept, no plan, a message). Seasons of up to 12 months and 3 A races a year (2 advised; XL-XXL: 2). No triathlon nor other sports, no 400-3,000 m track plans (shortest rep: 30 s or 200 m)."],
+  ["Trail evidence", "Category values (hours, D+ share, longest effort, back-to-back, shock weekends, taper), the D+ / D- ramps, the descent schedule, spacing between races, mini-taper, interruption hours and return ramp, easy-outing and shock-weekend hours are expert rules and inferences (Koop, Uphill Athlete, TrainRight, published 50 km-100 mile plans), not measured results; each is tagged assumption or inference. Trail race time: a range from your own trail results, wide with few results, none without one. No trail plan is validated against race results. Treadmill, stairs and stair-machine D+ are conversions (proposal § 4.4), not measurements; the 4 % limit of a flat-equivalent pace follows Foreman 2022. Safety gates and medical prompt are warnings, not advice."],
   ["Sources", "Book figures (Pfitzinger, Daniels, Hansons) from secondary summaries. 5 km extrapolated from the 10 km. No 10 km taper study (7-10 days = coaching consensus)."],
   ["Inferences", "Doses, ranges, recoveries, race-pace totals, level × runs grid, quality-count and slider factors: orders of magnitude, no published dose-response. Plan can exceed race-pace guides for advanced runners."],
   ["Hand-calibrated", "Capacity retention after a break, race time / efficiency blend, load index B exponent. Marathon: −2 % VDOT without 30 km experience, indicative."],
@@ -295,6 +329,20 @@ function planPipelineNode(stage, i) {
   return node;
 }
 
+// Inputs / outputs of a stage: what it receives (mostly the previous stage's output) and what it hands on.
+// Shared with the "How is this plan computed?" panel of the Plan tab (plan_explain.js).
+function planPipelineIo(stage, className = "pp-io") {
+  const box = el("div", className);
+  [["in", stage.in], ["out", stage.out]].forEach(([key, items]) => {
+    const row = el("div", `pp-io-row pp-io-${key}`);
+    const list = el("span", "pp-io-items");
+    items.forEach((t) => list.appendChild(el("span", null, t)));
+    row.append(el("b", null, key), list);
+    box.appendChild(row);
+  });
+  return box;
+}
+
 // Builds the flowchart, the glossary and the legend into `container`
 function planRenderPipeline(container) {
   if (!container) return;
@@ -302,6 +350,7 @@ function planRenderPipeline(container) {
   const legend = el("p", "help-text pp-legend");
   legend.append(el("span", "pp-key pp-key-data", "data"), " computed from your activities and settings · ",
     el("span", "pp-key pp-key-assume", "assumption"), " rule of the application, not a validated standard · ",
+    el("span", "pp-key pp-key-io", "in / out"), " what the stage receives and hands on · ",
     el("span", "pp-key", "source"), " underlined: opens in the browser.");
   container.appendChild(legend);
 
@@ -320,15 +369,16 @@ function planRenderPipeline(container) {
       arrow.style.gridRow = "2";
       chart.appendChild(arrow);
     }
+    place(planPipelineIo(s), 3);
     const assume = el("div", "pp-cell");
     s.assume.forEach((t) => assume.appendChild(el("span", "pp-chip pp-assume", t)));
-    place(assume, 3);
+    place(assume, 4);
     const src = el("div", "pp-cell pp-cell-src");
     s.sources.forEach((t) => {
       const link = t.includes("inference") || t.includes("internal") ? el("span", "pp-src-name", t) : planPipelineSourceLink(t);
       src.appendChild(el("span", "pp-chip pp-src", null)).appendChild(link);
     });
-    place(src, 4);
+    place(src, 5);
   });
   const arrow = el("div", "pp-return");
   arrow.style.setProperty("--a", "1");
@@ -510,3 +560,14 @@ planGlossarySection.addEventListener("toggle", () => {
   if (planGlossarySection.open) planRenderGlossary();
 });
 if (planGlossarySection.open) planRenderGlossary();
+
+// Links to the Season / Trail / Terrain / Interruption blocks of Help > Plan (from any Help section): open the section first
+document.addEventListener("click", (e) => {
+  const a = e.target.closest ? e.target.closest("a.pp-jump[href^='#help-plan-']") : null;
+  if (!a) return;
+  const target = document.getElementById(a.getAttribute("href").slice(1));
+  if (!target) return;
+  e.preventDefault();
+  for (let d = target.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+  target.scrollIntoView({ behavior: "smooth", block: "start" });
+});

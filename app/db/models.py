@@ -1,6 +1,6 @@
 """App SQLite tables (SQLAlchemy). Schema created and completed at startup by init_db()."""
 
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, Column, Date, DateTime, Float, Integer, String, Text
 
 from app.db.base import Base
 
@@ -40,6 +40,13 @@ class Activity(Base):
     moving_time_s = Column(Integer)
     elapsed_time_s = Column(Integer)
     total_elevation_gain = Column(Float)
+    # D- (2.0.0, app.fitness.elevation): value and its source "device" / "profile" / "estimated" / "none"
+    elevation_loss_m = Column(Float, nullable=True)
+    elevation_loss_source = Column(String, nullable=True)
+    # category chosen by the athlete (app.fitness.activity_category): run / trail / hike / other; the type of the
+    # source kept as "type|sport_type" to return to it. A sync keeps the choice.
+    category_override = Column(String, nullable=True)
+    type_original = Column(String, nullable=True)
 
     average_speed = Column(Float)
     max_speed = Column(Float)
@@ -88,6 +95,7 @@ class ActivityStream(Base):
     time_json = Column(Text, nullable=True)  # seconds since start, JSON array
     heartrate_json = Column(Text, nullable=True)  # bpm, JSON array, same length as time
     distance_json = Column(Text, nullable=True)  # cumulative metres, JSON array
+    altitude_json = Column(Text, nullable=True)  # metres, JSON array, same length as time (2.0.0)
     fetched_at = Column(DateTime, nullable=False)
 
 
@@ -166,7 +174,18 @@ class RaceEvent(Base):
     name = Column(String, nullable=False)
     event_date = Column(Date, nullable=False)
     distance_km = Column(Float, nullable=True)
-    target = Column(String, nullable=True)  # texte libre : "sub 1h20", "finir", ...
+    target = Column(String, nullable=True)  # free text shown as entered: "sub 1h20", "finish"...
+    # Season attributes (2.0.0, app.goals.races): NULL on rows created before them, filled by
+    # goals.service.backfill_races at startup
+    kind = Column(String, nullable=True)  # road / trail / other
+    priority = Column(String, nullable=True)  # A / B / C
+    elevation_gain_m = Column(Float, nullable=True)
+    elevation_loss_m = Column(Float, nullable=True)
+    target_kind = Column(String, nullable=True)  # time / finish
+    target_s = Column(Integer, nullable=True)  # target time when target_kind == "time"
+    cutoff_h = Column(Float, nullable=True)  # finish cut-off of the race, hours
+    status = Column(String, nullable=True)  # planned / done / dns / dnf
+    activity_id = Column(BigInteger, nullable=True)  # activity of the race once run
 
 
 class SavedPlan(Base):
@@ -251,12 +270,14 @@ class DailyWellness(Base):
 
 
 class ActivityFeedback(Base):
-    """Feedback on a completed workout, entered by the user: session RPE (1-10, Foster 2001) and
-    reported pain (see app.plan.feedback). Key = id of the synced activity."""
+    """Feedback on a completed workout, entered by the user: session RPE (1-10, Foster 2001),
+    reported pain (see app.plan.feedback) and the D+ of an indoor session. Key = id of the synced activity."""
 
     __tablename__ = "activity_feedback"
 
     activity_id = Column(Integer, primary_key=True)
     rpe = Column(Integer, nullable=True)
     pain = Column(Boolean, nullable=False, default=False)
+    # D+ entered for a session recorded without elevation (stairs, treadmill incline; 2.0.0, app.fitness.elevation)
+    vertical_m = Column(Integer, nullable=True)
     updated_at = Column(DateTime, nullable=False)

@@ -68,22 +68,36 @@ EXPECTED_STATUS = {
     "import_empty_file": 400,
     "activities": 200,
     "activities_page": 200,
+    "activities_filtered": 200,
+    "activities_wildcard": 200,
     "activity_detail": 200,
     "activity_detail_missing": 404,
     "feedback_set": 200,
+    "feedback_vertical": 200,
     "feedback_clear": 200,
+    "feedback_vertical_kept": 200,
+    "feedback_vertical_clear": 200,
     "feedback_rpe_out_of_range": 422,
     "feedback_missing_activity": 404,
     "strava_connect_unconfigured": 400,
     "strava_callback_denied": 307,
     "strava_callback_bad_state": 307,
     "tile_offline": 404,
+    "layer_tile_offline": 404,
+    "layer_tile_unknown": 404,
     "goals": 200,
     "goals_mode_put": 200,
     "goals_mode_unknown": 400,
     "goals_event_add": 200,
+    "goals_event_no_priority": 422,
+    "goals_event_trail_no_climb": 422,
+    "goals_event_edit": 200,
+    "goals_event_edit_missing": 404,
     "goals_event_invalid": 422,
+    "goals_event_add_trail": 200,
+    "goals_event_bad_priority": 422,
     "goals_after_add": 200,
+    "goals_season": 200, "goals_estimates": 200,
     "goals_calendar": 200,
     "goals_calendar_bad_month": 400,
     "goals_calendar_year": 200,
@@ -180,6 +194,16 @@ EXPECTED_STATUS = {
     "plan_tuned": 200,
     "saved_create_tuned": 200,
     "tuning_reset": 200,
+    "terrain_get": 200,
+    "terrain_put_invalid": 422,
+    "terrain_put": 200,
+    "terrain_get_after": 200,
+    "terrain_reset": 200,
+    "interruption_get": 200,
+    "interruption_put_invalid": 422,
+    "interruption_put": 200,
+    "plan_interrupted": 200,
+    "interruption_delete": 200,
     "app_reset_no_header": 403,
     "app_reset_other_site": 403,
     "app_reset": 200,
@@ -267,6 +291,17 @@ def test_activity_feedback_set_then_cleared(calls):
     assert body(calls, "feedback_clear")["rpe"] is None
 
 
+def test_feedback_fields_are_changed_one_at_a_time(calls):
+    """The indoor D+ is set without touching the RPE; clearing the RPE keeps the D+ (fields not sent are kept),
+    the activity detail shows it, and clearing it removes the row."""
+    vertical = body(calls, "feedback_vertical")
+    assert vertical["vertical_m"] == 450 and vertical["rpe"] == 7
+    assert body(calls, "feedback_clear")["vertical_m"] == 450
+    assert body(calls, "feedback_vertical_kept")["vertical_m"] == 450
+    cleared = body(calls, "feedback_vertical_clear")
+    assert cleared["vertical_m"] is None and cleared["rpe"] is None
+
+
 def test_activity_list_is_newest_first_and_paginated(calls):
     """The activity list is newest first and paginated."""
     page = body(calls, "activities")
@@ -274,6 +309,16 @@ def test_activity_list_is_newest_first_and_paginated(calls):
     assert dates == sorted(dates, reverse=True)
     assert len(body(calls, "activities_page")) == 3
     assert body(calls, "activities_page")[0]["id"] == page[2]["id"]  # offset 2
+
+
+def test_activity_list_filters_by_name_and_type(calls):
+    """The activity list filters on the name (contains) and the type: no name matching gives an empty list."""
+    assert body(calls, "activities_filtered") == []
+
+
+def test_activity_search_is_literal(calls):
+    """A "_" or "%" typed in the activity search is a character, not a SQL wildcard: no name holds "_" here."""
+    assert body(calls, "activities") and body(calls, "activities_wildcard") == []
 
 
 def test_not_connected_source_gives_a_hint_instead_of_an_error(calls):
@@ -291,12 +336,28 @@ def test_strava_callback_redirects_with_the_reason(calls):
     assert calls["strava_callback_bad_state"]["location"] == "/?strava_error=invalid_state"
 
 
+def test_race_edit_and_required_fields(calls):
+    """A race is edited in place (name, distance, priority); a race without priority, or a trail without its D+,
+    is refused; editing a missing race answers 404."""
+    edited = body(calls, "goals_event_edit")
+    assert edited["name"] == "Test race edited" and edited["distance_km"] == 21.1 and edited["priority"] == "B"
+    assert edited["id"] == body(calls, "goals_event_add")["id"]
+
+
+def test_trail_race_attributes(calls):
+    """A trail race is stored with its season attributes: kind inferred from the climb, D- = D+, km-effort,
+    priority and finish target; an unknown priority is refused."""
+    e = body(calls, "goals_event_add_trail")
+    assert (e["kind"], e["priority"], e["elevation_loss_m"], e["km_effort"]) == ("trail", "B", 2200, 67.0)
+    assert e["target_kind"] == "finish" and e["cutoff_h"] == 10 and e["status"] == "planned"
+
+
 def test_goal_event_lifecycle(calls):
-    """Training mode change, race added with its days left, listed, then deleted."""
+    """Training mode change, race added with its days left, listed (with the trail race of the scenario), then deleted."""
     assert body(calls, "goals_mode_put")["mode"] == body(calls, "goals")["modes"][0]["key"]
     event = body(calls, "goals_event_add")
     assert event["name"] == "Test race" and event["distance_km"] == 10 and event["days_left"] == 16 * 7
-    assert [e["id"] for e in body(calls, "goals_after_add")["events"]] == [event["id"]]
+    assert event["id"] in [e["id"] for e in body(calls, "goals_after_add")["events"]]
     assert body(calls, "goals_event_delete") == {"deleted": event["id"]}
 
 
@@ -358,6 +419,35 @@ TUNING = {"taper_weeks": {"10k": 1}, "quality_phases": {"10k": {"specific": [["R
 
 def _taper(payload):
     return payload["plan"]["meta"]["taper_weeks"]
+
+
+def test_terrain_profile_is_stored_and_reset(calls):
+    """Terrain profile (V2-4.1): nature terrain every day by default; a Paris profile is stored (means per weekday,
+    stairs, treadmill, weekend D+ ordered, road hills off, a trip) and read back; an invalid one is refused; reset
+    gives the defaults again."""
+    first = body(calls, "terrain_get")
+    assert first["is_default"] and all(m == ["nature"] for m in first["profile"]["days"].values())
+    assert first["profile"]["road_hills"] is True and {m["key"] for m in first["means"]} >= {"stairs", "treadmill"}
+    stored = body(calls, "terrain_get_after")["profile"]
+    assert stored["days"]["0"] == ["flat", "stairs", "treadmill"] and stored["days"]["6"] == ["nature"]
+    assert stored["stairs_height_m"] == 36 and stored["weekend_gain_m"] == [400, 700] and stored["road_hills"] is False
+    assert stored["trips"][0]["days"] == 2 and stored["trips"][0]["gain_m"] == 2500
+    assert body(calls, "terrain_reset")["is_default"]
+
+
+def test_interruption_round_trip(calls):
+    """Interruption (V2-5.5): none by default; an invalid one (running among the modes, end before the start) is
+    refused whole; a valid one is stored, read back, carried by the plan (cross-training sessions, goal decision) and
+    cleared again."""
+    first = body(calls, "interruption_get")
+    assert first["interruption"] is None and {m["key"] for m in first["modes"]} >= {"bike", "stairs", "strength"}
+    assert "running" not in {m["key"] for m in first["modes"]}
+    stored = body(calls, "interruption_put")["interruption"]
+    assert stored["allowed"] == ["stairs", "bike"] and stored["cause"] == "injury" and stored["end"] > stored["start"]
+    plan = body(calls, "plan_interrupted")["plan"]
+    assert plan["interruption"]["declared"] == stored and plan["interruption"]["decision"]["outcome"]
+    assert any(s["kind"] == "X" for w in plan["weeks"] for d in w["days"] for s in d["sessions"])
+    assert body(calls, "interruption_delete")["interruption"] is None
 
 
 def test_tuning_is_stored_and_reset(calls):

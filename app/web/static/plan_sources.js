@@ -101,6 +101,40 @@ const PLAN_SOURCES_ROAD = [
     note: "sub-1 h 20 half marathon plan: increasing race pace" },
 ];
 
+// Trail and season rules (2.0.0): only the sources cited by a rule of the application
+const PLAN_SOURCES_TRAIL = [
+  { group: "books", name: "Koop, Training Essentials for Ultrarunning (TrainRight)", url: "https://trainright.com/how-much-do-you-need-to-train-for-a-100-mile-ultramarathon/",
+    note: "long-effort ladder (+20 %, +10 %, +5 % steps), minimum-maximum weekly hours before the taper (6 h × 3 weeks for 50 km, 9 h × 6 weeks for 100 km), taper of 2-3 weeks (via TrainRight summaries)" },
+  { group: "books", name: "Uphill Athlete (mountain running plans)", url: "https://uphillathlete.com/training-plans/16-week-advanced-mountain-running-training-plan/",
+    note: "weekly D+ and distance from about 50 % of the event's biggest day to 90-100 %, long efforts by time, power hiking, stairs and treadmill hiking (coach's opinion)" },
+  { group: "books", name: "TrainRight, ultramarathon calendar", url: "https://trainright.com/event-calendar-ultramarathon-ultrarunning-season/",
+    note: "1-3 major events a year, about 12 weeks between 50 mi - 100 mi events, tune-up race 2-4 weeks before the A race (coach's opinion)" },
+  { group: "books", name: "TrainRight, recovery after an ultramarathon", url: "https://trainright.com/recovery-after-running-an-ultramarathon/",
+    note: "rest, then short recovery runs for 3-4 weeks after a 100 mi race: basis of the spacing table (coach's opinion)" },
+  { group: "books", name: "TrainingPeaks, annual training plan (A / B / C races)", url: "https://www.trainingpeaks.com/learn/articles/the-comprehensive-guide-to-creating-an-annual-training-plan/",
+    note: "A race: full peak and taper, 3 at most a year; C race: training unchanged" },
+  { group: "books", name: "Run-Motion, downhill training for ultras", url: "https://en.run-motion.com/how-much-downhill-training-you-actually-need-for-your-ultra/",
+    note: "descent primer 10-12 weeks out, maintenance every 3-4 weeks, no downhill work in the last 2 weeks" },
+  { group: "books", name: "Campus Coach, muscle pre-fatigue (FAQ)", url: "https://faq.campus.coach/en/article/muscle-pre-fatigue-crex6y/",
+    note: "short climbs after a pre-fatiguing session when no long climb is nearby" },
+  { group: "books", name: "ITRA, categories and km-effort", url: "https://itra.run/About/DiscoverTrailRunning",
+    note: "km-effort = km + D+ / 100; categories XXS to XXL (ITRA pages read through summaries)" },
+  { group: "science", name: "Maeo et al. 2017", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5348007",
+    note: "repeated-bout effect of eccentric exercise: basis of the big-descent schedule" },
+  { group: "science", name: "Khassetarash et al. 2022", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9189713",
+    note: "30 min of downhill running at -20 % still protects 3 weeks later (descent stimulus every 2-3 weeks)" },
+  { group: "science", name: "Foreman et al. 2022", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10707652",
+    note: "flat-equivalent pace on steep grades: basis of the 4 % limit above which steep work is run by heart rate or effort (application rule)" },
+  { group: "science", name: "Costa et al. 2017", url: "https://pubmed.ncbi.nlm.nih.gov/28508559/",
+    note: "2 weeks of gut training at 90 g/h of carbohydrate reduced gastrointestinal symptoms (gut training of the long efforts)" },
+  { group: "science", name: "Coyle et al. 1984", url: "https://pubmed.ncbi.nlm.nih.gov/6511559/",
+    note: "detraining: VO2max -7 % by day 21 and -16 % by day 56 (return ramp after an interruption)" },
+  { group: "science", name: "Mujika & Padilla 2000", url: "https://pubmed.ncbi.nlm.nih.gov/10966148/",
+    note: "significant VO2max loss within 2-4 weeks in highly trained athletes (return ramp after an interruption)" },
+  { group: "science", name: "Acute kidney injury in ultramarathons", url: "https://www.ultrarunning.com/ultrarunning-news/acute-kidney-injury-in-ultramarathons/",
+    note: "36.2 % at Western States; hyponatremia 15.1 % in 161 km races (medical prompt for XL-XXL; via a summary)" },
+];
+
 // Source name, as a link if there is one (opened in the browser)
 function planSourceTitle(s) {
   if (!s.url) return el("span", "plan-source-name", s.name);
@@ -131,12 +165,12 @@ function planSourcesList(sources, withNotes = true) {
   return box;
 }
 
-// Help tab, Plan section: all sources (marathon then 5 km to half marathon, without duplicates), as
+// Help tab, Plan section: all sources (marathon, 5 km to half marathon, then trail, without duplicates), as
 // links; the detail of what each one brings is in "How this plan is computed".
 (function planRenderHelpSources() {
   const box = document.getElementById("help-plan-sources");
   if (!box) return;
   const seen = new Set();
-  const all = [...PLAN_SOURCES_MARATHON, ...PLAN_SOURCES_ROAD].filter((s) => !seen.has(s.name) && seen.add(s.name));
+  const all = [...PLAN_SOURCES_MARATHON, ...PLAN_SOURCES_ROAD, ...PLAN_SOURCES_TRAIL].filter((s) => !seen.has(s.name) && seen.add(s.name));
   box.appendChild(planSourcesList(all, false));
 })();

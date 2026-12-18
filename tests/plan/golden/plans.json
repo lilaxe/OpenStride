@@ -1,0 +1,377 @@
+{
+ "5k-beginner-3runs": {
+  "digest": "bd68c5905609a0da55e9c63a8ee80c9c95bf7d66c04fa259e170b927d6418898",
+  "summary": [
+   "1 base target=21 planned=20 long=8.5 | S:leg-strength:None Q:hills-time:15x30:6.2 Q:150x10:5.0 S:runner-prevention:None L:long-90:8.5",
+   "2 base target=22 planned=20 long=9.0 | S:leg-strength:None Q:fartlek-1-1:5.2 Q:hill-sprints:6.3 S:runner-prevention:None L:long-90:9.0",
+   "3 base target=20 planned=20 long=9.5 | S:leg-strength:None Q:fartlek-1-1:5.2 Q:150x10:5.0 S:runner-prevention:None L:long-90:9.5",
+   "4 build target=23 planned=23 long=9.0 | S:leg-strength:None Q:mas-30-30:2x9x30:7.5 Q:fartlek-1-1:6.6 S:core-mcgill:None L:long-90:9.0",
+   "5 build target=26 planned=25 long=10.5 | S:leg-strength:None Q:rp-10k:4x1000:8.1 Q:fartlek-1-1:6.6 S:core-mcgill:None L:long-aerobic-blocks:10.5",
+   "6 build target=20 planned=20 long=9.0 | S:leg-strength:None Q:mas-30-30:1x12x30:4.1 E:easy-assimilation:7.0 S:core-mcgill:None L:long-90:9.0",
+   "7 specific target=29 planned=27 long=11.5 | S:runner-prevention:None Q:rp-10k:5x1000:9.2 Q:150x10:6.4 S:core-mcgill:None L:long-90:11.5",
+   "8 specific target=30 planned=31 long=12.0 | S:runner-prevention:None Q:rp-10k:6x1000:10.4 Q:mas-30-30:2x11x30:8.2 S:core-mcgill:None L:long-progressive-aerobic:12.0",
+   "9 specific target=30 planned=30 long=12.0 | S:runner-prevention:None Q:rp-10k:7x1000:11.6 Q:150x10:6.4 S:core-mcgill:None L:long-90:12.0",
+   "10 taper target=18 planned=18 long=7.0 | Q:rp-10k:3x1200:6.1 Q:150x10:5.0 L:long-90:7.0 S:runner-prevention:None",
+   "11 taper target=18 planned=18 long=0 | Q:race-reminder:7.6 E:easy-assimilation:4.5 E:easy-strides:5.9 R:race:None"
+  ]
+ },
+ "5k-advanced-6runs-target": {
+  "digest": "961abe94f63971c7194205d6f8636f568e8d5e4d6b560002212e08487d8f6c65",
+  "summary": [
+   "1 base target=60 planned=60 long=16.5 | E:easy-strides:6.1 S:leg-strength:None Q:hills-time:13x45:11.8 E:easy-assimilation:5.5 Q:1500-5x600:11.0 S:runner-prevention:None E:easy-development:9.0 L:long-90:16.5",
+   "2 base target=60 planned=60 long=16.5 | E:easy-recovery:6.0 S:leg-strength:None Q:tempo-speed:12.3 E:easy-assimilation:5.0 Q:hills-time:10x60:11.1 S:runner-prevention:None E:easy-development:9.0 L:long-progressive-aerobic:16.5",
+   "3 base target=60 planned=60 long=16.5 | E:easy-recovery:5.0 S:leg-strength:None Q:threshold-mas:13.8 E:easy-assimilation:5.0 Q:r-400x8:12.0 S:runner-prevention:None E:easy-development:7.5 L:long-90:16.5",
+   "4 base target=48 planned=48 long=13.0 | E:easy-recovery:6.0 S:leg-strength:None Q:bounding:7.8 E:easy-assimilation:6.0 E:easy-assimilation:7.5 S:runner-prevention:None E:easy-assimilation:7.5 L:long-90:13.0",
+   "5 build target=60 planned=60 long=16.5 | E:easy-recovery:5.0 S:leg-strength:None Q:mas-30-30:3x10x30:14.0 E:easy-assimilation:5.0 Q:sub-dist:7x1000:13.0 S:core-mcgill:None E:easy-development:6.5 L:long-threshold-blocks:16.5",
+   "6 build target=60 planned=60 long=16.5 | E:easy-recovery:6.0 S:leg-strength:None Q:rp-5k:3x1500:10.5 E:easy-assimilation:5.5 Q:thr-dist:6x1000:11.9 S:core-mcgill:None E:easy-development:9.5 L:long-90:16.5",
+   "7 build target=48 planned=48 long=13.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-15:1x11x45:8.9 E:easy-assimilation:6.0 E:easy-assimilation:7.0 S:core-mcgill:None E:easy-assimilation:7.0 L:long-90:13.0",
+   "8 specific target=60 planned=60 long=16.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:rp-5k:6x800:11.5 E:easy-assimilation:5.0 Q:r-300x6:9.3 S:core-mcgill:None E:easy-development:11.5 L:long-race-blocks:16.5",
+   "9 specific target=60 planned=60 long=16.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:rp-5k:4x1200:11.4 E:easy-assimilation:5.5 Q:mas-time:8x120:11.5 S:core-mcgill:None E:easy-development:9.0 L:long-90:16.5",
+   "10 specific target=60 planned=60 long=16.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:rp-5k:5x1000:11.8 E:easy-assimilation:5.0 Q:r-200x8:9.0 S:core-mcgill:None E:easy-development:11.5 L:long-fast-finish:16.5",
+   "11 specific target=60 planned=60 long=16.5 | E:easy-recovery:5.0 S:runner-prevention:None Q:rp-5k:7x800:12.7 E:easy-assimilation:5.0 Q:mas-45-45:2x10x45:13.4 S:core-mcgill:None E:easy-development:7.5 L:long-90:16.5",
+   "12 taper target=51 planned=51 long=11.5 | E:easy-recovery:6.0 Q:rp-5k:3x1000:8.9 E:easy-assimilation:7.5 Q:150x10:7.9 S:runner-prevention:None E:easy-assimilation:9.0 L:long-90:11.5",
+   "13 taper target=36 planned=36 long=0 | E:easy-recovery:6.0 Q:race-reminder:9.5 E:easy-assimilation:7.0 E:easy-assimilation:8.5 E:easy-strides:5.1 R:race:None"
+  ]
+ },
+ "10k-beginner-4runs": {
+  "digest": "efc49aa653c4c341efd4023ab490ec9fa8d16d0dea253e4a2b9dcc6ce6eb28e5",
+  "summary": [
+   "1 base target=27 planned=27 long=9.5 | S:leg-strength:None Q:hills-time:11x30:5.2 E:easy-assimilation:5.5 S:runner-prevention:None E:easy-development:6.5 L:long-90:9.5",
+   "2 base target=29 planned=29 long=10.0 | S:leg-strength:None Q:fartlek-1-1:6.9 E:easy-assimilation:5.0 S:runner-prevention:None E:easy-development:7.0 L:long-90:10.0",
+   "3 base target=31 planned=31 long=11.0 | S:leg-strength:None Q:hill-sprints:6.5 E:easy-assimilation:6.0 S:runner-prevention:None E:easy-development:7.5 L:long-progressive-aerobic:11.0",
+   "4 base target=25 planned=25 long=9.0 | S:leg-strength:None Q:hills-time:6x45:4.1 E:easy-assimilation:6.0 S:runner-prevention:None E:easy-assimilation:6.0 L:long-90:9.0",
+   "5 build target=34 planned=34 long=12.0 | S:leg-strength:None Q:fartlek-libre:9.0 E:easy-assimilation:5.5 S:core-mcgill:None E:easy-development:7.5 L:long-90:12.0",
+   "6 build target=37 planned=37 long=13.0 | S:leg-strength:None Q:rp-10k:3x1500:8.7 E:easy-assimilation:6.0 S:core-mcgill:None E:easy-development:9.0 L:long-aerobic-blocks:13.0",
+   "7 build target=29 planned=29 long=10.5 | S:leg-strength:None Q:fartlek-1-1:6.9 E:easy-assimilation:6.0 S:core-mcgill:None E:easy-assimilation:6.0 L:long-90:10.5",
+   "8 specific target=37 planned=36 long=13.0 | S:runner-prevention:None Q:rp-10k:4x1200:9.0 E:easy-assimilation:6.0 S:core-mcgill:None E:easy-development:8.5 L:long-90:13.0",
+   "9 specific target=37 planned=36 long=13.0 | S:runner-prevention:None Q:rp-10k:5x1000:9.4 E:easy-assimilation:6.0 S:core-mcgill:None E:easy-development:8.0 L:long-race-blocks:13.0",
+   "10 specific target=32 planned=32 long=9.4 | S:runner-prevention:None Q:rp-10k:3x1200:7.6 E:easy-assimilation:7.5 S:core-mcgill:None E:easy-development:7.5 T:test-5k:9.4",
+   "11 specific target=37 planned=37 long=13.0 | S:runner-prevention:None Q:rp-10k:7x1000:11.8 E:easy-assimilation:5.0 S:core-mcgill:None E:easy-development:7.0 L:long-90:13.0",
+   "12 taper target=31 planned=31 long=9.0 | Q:rp-10k:3x1200:7.6 E:easy-assimilation:7.0 S:runner-prevention:None E:easy-assimilation:7.0 L:long-90:9.0",
+   "13 taper target=19 planned=19 long=0 | Q:race-reminder:9.0 E:easy-assimilation:5.0 E:easy-strides:5.4 R:race:None"
+  ]
+ },
+ "10k-intermediate-5runs-adjust-": {
+  "digest": "3cb22ee10f315eb37ece3a2f91c8c24290f3a78996600a24d9ae2296158320ff",
+  "summary": [
+   "1 base target=35 planned=35 long=10.5 | E:easy-strides:5.1 Q:hills-time:9x45:8.4 S:leg-strength:None E:easy-development:5.5 E:easy-development:5.5 S:runner-prevention:None L:long-90:10.5",
+   "2 base target=36 planned=36 long=10.5 | E:easy-recovery:5.0 Q:fartlek-pyramide:8.8 S:leg-strength:None E:easy-development:6.0 E:easy-development:5.5 S:runner-prevention:None L:long-progressive-aerobic:10.5",
+   "3 base target=37 planned=37 long=11.0 | E:easy-recovery:5.0 Q:bounding:6.7 S:leg-strength:None E:easy-development:7.0 E:easy-development:7.0 S:runner-prevention:None L:long-90:11.0",
+   "4 base target=30 planned=30 long=9.0 | Q:bounding:6.7 S:leg-strength:None E:easy-assimilation:7.0 E:easy-assimilation:7.0 S:runner-prevention:None L:long-90:9.0",
+   "5 base target=38 planned=38 long=11.5 | E:easy-recovery:5.0 Q:fartlek-1-1:7.9 S:leg-strength:None E:easy-development:7.0 E:easy-development:7.0 S:runner-prevention:None L:long-aerobic-blocks:11.5",
+   "6 build target=39 planned=39 long=12.0 | E:easy-recovery:5.0 Q:thr-time:3x360:8.4 S:leg-strength:None E:easy-development:7.0 E:easy-development:7.0 S:core-mcgill:None L:long-90:12.0",
+   "7 build target=40 planned=40 long=12.5 | E:easy-recovery:5.0 Q:rp-10k:5x1000:10.0 S:leg-strength:None E:easy-development:6.5 E:easy-development:6.5 S:core-mcgill:None L:long-progressive-aerobic:12.5",
+   "8 build target=42 planned=41 long=12.5 | E:easy-recovery:5.0 Q:sub-time:5x360:10.9 S:leg-strength:None E:easy-development:6.5 E:easy-development:6.5 S:core-mcgill:None L:long-90:12.5",
+   "9 build target=33 planned=33 long=10.0 | E:easy-recovery:5.0 Q:thr-time:3x360:8.4 S:leg-strength:None E:easy-assimilation:5.0 E:easy-assimilation:5.0 S:core-mcgill:None L:long-90:10.0",
+   "10 specific target=42 planned=41 long=12.5 | E:easy-recovery:5.0 Q:10k-3-2-1:10.8 S:runner-prevention:None E:easy-development:6.5 E:easy-development:6.5 S:core-mcgill:None L:long-progressive-aerobic:12.5",
+   "11 specific target=42 planned=42 long=12.5 | E:easy-recovery:5.0 Q:rp-10k:6x1000:11.3 S:runner-prevention:None E:easy-development:6.5 E:easy-development:6.5 S:core-mcgill:None L:long-90:12.5",
+   "12 specific target=42 planned=41 long=10.1 | E:easy-recovery:6.0 Q:rp-10k:3x1500:9.3 S:runner-prevention:None E:easy-development:8.0 E:easy-development:8.0 S:core-mcgill:None T:test-5k:10.1",
+   "13 specific target=42 planned=42 long=12.5 | E:easy-recovery:5.0 Q:rp-10k:4x2000:13.0 S:runner-prevention:None E:easy-development:5.5 E:easy-development:5.5 S:core-mcgill:None L:long-90:12.5",
+   "14 taper target=35 planned=35 long=10.0 | E:easy-recovery:6.0 Q:rp-10k:3x1500:9.3 S:runner-prevention:None E:easy-assimilation:5.0 E:easy-assimilation:5.0 L:long-90:10.0",
+   "15 taper target=25 planned=25 long=0 | E:easy-recovery:5.0 Q:race-reminder:9.7 E:easy-assimilation:5.0 E:easy-strides:5.3 R:race:None"
+  ]
+ },
+ "10k-advanced-6runs-adjust+": {
+  "digest": "aaf60ba45c32230ff91635cc1f1b4559d2d38f0d2e49844bb4b1474c5e506dd6",
+  "summary": [
+   "1 base target=71 planned=71 long=20.0 | E:easy-strides:7.2 S:leg-strength:None Q:hills-time:11x60:12.1 E:easy-assimilation:5.5 Q:r-400x8:12.2 S:runner-prevention:None E:easy-development:14.0 L:long-90:20.0",
+   "2 base target=72 planned=72 long=20.0 | E:easy-recovery:6.0 S:leg-strength:None Q:threshold-mas:14.1 E:easy-assimilation:5.0 Q:hills-time:15x45:13.3 S:runner-prevention:None E:easy-development:13.5 L:long-progressive-aerobic:20.0",
+   "3 base target=73 planned=73 long=20.0 | E:easy-recovery:6.0 S:leg-strength:None Q:sub-dist:8x1000:14.4 E:easy-assimilation:7.5 Q:r-300x6:9.5 S:runner-prevention:None E:easy-development:16.0 L:long-90:20.0",
+   "4 build target=74 planned=74 long=20.0 | E:easy-recovery:6.0 S:leg-strength:None Q:sub-time:6x360:15.2 E:easy-assimilation:5.0 Q:500x10:12.8 S:core-mcgill:None E:easy-development:15.0 L:long-threshold-blocks:20.0",
+   "5 build target=75 planned=75 long=20.0 | E:easy-recovery:6.0 S:leg-strength:None Q:10k-3-2-1:11.9 E:easy-assimilation:7.5 Q:mas-dist:10x600:14.0 S:core-mcgill:None E:easy-development:16.0 L:long-90:20.0",
+   "6 build target=60 planned=60 long=16.0 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-dist:3x1600:10.5 E:easy-assimilation:8.5 E:easy-assimilation:9.5 S:core-mcgill:None E:easy-assimilation:9.5 L:long-90:16.0",
+   "7 specific target=75 planned=75 long=20.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:rp-10k:6x1000:12.6 E:easy-assimilation:6.0 Q:mas-30-30:3x10x30:14.6 S:core-mcgill:None E:easy-development:16.0 L:long-race-blocks:20.0",
+   "8 specific target=54 planned=54 long=11.1 | E:easy-recovery:6.0 S:runner-prevention:None Q:rp-10k:5x1000:11.3 E:easy-assimilation:8.5 E:easy-development:8.5 S:core-mcgill:None E:easy-strides:8.7 T:test-5k:11.1",
+   "9 specific target=75 planned=75 long=20.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:rp-10k:8x1200:16.1 E:easy-assimilation:5.0 Q:sub-dist:9x1000:15.7 S:core-mcgill:None E:easy-development:12.0 L:long-90:20.0",
+   "10 taper target=59 planned=59 long=14.0 | E:easy-recovery:6.0 Q:rp-10k:5x1000:11.2 E:easy-assimilation:11.0 Q:thr-dist:3x1600:10.5 L:long-90:14.0 E:easy-recovery:6.5 S:runner-prevention:None",
+   "11 taper target=36 planned=36 long=0 | Q:race-reminder:11.0 E:easy-assimilation:10.0 E:easy-assimilation:10.0 E:easy-strides:5.2 R:race:None"
+  ]
+ },
+ "half-beginner-3runs": {
+  "digest": "2c73c77bcd59697ea828109098eff95430fdca6d0e29e1ff54054782043b89f1",
+  "summary": [
+   "1 base target=21 planned=20 long=8.5 | S:leg-strength:None Q:mas-30-30:2x11x30:6.0 Q:hills-time:10x45:5.2 S:runner-prevention:None L:long-90:8.5",
+   "2 base target=20 planned=20 long=9.0 | S:leg-strength:None Q:mas-30-30:2x10x30:5.6 Q:150x10:4.9 S:runner-prevention:None L:long-90:9.0",
+   "3 base target=22 planned=20 long=9.0 | S:leg-strength:None Q:mas-30-30:2x9x30:5.3 Q:hill-sprints:6.1 S:runner-prevention:None L:long-90:9.0",
+   "4 base target=21 planned=21 long=10.0 | S:leg-strength:None Q:mas-30-30:2x11x30:6.0 Q:150x10:4.9 S:runner-prevention:None L:long-90:10.0",
+   "5 base target=19 planned=18 long=7.5 | S:leg-strength:None Q:mas-30-30:1x12x30:4.0 E:easy-assimilation:6.0 S:runner-prevention:None L:long-90:7.5",
+   "6 build target=20 planned=20 long=9.5 | S:leg-strength:None Q:fartlek-1-1:5.1 Q:mas-30-30:2x10x30:5.6 S:core-mcgill:None L:long-progressive-aerobic:9.5",
+   "7 build target=23 planned=23 long=9.5 | S:leg-strength:None Q:fartlek-libre:8.4 E:easy-development:5.5 S:core-mcgill:None L:long-half-finish:9.5",
+   "8 build target=22 planned=22 long=10.5 | S:leg-strength:None Q:fartlek-1-1:5.1 Q:mas-30-30:2x11x30:6.0 S:core-mcgill:None L:long-90:10.5",
+   "9 build target=20 planned=20 long=10.0 | S:leg-strength:None Q:fartlek-1-1:5.1 Q:mas-30-30:2x9x30:5.3 S:core-mcgill:None L:long-progressive:10.0",
+   "10 build target=18 planned=19 long=7.5 | S:leg-strength:None Q:fartlek-1-1:5.1 E:easy-assimilation:6.0 S:core-mcgill:None L:long-90:7.5",
+   "11 specific target=23 planned=24 long=9.5 | S:runner-prevention:None E:easy-development:7.0 E:easy-development:7.0 S:core-mcgill:None L:long-half-finish:9.5",
+   "12 specific target=26 planned=24 long=10.5 | S:runner-prevention:None Q:rp-half:5x1000:7.8 Q:mas-30-30:2x10x30:5.6 S:core-mcgill:None L:long-aerobic-blocks:10.5",
+   "13 specific target=30 planned=30 long=12.0 | S:runner-prevention:None Q:rp-half:4x1600:9.2 E:easy-development:8.5 S:core-mcgill:None L:long-progressive:12.0",
+   "14 specific target=26 planned=26 long=14.1 | S:runner-prevention:None Q:rp-half:2x2400:7.2 E:easy-assimilation:5.0 S:core-mcgill:None T:test-10k:14.1",
+   "15 specific target=32 planned=32 long=13.0 | S:runner-prevention:None E:easy-development:10.0 E:easy-development:9.5 S:core-mcgill:None L:long-half-finish:13.0",
+   "16 taper target=21 planned=21 long=8.5 | S:runner-prevention:None E:easy-assimilation:5.5 Q:rp-half:3x1600:7.3 L:long-90:8.5",
+   "17 taper target=13 planned=13 long=0 | Q:race-reminder:8.2 E:easy-strides:5.1 R:race:None"
+  ]
+ },
+ "half-intermediate-4runs-notests": {
+  "digest": "3f08c88055af3bdc2469d4c3f135c0ecd33925b53d8455bb5e56aab174c05d53",
+  "summary": [
+   "1 base target=38 planned=38 long=13.5 | S:leg-strength:None Q:mas-200:15x200:9.4 E:easy-assimilation:6.0 S:runner-prevention:None E:easy-development:9.0 L:long-90:13.5",
+   "2 base target=41 planned=41 long=14.5 | S:leg-strength:None Q:mas-400:8x400:9.4 E:easy-assimilation:7.0 S:runner-prevention:None E:easy-development:10.0 L:long-progressive-aerobic:14.5",
+   "3 base target=45 planned=44 long=15.5 | S:leg-strength:None Q:mas-30-30:3x9x30:10.9 E:easy-assimilation:7.0 S:runner-prevention:None E:easy-development:11.0 L:long-90:15.5",
+   "4 base target=36 planned=36 long=12.5 | S:leg-strength:None Q:mas-45-15:1x10x45:7.1 E:easy-assimilation:7.5 S:runner-prevention:None E:easy-assimilation:9.0 L:long-90:12.5",
+   "5 build target=49 planned=49 long=17.0 | S:leg-strength:None Q:sub-time:5x360:10.7 E:easy-assimilation:12.0 S:core-mcgill:None Q:mas-dist:6x600:8.9 L:long-progressive:17.0",
+   "6 build target=50 planned=50 long=18.5 | S:leg-strength:None Q:thr-time:4x360:9.6 E:easy-assimilation:12.0 S:core-mcgill:None Q:mas-time:8x120:9.4 L:long-progressive-aerobic:18.5",
+   "7 build target=43 planned=43 long=15.0 | S:leg-strength:None Q:thr-time:3x360:8.2 E:easy-assimilation:9.0 S:core-mcgill:None E:easy-assimilation:10.5 L:long-90:15.0",
+   "8 specific target=53 planned=53 long=18.5 | S:runner-prevention:None Q:rp-half:6x1000:11.2 E:easy-assimilation:12.0 S:core-mcgill:None Q:500x10:11.2 L:long-aerobic-blocks:18.5",
+   "9 specific target=53 planned=53 long=18.5 | S:runner-prevention:None Q:half-3-3-2:12.7 E:easy-assimilation:12.0 S:core-mcgill:None Q:thr-dist:5x1000:9.7 L:long-progressive:18.5",
+   "10 specific target=53 planned=53 long=18.5 | S:runner-prevention:None Q:rp-half:4x2000:13.0 E:easy-assimilation:11.5 S:core-mcgill:None Q:mas-dist:7x600:9.8 L:long-90:18.5",
+   "11 specific target=53 planned=53 long=18.5 | S:runner-prevention:None Q:thr-dist:6x1000:10.8 E:easy-assimilation:10.5 S:core-mcgill:None E:easy-development:13.0 L:long-half-finish:18.5",
+   "12 taper target=40 planned=40 long=13.0 | S:runner-prevention:None E:easy-assimilation:8.5 Q:rp-half:3x2000:10.7 E:easy-assimilation:7.5 L:long-90:13.0",
+   "13 taper target=22 planned=22 long=0 | Q:race-reminder:9.2 E:easy-assimilation:6.5 E:easy-strides:6.0 R:race:None"
+  ]
+ },
+ "half-advanced-6runs-cap": {
+  "digest": "858026d165d38e9750a688adefe1d002b120c6550eb1ea5a73282b5ef6a4047e",
+  "summary": [
+   "1 base target=71 planned=71 long=21.0 | E:easy-strides:7.1 S:leg-strength:None Q:mas-30-30:3x10x30:13.7 E:easy-assimilation:5.5 Q:hills-time:15x45:12.6 S:runner-prevention:None E:easy-development:11.0 L:long-90:21.0",
+   "2 base target=71 planned=71 long=21.5 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-15:2x10x45:11.5 E:easy-assimilation:7.5 Q:150x10:7.8 S:runner-prevention:None E:easy-development:17.0 L:long-progressive-aerobic:21.5",
+   "3 base target=72 planned=72 long=21.5 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:2x10x45:13.0 E:easy-assimilation:5.5 Q:hills-time:12x60:12.1 S:runner-prevention:None E:easy-development:14.0 L:long-90:21.5",
+   "4 base target=58 planned=58 long=17.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-15:1x11x45:8.7 E:easy-assimilation:8.0 E:easy-assimilation:9.0 S:runner-prevention:None E:easy-assimilation:9.0 L:long-90:17.0",
+   "5 base target=73 planned=73 long=22.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-200:20x200:12.3 E:easy-assimilation:5.5 Q:hills-time:8x90:11.1 S:runner-prevention:None E:easy-development:16.0 L:long-aerobic-blocks:22.0",
+   "6 build target=74 planned=73 long=22.0 | E:easy-recovery:6.0 S:leg-strength:None Q:sub-time:6x360:14.4 E:easy-assimilation:5.5 Q:500x10:12.4 S:core-mcgill:None E:easy-development:13.0 L:long-90:22.0",
+   "7 build target=74 planned=74 long=22.5 | E:easy-recovery:6.0 S:leg-strength:None Q:sub-dist:9x1000:15.3 E:easy-assimilation:5.5 Q:mas-time:5x240:12.5 S:core-mcgill:None E:easy-development:12.5 L:long-progressive:22.5",
+   "8 build target=75 planned=75 long=22.5 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-dist:6x1200:13.4 E:easy-assimilation:5.5 Q:mas-dist:10x600:13.6 S:core-mcgill:None E:easy-development:14.0 L:long-progressive-aerobic:22.5",
+   "9 build target=60 planned=60 long=18.0 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-dist:3x1600:10.3 E:easy-assimilation:7.5 E:easy-assimilation:9.0 S:core-mcgill:None E:easy-assimilation:9.0 L:long-90:18.0",
+   "10 specific target=75 planned=75 long=22.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:half-4-3-2:14.8 E:easy-assimilation:5.5 Q:500x10:12.5 S:core-mcgill:None E:easy-development:13.5 L:long-aerobic-blocks:22.5",
+   "11 specific target=70 planned=70 long=15.9 | E:easy-recovery:6.0 S:runner-prevention:None Q:rp-half:2x3000:11.4 E:easy-assimilation:12.0 E:easy-development:12.5 S:core-mcgill:None E:easy-strides:12.6 T:test-10k:15.9",
+   "12 specific target=75 planned=75 long=22.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:half-5-4-3:17.8 E:easy-assimilation:5.5 Q:thr-time:5x300:12.1 S:core-mcgill:None E:easy-development:11.0 L:long-90:22.5",
+   "13 specific target=75 planned=75 long=22.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-time:3x720:14.1 E:easy-assimilation:6.0 E:easy-development:13.0 S:core-mcgill:None E:easy-development:13.0 L:long-half-finish:22.5",
+   "14 taper target=56 planned=56 long=15.5 | E:easy-recovery:6.5 S:runner-prevention:None E:easy-assimilation:6.0 E:easy-assimilation:6.0 Q:canova-half-4x2:16.0 E:easy-assimilation:6.0 L:long-90:15.5",
+   "15 taper target=38 planned=37 long=0 | E:easy-recovery:6.0 Q:race-reminder:10.4 E:easy-assimilation:7.0 E:easy-assimilation:8.0 E:easy-strides:6.0 R:race:None"
+  ]
+ },
+ "marathon-beginner-4runs": {
+  "digest": "e02f8b86602b0dd4add0001fa5b36a0a17f72109778a5ee3507b29ea1cee99ce",
+  "summary": [
+   "1 base target=32 planned=32 long=11.0 | S:leg-strength:None Q:mas-30-30:2x11x30:8.5 E:easy-assimilation:5.0 S:runner-prevention:None E:easy-development:7.0 L:long-120:11.0",
+   "2 base target=34 planned=34 long=12.0 | S:leg-strength:None Q:mas-30-30:2x10x30:8.2 E:easy-assimilation:6.0 S:runner-prevention:None E:easy-development:7.5 L:long-progressive-aerobic:12.0",
+   "3 base target=36 planned=35 long=12.5 | S:leg-strength:None Q:mas-30-30:2x9x30:7.8 E:easy-assimilation:6.5 S:runner-prevention:None E:easy-development:8.5 L:long-120:12.5",
+   "4 base target=28 planned=28 long=10.0 | S:leg-strength:None Q:mas-30-30:1x12x30:6.5 E:easy-assimilation:6.0 S:runner-prevention:None E:easy-assimilation:6.0 L:long-120:10.0",
+   "5 build target=38 planned=37 long=13.0 | S:leg-strength:None Q:fartlek-1-1:6.9 E:easy-assimilation:8.0 S:core-mcgill:None E:easy-development:9.0 L:long-progressive-aerobic:13.0",
+   "6 build target=40 planned=40 long=14.0 | S:leg-strength:None Q:mas-30-30:2x11x30:8.5 E:easy-assimilation:7.5 S:core-mcgill:None E:easy-development:9.5 L:long-mp-blocks:14.0",
+   "7 build target=42 planned=42 long=15.0 | S:leg-strength:None Q:fartlek-libre:9.0 E:easy-assimilation:7.5 S:core-mcgill:None E:easy-development:10.5 L:long-120:15.0",
+   "8 build target=34 planned=34 long=14.4 | S:leg-strength:None Q:fartlek-1-1:6.9 E:easy-assimilation:6.0 S:core-mcgill:None E:easy-assimilation:6.5 T:test-10k:14.4",
+   "9 specific target=44 planned=44 long=16.5 | S:runner-prevention:None Q:rp-half:5x1000:9.4 E:easy-assimilation:7.5 S:core-mcgill:None E:easy-development:11.0 L:long-progressive-aerobic:16.5",
+   "10 specific target=47 planned=46 long=18.0 | S:runner-prevention:None E:easy-development:9.5 E:easy-development:9.5 S:core-mcgill:None E:easy-development:9.5 L:long-mp-blocks:18.0",
+   "11 specific target=50 planned=50 long=19.5 | S:runner-prevention:None Q:rp-half:6x1000:10.6 E:easy-assimilation:11.5 S:core-mcgill:None Q:mas-30-30:2x10x30:8.2 L:long-120:19.5",
+   "12 specific target=40 planned=40 long=25.5 | Q:rp-half:2x2400:8.8 E:easy-assimilation:5.5 S:runner-prevention:None S:core-mcgill:None T:test-half:25.5",
+   "13 specific target=52 planned=52 long=21.0 | S:runner-prevention:None Q:rp-half:3x1600:9.0 E:easy-assimilation:9.5 S:core-mcgill:None E:easy-development:13.0 L:long-aerobic-blocks:21.0",
+   "14 specific target=56 planned=55 long=22.0 | S:runner-prevention:None E:easy-development:11.0 E:easy-development:11.0 S:core-mcgill:None E:easy-development:11.0 L:long-mp-blocks:22.0",
+   "15 specific target=56 planned=53 long=22.0 | S:runner-prevention:None Q:rp-half:4x1600:10.8 E:easy-assimilation:12.0 S:core-mcgill:None Q:mas-30-30:2x11x30:8.5 L:long-120:22.0",
+   "16 specific target=44 planned=44 long=17.5 | S:runner-prevention:None E:easy-assimilation:9.0 E:easy-assimilation:9.0 S:core-mcgill:None E:easy-assimilation:9.0 L:long-mp:17.5",
+   "17 specific target=56 planned=56 long=24.0 | S:runner-prevention:None Q:rp-half:5x1600:12.7 E:easy-assimilation:6.0 S:core-mcgill:None E:easy-development:13.0 L:long-progressive-aerobic:24.0",
+   "18 specific target=56 planned=55 long=25.0 | S:runner-prevention:None E:easy-development:10.0 E:easy-development:10.0 S:core-mcgill:None E:easy-development:10.0 L:long-mp:25.0",
+   "19 taper target=44 planned=44 long=14.5 | E:easy-assimilation:10.0 E:easy-assimilation:10.0 S:runner-prevention:None E:easy-assimilation:9.5 L:long-mp:14.5",
+   "20 taper target=34 planned=34 long=11.0 | Q:mp-40min:11.2 E:easy-assimilation:5.0 S:runner-prevention:None E:easy-strides:6.9 L:long-120:11.0",
+   "21 taper target=19 planned=19 long=0 | Q:race-reminder:8.0 E:easy-assimilation:5.0 Q:race-reminder:6.3 R:race:None"
+  ]
+ },
+ "marathon-intermediate-5runs": {
+  "digest": "3f453e15909c62c5214888fa30702cca29938fa248b29ba0752ac8c17c2d03f3",
+  "summary": [
+   "1 base target=55 planned=55 long=16.5 | E:easy-strides:9.6 S:leg-strength:None Q:mas-45-45:2x9x45:10.7 Q:hills-time:10x60:9.5 E:easy-assimilation:8.5 S:runner-prevention:None L:long-120:16.5",
+   "2 base target=53 planned=53 long=17.5 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:2x9x45:10.7 Q:150x10:7.1 E:easy-assimilation:12.0 S:runner-prevention:None L:long-progressive-aerobic:17.5",
+   "3 base target=57 planned=56 long=19.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:2x8x45:10.1 Q:hills-time:9x60:9.1 E:easy-assimilation:12.0 S:runner-prevention:None L:long-120:19.0",
+   "4 base target=46 planned=46 long=15.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:1x10x45:8.0 E:easy-assimilation:8.5 E:easy-assimilation:8.5 S:runner-prevention:None L:long-120:15.0",
+   "5 build target=58 planned=58 long=20.5 | E:easy-recovery:6.0 S:leg-strength:None Q:sub-time:4x480:11.4 Q:mas-time:7x120:9.1 E:easy-assimilation:11.5 S:core-mcgill:None L:long-progressive-aerobic:20.5",
+   "6 build target=60 planned=59 long=22.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-time:6x180:10.3 E:easy-development:10.5 E:easy-development:10.5 S:core-mcgill:None L:long-mp:22.0",
+   "7 build target=48 planned=48 long=15.1 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-time:3x360:8.6 E:easy-assimilation:9.0 E:easy-assimilation:9.0 S:core-mcgill:None T:test-10k:15.1",
+   "8 specific target=61 planned=61 long=24.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:thr-dist:4x1200:9.8 E:easy-development:10.5 E:easy-development:10.5 S:core-mcgill:None L:long-mp-blocks:24.0",
+   "9 specific target=62 planned=62 long=24.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:2x3000:10.6 Q:mas-time:6x120:8.4 E:easy-assimilation:12.0 S:core-mcgill:None L:long-progressive-aerobic:24.5",
+   "10 specific target=63 planned=63 long=25.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-time:6x360:12.6 E:easy-development:10.0 E:easy-development:9.5 S:core-mcgill:None L:long-mp:25.0",
+   "11 specific target=50 planned=50 long=26.2 | S:runner-prevention:None Q:mp-dist:2x3000:10.6 E:easy-assimilation:7.0 E:easy-assimilation:6.5 S:core-mcgill:None T:test-half:26.2",
+   "12 specific target=64 planned=64 long=25.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:thr-dist:6x1000:11.1 E:easy-development:11.0 E:easy-development:10.5 S:core-mcgill:None L:long-mp-blocks:25.5",
+   "13 specific target=64 planned=64 long=25.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:2x4000:12.6 Q:thr-time:5x300:10.5 E:easy-assimilation:9.5 S:core-mcgill:None L:long-120:25.5",
+   "14 specific target=64 planned=64 long=25.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-time:3x720:12.2 E:easy-development:10.5 E:easy-development:10.0 S:core-mcgill:None L:long-mp:25.5",
+   "15 specific target=51 planned=51 long=20.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:2x3000:10.6 E:easy-assimilation:7.0 E:easy-assimilation:7.0 S:core-mcgill:None L:long-120:20.5",
+   "16 specific target=64 planned=64 long=28.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:thr-dist:4x1600:11.4 E:easy-development:9.5 E:easy-development:9.5 S:core-mcgill:None L:long-mp:28.0",
+   "17 taper target=53 planned=53 long=17.5 | E:easy-recovery:6.0 Q:thr-time:3x360:8.6 E:easy-assimilation:10.5 E:easy-assimilation:10.0 S:runner-prevention:None L:long-mp:17.5",
+   "18 taper target=39 planned=39 long=13.0 | Q:mp-40min:13.2 S:runner-prevention:None E:easy-strides:7.9 E:easy-assimilation:5.0 L:long-120:13.0",
+   "19 taper target=22 planned=21 long=0 | Q:race-reminder:8.9 Q:race-reminder:7.0 E:easy-assimilation:5.5 R:race:None"
+  ]
+ },
+ "marathon-advanced-6runs-target": {
+  "digest": "15b120e622ec00d7a1baec929fd18383113127891cd3b044e18b1097ca87ed3f",
+  "summary": [
+   "1 base target=75 planned=75 long=22.5 | E:easy-strides:7.6 S:leg-strength:None Q:mas-45-45:2x10x45:13.2 E:easy-assimilation:6.0 Q:hills-time:12x60:12.2 S:runner-prevention:None E:easy-development:13.5 L:long-120:22.5",
+   "2 base target=76 planned=76 long=24.0 | E:easy-recovery:6.5 S:leg-strength:None Q:mas-45-45:2x9x45:12.5 E:easy-assimilation:6.0 Q:hills-time:8x90:11.2 S:runner-prevention:None E:easy-development:15.5 L:long-progressive-aerobic:24.0",
+   "3 base target=76 planned=76 long=25.5 | E:easy-recovery:6.5 S:leg-strength:None Q:mas-45-45:2x10x45:13.2 E:easy-assimilation:6.0 Q:hills-time:6x120:11.1 S:runner-prevention:None E:easy-development:14.0 L:long-120:25.5",
+   "4 build target=77 planned=77 long=27.0 | E:easy-recovery:6.5 S:leg-strength:None Q:mas-time:7x120:10.6 E:easy-assimilation:6.5 E:easy-development:13.5 S:core-mcgill:None E:easy-development:13.0 L:long-mp:27.0",
+   "5 build target=78 planned=78 long=28.5 | E:easy-recovery:6.5 S:leg-strength:None Q:sub-dist:9x1000:15.4 E:easy-assimilation:6.0 Q:mas-time:7x180:13.1 S:core-mcgill:None E:easy-development:8.5 L:long-progressive-aerobic:28.5",
+   "6 build target=62 planned=62 long=16.0 | E:easy-recovery:6.5 S:leg-strength:None Q:thr-dist:3x1600:10.3 E:easy-assimilation:9.0 E:easy-assimilation:10.0 S:core-mcgill:None E:easy-assimilation:10.0 T:test-10k:16.0",
+   "7 specific target=78 planned=79 long=31.0 | E:easy-recovery:6.5 S:runner-prevention:None Q:mp-dist:2x4000:13.4 E:easy-assimilation:6.0 Q:mas-time:6x120:9.8 S:core-mcgill:None E:easy-development:12.0 L:long-progressive-aerobic:31.0",
+   "8 specific target=79 planned=79 long=31.5 | E:easy-recovery:6.5 S:runner-prevention:None Q:sub-time:6x360:14.7 E:easy-assimilation:6.5 E:easy-development:10.0 S:core-mcgill:None E:easy-development:10.0 L:long-mp:31.5",
+   "9 specific target=80 planned=80 long=32.0 | E:easy-recovery:5.5 S:runner-prevention:None Q:mp-dist:3x3000:14.7 E:easy-assimilation:6.0 Q:thr-time:6x300:13.7 S:core-mcgill:None E:easy-development:8.0 L:long-120:32.0",
+   "10 specific target=64 planned=64 long=27.1 | E:easy-recovery:6.5 S:runner-prevention:None Q:mp-dist:1x6000:11.0 E:easy-assimilation:6.5 E:easy-assimilation:6.5 S:core-mcgill:None E:easy-assimilation:6.5 T:test-half:27.1",
+   "11 specific target=80 planned=80 long=32.0 | E:easy-recovery:5.5 S:runner-prevention:None Q:mp-dist:2x5000:15.6 E:easy-assimilation:6.0 Q:mas-time:5x240:12.8 S:core-mcgill:None E:easy-development:8.0 L:long-aerobic-blocks:32.0",
+   "12 specific target=80 planned=80 long=32.0 | E:easy-recovery:6.5 S:runner-prevention:None Q:sub-dist:6x1600:15.5 E:easy-assimilation:6.5 E:easy-development:9.5 S:core-mcgill:None E:easy-development:9.5 L:long-mp:32.0",
+   "13 specific target=80 planned=80 long=34.0 | E:easy-recovery:6.5 S:runner-prevention:None Q:mp-2x12-9-4:18.7 E:easy-assimilation:7.5 Q:thr-dist:7x1000:13.1 S:core-mcgill:None L:long-120:34.0",
+   "14 specific target=80 planned=80 long=30.5 | E:easy-recovery:6.5 S:runner-prevention:None Q:sub-time:3x720:14.3 E:easy-assimilation:6.5 E:easy-development:11.0 S:core-mcgill:None E:easy-development:11.0 L:long-mp:30.5",
+   "15 taper target=66 planned=65 long=21.5 | E:easy-recovery:6.5 Q:thr-dist:3x1600:10.4 E:easy-assimilation:8.0 E:easy-assimilation:9.5 S:runner-prevention:None E:easy-assimilation:9.5 L:long-mp:21.5",
+   "16 taper target=49 planned=49 long=16.0 | Q:mp-40min:15.5 E:easy-assimilation:8.0 S:runner-prevention:None E:easy-strides:9.1 L:long-120:16.0",
+   "17 taper target=24 planned=24 long=0 | E:easy-recovery:6.5 Q:race-reminder:9.8 Q:race-reminder:7.8 R:race:None"
+  ]
+ },
+ "marathon-short-prep": {
+  "digest": "65177a578722845e2a84a0196fac53a7b7afa5d4545a0cb9c74c2f1b29be6a99",
+  "summary": [
+   "1 base target=60 planned=60 long=18.0 | E:easy-strides:11.1 S:leg-strength:None Q:mas-45-45:2x9x45:11.0 Q:hills-time:10x60:9.8 E:easy-assimilation:10.5 S:runner-prevention:None L:long-120:18.0",
+   "2 build target=67 planned=67 long=23.5 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-time:5x240:11.1 E:easy-development:13.0 E:easy-development:13.0 S:core-mcgill:None L:long-mp-blocks:23.5",
+   "3 specific target=66 planned=66 long=26.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:2x4000:12.7 Q:mas-time:7x120:9.3 E:easy-assimilation:12.0 S:core-mcgill:None L:long-progressive-aerobic:26.0",
+   "4 specific target=74 planned=74 long=28.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-time:6x360:12.8 E:easy-development:13.5 E:easy-development:13.5 S:core-mcgill:None L:long-mp:28.0",
+   "5 specific target=75 planned=74 long=31.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:3x3000:14.0 Q:thr-dist:4x1600:11.5 E:easy-assimilation:12.0 S:core-mcgill:None L:long-120:31.0",
+   "6 specific target=75 planned=75 long=30.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:thr-time:5x300:10.7 E:easy-development:14.0 E:easy-development:14.0 S:core-mcgill:None L:long-mp:30.5",
+   "7 taper target=61 planned=61 long=20.5 | E:easy-recovery:6.0 Q:thr-time:3x360:8.8 E:easy-assimilation:13.0 E:easy-assimilation:13.0 S:runner-prevention:None L:long-mp:20.5",
+   "8 taper target=46 planned=46 long=15.0 | Q:mp-40min:13.4 S:runner-prevention:None E:easy-strides:8.1 E:easy-assimilation:9.0 L:long-120:15.0",
+   "9 taper target=26 planned=26 long=0 | E:easy-recovery:5.0 Q:race-reminder:9.0 Q:race-reminder:7.1 E:easy-assimilation:5.0 R:race:None"
+  ]
+ },
+ "marathon-long-prep-qd+": {
+  "digest": "120b4f05b0cba329e5c0b49208eb88f55b1f294ed2ffe37a51f75b550fb65268",
+  "summary": [
+   "1 base target=46 planned=47 long=14.0 | E:easy-strides:6.6 S:leg-strength:None Q:mas-45-45:2x9x45:11.4 Q:hills-time:8x60:9.2 E:easy-assimilation:5.5 S:runner-prevention:None L:long-120:14.0",
+   "2 base target=47 planned=47 long=14.5 | E:easy-recovery:5.5 S:leg-strength:None Q:mas-45-45:2x10x45:12.1 S:runner-prevention:None Q:150x10:7.4 Q:hill-sprints:7.8 L:long-progressive-aerobic:14.5",
+   "3 base target=49 planned=48 long=15.0 | E:easy-recovery:5.5 S:leg-strength:None Q:mas-45-45:2x8x45:10.8 S:runner-prevention:None Q:hills-time:9x60:9.7 Q:150x10:7.4 L:long-120:15.0",
+   "4 base target=39 planned=39 long=12.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:1x11x45:8.9 E:easy-assimilation:6.0 E:easy-assimilation:6.0 S:runner-prevention:None L:long-120:12.0",
+   "5 base target=50 planned=49 long=16.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:2x9x45:11.5 S:runner-prevention:None Q:150x10:7.4 Q:hill-sprints:7.8 L:long-aerobic-blocks:16.0",
+   "6 base target=51 planned=51 long=17.0 | E:easy-recovery:5.5 S:leg-strength:None Q:mas-45-45:2x10x45:12.2 S:runner-prevention:None Q:hills-time:6x90:9.1 Q:150x10:7.5 L:long-120:17.0",
+   "7 base target=50 planned=50 long=17.5 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:2x8x45:10.9 S:runner-prevention:None Q:150x10:7.5 Q:hill-sprints:7.9 L:long-progressive-aerobic:17.5",
+   "8 base target=54 planned=54 long=18.5 | E:easy-recovery:5.0 S:leg-strength:None Q:mas-45-45:2x10x45:12.3 S:runner-prevention:None Q:hills-time:10x60:10.4 Q:150x10:7.5 L:long-120:18.5",
+   "9 base target=43 planned=43 long=15.5 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:1x11x45:9.0 E:easy-assimilation:6.5 E:easy-assimilation:6.0 S:runner-prevention:None T:test-10k:15.5",
+   "10 build target=55 planned=54 long=19.5 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-time:2x600:9.8 S:core-mcgill:None Q:mas-time:7x120:9.8 Q:mas-time:3x240:8.7 L:long-progressive-aerobic:19.5",
+   "11 build target=57 planned=56 long=20.0 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-dist:4x1200:10.2 S:core-mcgill:None Q:mas-time:8x120:10.6 Q:mas-time:4x180:8.8 L:long-120:20.0",
+   "12 build target=58 planned=58 long=21.0 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-time:4x360:10.9 S:core-mcgill:None Q:mas-time:4x240:10.3 Q:mas-time:3x300:9.7 L:long-aerobic-blocks:21.0",
+   "13 build target=60 planned=58 long=22.0 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-dist:5x1000:10.3 S:core-mcgill:None Q:mas-time:5x180:10.0 Q:mas-time:3x300:9.7 L:long-120:22.0",
+   "14 build target=48 planned=48 long=17.5 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-dist:4x1200:10.2 E:easy-assimilation:7.0 E:easy-assimilation:7.0 S:core-mcgill:None L:long-120:17.5",
+   "15 build target=61 planned=62 long=23.0 | E:easy-recovery:5.5 S:leg-strength:None Q:thr-time:5x300:11.4 S:core-mcgill:None Q:mas-time:6x180:11.2 Q:mas-time:4x240:10.4 L:long-progressive-aerobic:23.0",
+   "16 build target=63 planned=63 long=24.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-time:5x240:11.9 E:easy-development:10.5 E:easy-development:10.5 S:core-mcgill:None L:long-mp-blocks:24.0",
+   "17 build target=64 planned=64 long=25.0 | E:easy-recovery:6.0 S:leg-strength:None Q:sub-dist:8x1000:13.9 Q:mas-time:5x240:12.0 E:easy-assimilation:7.5 S:core-mcgill:None L:long-120:25.0",
+   "18 build target=52 planned=52 long=20.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-time:3x300:9.8 E:easy-assimilation:8.0 E:easy-assimilation:8.0 S:core-mcgill:None L:long-mp:20.0",
+   "19 specific target=63 planned=63 long=26.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:2x3000:11.1 S:core-mcgill:None Q:mas-time:6x120:9.3 Q:thr-time:2x600:10.0 L:long-progressive-aerobic:26.5",
+   "20 specific target=68 planned=68 long=27.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-time:6x360:13.9 E:easy-development:10.5 E:easy-development:10.5 S:core-mcgill:None L:long-mp-blocks:27.0",
+   "21 specific target=70 planned=70 long=28.0 | E:easy-recovery:5.5 S:runner-prevention:None Q:mp-dist:2x4000:13.1 S:core-mcgill:None Q:sub-dist:5x1600:13.4 Q:mas-time:3x300:9.8 L:long-120:28.0",
+   "22 specific target=56 planned=55 long=26.6 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:1x6000:10.8 E:easy-assimilation:6.0 E:easy-assimilation:6.0 S:core-mcgill:None T:test-half:26.6",
+   "23 specific target=72 planned=69 long=28.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:1x8000:12.8 S:core-mcgill:None Q:mas-time:4x300:11.7 Q:thr-dist:3x1600:10.0 L:long-aerobic-blocks:28.5",
+   "24 specific target=73 planned=73 long=29.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-time:3x720:13.4 E:easy-development:12.0 E:easy-development:12.0 S:core-mcgill:None L:long-mp-blocks:29.5",
+   "25 specific target=73 planned=73 long=29.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-2x12-9-4:17.5 Q:thr-dist:4x1600:11.9 E:easy-assimilation:8.5 S:core-mcgill:None L:long-120:29.5",
+   "26 specific target=59 planned=58 long=23.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:thr-time:2x600:10.0 E:easy-assimilation:9.5 E:easy-assimilation:9.5 S:core-mcgill:None L:long-mp:23.5",
+   "27 specific target=73 planned=73 long=32.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-2x12-9-4:17.5 Q:mas-time:4x300:11.7 E:easy-assimilation:6.0 S:core-mcgill:None L:long-progressive-aerobic:32.0",
+   "28 specific target=73 planned=74 long=30.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-dist:9x1000:15.1 E:easy-development:11.0 E:easy-development:11.0 S:core-mcgill:None L:long-mp:30.5",
+   "29 taper target=60 planned=60 long=20.0 | E:easy-recovery:6.0 Q:thr-time:2x600:10.0 E:easy-assimilation:12.0 E:easy-assimilation:12.0 S:runner-prevention:None L:long-mp:20.0",
+   "30 taper target=45 planned=45 long=15.0 | Q:mp-40min:14.5 S:runner-prevention:None E:easy-strides:8.4 E:easy-assimilation:7.0 L:long-120:15.0",
+   "31 taper target=23 planned=23 long=0 | Q:race-reminder:9.4 Q:race-reminder:7.5 E:easy-assimilation:6.0 R:race:None"
+  ]
+ },
+ "marathon-cautious-preset": {
+  "digest": "1fa4c4e37b5f121333d6a6bc7b470d70665372d2e96542d15a8b0298054c617b",
+  "summary": [
+   "1 base target=52 planned=52 long=15.5 | E:easy-strides:9.1 S:leg-strength:None Q:mas-45-45:2x9x45:10.7 Q:hills-time:8x60:8.6 E:easy-assimilation:8.5 S:runner-prevention:None L:long-120:15.5",
+   "2 base target=52 planned=52 long=16.5 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:2x8x45:10.1 Q:150x10:7.1 E:easy-assimilation:12.0 S:runner-prevention:None L:long-progressive-aerobic:16.5",
+   "3 base target=56 planned=55 long=17.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:2x9x45:10.7 Q:hills-time:9x60:9.1 E:easy-assimilation:12.0 S:runner-prevention:None L:long-120:17.0",
+   "4 base target=43 planned=43 long=14.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:1x10x45:8.0 E:easy-assimilation:7.5 E:easy-assimilation:7.5 S:runner-prevention:None L:long-120:14.0",
+   "5 build target=56 planned=56 long=18.5 | E:easy-recovery:6.0 S:leg-strength:None Q:sub-time:5x360:11.0 Q:mas-time:7x120:9.0 E:easy-assimilation:12.0 S:core-mcgill:None L:long-progressive-aerobic:18.5",
+   "6 build target=61 planned=61 long=19.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-time:8x120:9.7 E:easy-development:13.0 E:easy-development:13.0 S:core-mcgill:None L:long-mp:19.0",
+   "7 build target=47 planned=47 long=15.1 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-time:3x360:8.5 E:easy-assimilation:8.5 E:easy-assimilation:8.5 S:core-mcgill:None T:test-10k:15.1",
+   "8 specific target=66 planned=65 long=20.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:thr-dist:4x1200:9.7 E:easy-development:14.5 E:easy-development:14.5 S:core-mcgill:None L:long-mp-blocks:20.5",
+   "9 specific target=60 planned=60 long=21.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:2x4000:12.5 Q:mas-time:6x120:8.3 E:easy-assimilation:12.0 S:core-mcgill:None L:long-progressive-aerobic:21.5",
+   "10 specific target=65 planned=65 long=21.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-time:4x480:11.3 E:easy-development:13.5 E:easy-development:13.5 S:core-mcgill:None L:long-mp:21.0",
+   "11 specific target=54 planned=54 long=26.2 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:2x3000:10.5 E:easy-assimilation:5.5 E:easy-assimilation:5.5 S:core-mcgill:None T:test-half:26.2",
+   "12 specific target=70 planned=70 long=23.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:thr-dist:6x1000:11.0 E:easy-development:15.0 E:easy-development:15.0 S:core-mcgill:None L:long-mp-blocks:23.0",
+   "13 specific target=68 planned=68 long=26.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:3x3000:13.8 Q:thr-time:5x300:10.3 E:easy-assimilation:12.0 S:core-mcgill:None L:long-120:26.0",
+   "14 specific target=74 planned=73 long=27.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-time:6x360:12.4 E:easy-development:14.0 E:easy-development:14.0 S:core-mcgill:None L:long-mp:27.0",
+   "15 specific target=56 planned=56 long=22.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:2x3000:10.5 E:easy-assimilation:9.0 E:easy-assimilation:8.5 S:core-mcgill:None L:long-120:22.0",
+   "16 specific target=75 planned=75 long=29.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:thr-dist:4x1600:11.3 E:easy-development:14.5 E:easy-development:14.0 S:core-mcgill:None L:long-mp:29.0",
+   "17 taper target=61 planned=61 long=20.5 | E:easy-recovery:6.0 Q:thr-time:3x360:8.5 E:easy-assimilation:13.0 E:easy-assimilation:13.0 S:runner-prevention:None L:long-mp:20.5",
+   "18 taper target=46 planned=46 long=15.0 | E:easy-recovery:5.0 Q:mp-40min:12.9 S:runner-prevention:None E:easy-strides:7.9 E:easy-assimilation:5.0 L:long-120:15.0",
+   "19 taper target=26 planned=26 long=0 | E:easy-recovery:5.0 Q:race-reminder:8.8 Q:race-reminder:6.9 E:easy-assimilation:5.5 R:race:None"
+  ]
+ },
+ "half-ambitious-preset": {
+  "digest": "095912f30d7c2de5a3e3128c02a2b13fecfc25287292f69afc74b46bbc47805b",
+  "summary": [
+   "1 base target=58 planned=59 long=17.5 | E:easy-strides:8.6 S:leg-strength:None Q:mas-30-30:3x10x30:13.3 Q:hills-time:12x60:11.7 E:easy-assimilation:7.5 S:runner-prevention:None L:long-90:17.5",
+   "2 base target=58 planned=58 long=18.5 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-15:2x10x45:11.1 Q:150x10:7.6 E:easy-development:14.5 S:runner-prevention:None L:long-progressive-aerobic:18.5",
+   "3 base target=61 planned=61 long=20.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-45:2x10x45:12.6 Q:hills-time:8x90:10.7 E:easy-assimilation:12.0 S:runner-prevention:None L:long-90:20.0",
+   "4 base target=55 planned=55 long=16.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-45-15:1x11x45:8.4 E:easy-assimilation:12.5 E:easy-assimilation:12.5 S:runner-prevention:None L:long-90:16.0",
+   "5 build target=65 planned=65 long=21.0 | E:easy-recovery:6.0 S:leg-strength:None Q:sub-time:6x360:13.9 Q:500x10:12.2 E:easy-assimilation:12.0 S:core-mcgill:None L:long-progressive:21.0",
+   "6 build target=69 planned=69 long=22.5 | E:easy-recovery:6.0 S:leg-strength:None Q:sub-dist:6x1600:15.2 Q:mas-time:8x180:13.6 E:easy-assimilation:12.0 S:core-mcgill:None L:long-progressive-aerobic:22.5",
+   "7 build target=62 planned=60 long=18.0 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-time:2x600:10.0 E:easy-assimilation:13.0 E:easy-assimilation:13.0 S:core-mcgill:None L:long-90:18.0",
+   "8 specific target=63 planned=63 long=22.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:rp-half:3x2400:12.8 Q:mas-dist:4x1000:10.1 E:easy-assimilation:12.0 S:core-mcgill:None L:long-aerobic-blocks:22.5",
+   "9 specific target=58 planned=58 long=15.7 | E:easy-recovery:6.0 S:runner-prevention:None Q:rp-half:2x3000:11.2 E:easy-development:12.5 E:easy-development:12.5 S:core-mcgill:None T:test-10k:15.7",
+   "10 specific target=68 planned=68 long=22.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:half-4-3-2:14.6 Q:thr-dist:6x1200:13.2 E:easy-assimilation:12.0 S:core-mcgill:None L:long-90:22.5",
+   "11 specific target=74 planned=74 long=22.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-time:5x480:14.6 E:easy-development:15.5 E:easy-development:15.5 S:core-mcgill:None L:long-half-finish:22.5",
+   "12 taper target=56 planned=56 long=15.5 | E:easy-recovery:6.5 S:runner-prevention:None E:easy-assimilation:9.5 Q:canova-half-4x2:15.8 E:easy-assimilation:8.5 L:long-90:15.5",
+   "13 taper target=31 planned=31 long=0 | E:easy-recovery:6.0 Q:race-reminder:10.1 E:easy-assimilation:9.0 E:easy-strides:5.9 R:race:None"
+  ]
+ },
+ "marathon-replay-4w": {
+  "digest": "98f6230b50dfb9743b1d2a736ad4bbac173565a2f7b78b6b3b5777661a36108d",
+  "summary": [
+   "5 build target=64 planned=64 long=23.0 | E:easy-strides:10.6 S:leg-strength:None Q:sub-time:4x480:12.1 Q:mas-time:7x120:9.6 E:easy-assimilation:9.0 S:core-mcgill:None L:long-progressive-aerobic:23.0",
+   "6 build target=66 planned=66 long=24.5 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-time:5x240:11.5 E:easy-development:12.0 E:easy-development:11.5 S:core-mcgill:None L:long-mp:24.5",
+   "7 build target=52 planned=52 long=15.5 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-time:2x600:9.6 E:easy-assimilation:10.5 E:easy-assimilation:10.5 S:core-mcgill:None T:test-10k:15.5",
+   "8 specific target=67 planned=66 long=26.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-dist:8x1000:13.7 E:easy-development:10.0 E:easy-development:10.0 S:core-mcgill:None L:long-mp-blocks:26.5",
+   "9 specific target=68 planned=68 long=27.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:2x4000:12.9 Q:mas-time:8x120:10.5 E:easy-assimilation:11.5 S:core-mcgill:None L:long-progressive-aerobic:27.0",
+   "10 specific target=69 planned=69 long=27.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:thr-dist:4x1600:11.7 E:easy-development:12.0 E:easy-development:12.0 S:core-mcgill:None L:long-mp:27.5",
+   "11 specific target=55 planned=55 long=26.6 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:1x6000:10.6 E:easy-assimilation:6.0 E:easy-assimilation:6.0 S:core-mcgill:None T:test-half:26.6",
+   "12 specific target=70 planned=70 long=28.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:sub-time:6x360:13.5 E:easy-development:11.5 E:easy-development:11.5 S:core-mcgill:None L:long-mp-blocks:28.0",
+   "13 specific target=70 planned=70 long=28.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-2x12-9-4:16.9 Q:sub-dist:5x1600:13.2 E:easy-assimilation:6.0 S:core-mcgill:None L:long-120:28.0",
+   "14 specific target=70 planned=70 long=28.0 | E:easy-recovery:6.0 S:runner-prevention:None Q:thr-time:4x480:13.2 E:easy-development:11.5 E:easy-development:11.5 S:core-mcgill:None L:long-mp:28.0",
+   "15 specific target=56 planned=56 long=22.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:mp-dist:1x6000:10.6 E:easy-assimilation:8.5 E:easy-assimilation:8.5 S:core-mcgill:None L:long-120:22.5",
+   "16 specific target=70 planned=70 long=30.5 | E:easy-recovery:6.0 S:runner-prevention:None Q:thr-dist:6x1200:13.0 E:easy-development:10.5 E:easy-development:10.5 S:core-mcgill:None L:long-mp:30.5",
+   "17 taper target=58 planned=58 long=19.0 | E:easy-recovery:6.0 Q:thr-time:2x600:9.7 E:easy-assimilation:11.5 E:easy-assimilation:11.5 S:runner-prevention:None L:long-mp:19.0",
+   "18 taper target=43 planned=43 long=14.0 | Q:mp-40min:14.0 S:runner-prevention:None E:easy-strides:8.4 E:easy-assimilation:6.5 L:long-120:14.0",
+   "19 taper target=25 planned=22 long=0 | Q:race-reminder:9.2 Q:race-reminder:7.3 E:easy-assimilation:6.0 R:race:None"
+  ]
+ },
+ "half-replay-7w": {
+  "digest": "c323af49ad7404efaa42181feca951081f0548f0cbc230ea8bf5ce4c144a3a21",
+  "summary": [
+   "8 build target=53 planned=51 long=18.5 | S:leg-strength:None Q:thr-time:4x360:9.6 E:easy-assimilation:12.0 S:core-mcgill:None Q:500x10:11.2 L:long-progressive-aerobic:18.5",
+   "9 build target=43 planned=43 long=15.0 | S:leg-strength:None Q:thr-time:3x360:8.2 E:easy-assimilation:9.0 S:core-mcgill:None E:easy-assimilation:10.5 L:long-90:15.0",
+   "10 specific target=53 planned=50 long=18.5 | S:runner-prevention:None Q:rp-half:6x1000:11.2 E:easy-assimilation:12.0 S:core-mcgill:None Q:mas-time:7x120:8.7 L:long-aerobic-blocks:18.5",
+   "11 specific target=48 planned=48 long=14.9 | S:runner-prevention:None Q:rp-half:2x3000:10.5 E:easy-assimilation:11.5 S:core-mcgill:None E:easy-development:11.5 T:test-10k:14.9",
+   "12 specific target=53 planned=53 long=18.5 | S:runner-prevention:None Q:half-3-3-2:12.7 E:easy-assimilation:11.5 S:core-mcgill:None Q:sub-time:3x600:10.4 L:long-90:18.5",
+   "13 specific target=53 planned=53 long=18.5 | S:runner-prevention:None Q:thr-dist:6x1000:10.8 E:easy-assimilation:10.5 S:core-mcgill:None E:easy-development:13.0 L:long-half-finish:18.5",
+   "14 taper target=40 planned=40 long=13.0 | S:runner-prevention:None E:easy-assimilation:8.5 Q:rp-half:3x2000:10.7 E:easy-assimilation:7.5 L:long-90:13.0",
+   "15 taper target=22 planned=22 long=0 | Q:race-reminder:9.2 E:easy-assimilation:6.5 E:easy-strides:6.0 R:race:None"
+  ]
+ },
+ "maintenance-4runs": {
+  "digest": "4974098513866fae21393b632b1bb170ed3d2d9c6c3ebbcbf594c9b84921ff13",
+  "summary": [
+   "1 maintenance target=40 planned=40 long=14.0 | S:leg-strength:None Q:thr-time:3x360:8.5 E:easy-assimilation:7.5 S:runner-prevention:None E:easy-development:10.0 L:long-90:14.0",
+   "2 maintenance target=40 planned=40 long=14.0 | S:leg-strength:None Q:hills-time:15x30:10.0 E:easy-assimilation:6.0 S:runner-prevention:None E:easy-development:10.0 L:long-progressive-aerobic:14.0",
+   "3 maintenance target=40 planned=40 long=14.0 | S:leg-strength:None Q:thr-dist:4x1000:8.7 E:easy-assimilation:7.5 S:runner-prevention:None E:easy-development:10.0 L:long-90:14.0",
+   "4 maintenance target=32 planned=32 long=11.0 | S:leg-strength:None Q:bounding:6.8 E:easy-assimilation:6.5 S:runner-prevention:None E:easy-assimilation:7.5 L:long-90:11.0",
+   "5 maintenance target=40 planned=40 long=14.0 | S:leg-strength:None Q:sub-time:5x360:11.0 E:easy-assimilation:6.0 S:runner-prevention:None E:easy-development:9.0 L:long-aerobic-blocks:14.0",
+   "6 maintenance target=40 planned=40 long=14.0 | S:leg-strength:None Q:pyramid:9.8 E:easy-assimilation:6.0 S:runner-prevention:None E:easy-development:10.0 L:long-90:14.0",
+   "7 maintenance target=40 planned=40 long=14.0 | S:leg-strength:None Q:thr-dist:2x2000:8.6 E:easy-assimilation:7.5 S:runner-prevention:None E:easy-development:10.0 L:long-progressive-aerobic:14.0",
+   "8 maintenance target=32 planned=32 long=11.0 | S:leg-strength:None Q:bounding:6.8 E:easy-assimilation:6.5 S:runner-prevention:None E:easy-assimilation:7.5 L:long-90:11.0"
+  ]
+ },
+ "maintenance-6runs": {
+  "digest": "313ff1d2fb5040d2e9922b7d75a2165199215d829bb0abae482ca44df5b2a168",
+  "summary": [
+   "1 maintenance target=70 planned=70 long=18.0 | E:easy-strides:7.1 S:leg-strength:None Q:sub-dist:8x1000:14.1 E:easy-assimilation:5.0 Q:hills-time:15x45:12.7 S:runner-prevention:None E:easy-development:13.0 L:long-90:18.0",
+   "2 maintenance target=70 planned=69 long=18.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-dist:9x600:12.7 E:easy-assimilation:5.5 Q:sub-time:4x480:13.2 S:runner-prevention:None E:easy-development:14.0 L:long-progressive-aerobic:18.0",
+   "3 maintenance target=70 planned=70 long=18.0 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-dist:7x1000:13.0 E:easy-assimilation:7.0 Q:hills-time:11x60:11.6 S:runner-prevention:None E:easy-development:14.0 L:long-90:18.0",
+   "4 maintenance target=56 planned=56 long=14.5 | E:easy-recovery:6.0 S:leg-strength:None Q:bounding:7.8 E:easy-assimilation:8.5 E:easy-assimilation:9.5 S:runner-prevention:None E:easy-assimilation:9.5 L:long-90:14.5",
+   "5 maintenance target=70 planned=70 long=18.0 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-time:5x300:12.0 E:easy-assimilation:8.0 Q:mas-time:6x180:11.8 S:runner-prevention:None E:easy-development:14.0 L:long-aerobic-blocks:18.0",
+   "6 maintenance target=70 planned=70 long=18.0 | E:easy-recovery:6.0 S:leg-strength:None Q:hills-time:12x60:12.2 E:easy-assimilation:6.0 Q:sub-dist:5x1600:13.6 S:runner-prevention:None E:easy-development:14.0 L:long-90:18.0",
+   "7 maintenance target=70 planned=70 long=18.0 | E:easy-recovery:6.0 S:leg-strength:None Q:sub-time:6x360:14.5 E:easy-assimilation:5.0 Q:500x10:12.5 S:runner-prevention:None E:easy-development:14.0 L:long-progressive-aerobic:18.0",
+   "8 maintenance target=56 planned=56 long=14.5 | E:easy-recovery:6.0 S:leg-strength:None Q:bounding:7.8 E:easy-assimilation:8.5 E:easy-assimilation:9.5 S:runner-prevention:None E:easy-assimilation:9.5 L:long-90:14.5",
+   "9 maintenance target=70 planned=70 long=18.0 | E:easy-recovery:6.0 S:leg-strength:None Q:thr-dist:4x1600:12.1 E:easy-assimilation:8.5 Q:hills-time:8x90:11.2 S:runner-prevention:None E:easy-development:14.0 L:long-90:18.0",
+   "10 maintenance target=70 planned=69 long=18.0 | E:easy-recovery:6.0 S:leg-strength:None Q:mas-30-30:3x10x30:13.9 E:easy-assimilation:5.5 Q:thr-time:5x300:12.0 S:runner-prevention:None E:easy-development:14.0 L:long-aerobic-blocks:18.0",
+   "11 maintenance target=70 planned=70 long=18.0 | E:easy-recovery:6.0 S:leg-strength:None Q:sub-dist:4x2000:13.5 E:easy-assimilation:7.0 Q:hills-time:6x120:11.1 S:runner-prevention:None E:easy-development:14.0 L:long-90:18.0",
+   "12 maintenance target=56 planned=56 long=14.5 | E:easy-recovery:6.0 S:leg-strength:None Q:bounding:7.8 E:easy-assimilation:8.5 E:easy-assimilation:9.5 S:runner-prevention:None E:easy-assimilation:9.5 L:long-90:14.5"
+  ]
+ }
+}

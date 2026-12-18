@@ -1,4 +1,4 @@
-"""Reference level of the app: a single MAS everywhere (Analysis, Goals, Plan, Workouts).
+"""Reference level of the app: a single MAS everywhere (Analysis, Calendar, Plan, Workouts).
 
 Effective VDOT of the day (app.fitness.aerobic_fitness: reference race time discounted with age and
 corrected by recent HR / pace efficiency) × VO2max calibration from the Analysis tab. The
@@ -10,7 +10,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from app.fitness import physio_settings
-from app.fitness.cache import fitness_reference
+from app.fitness.cache import fitness_reference, level_series
 from app.fitness.vdot import mas_kmh, vo2max_leger
 
 
@@ -25,6 +25,21 @@ def current_level(db: Session, today: date | None = None) -> dict | None:
     mas = mas_kmh(vdot)
     return {"vdot": vdot, "raw_vdot": raw, "mas": round(mas, 1), "leger": round(vo2max_leger(mas), 1),
             "calibration_pct": round((factor - 1) * 100, 1), "fitness": fitness}
+
+
+def level_history(db: Session, today: date, ends: list[date]) -> list[dict | None]:
+    """Reference level at each date of `ends` (ascending): {"vdot", "mas", "leger"}, same calibration as
+    current_level (today's setting applied to the whole curve); None on a day without a reference race."""
+    factor = physio_settings.vo2max_factor(db)
+    out = []
+    for raw in level_series(db, today, tuple(ends)):
+        if not raw:
+            out.append(None)
+            continue
+        vdot = round(raw * factor, 1)
+        mas = mas_kmh(vdot)
+        out.append({"vdot": vdot, "mas": round(mas, 1), "leger": round(vo2max_leger(mas), 1)})
+    return out
 
 
 # Components of today's level shown in the Analysis tab (where the MAS comes from)

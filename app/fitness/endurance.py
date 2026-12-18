@@ -19,14 +19,14 @@ endurance (volume, long run) allows to hold of it over the distance.
 
 Guides [INF]: fractions held in races by trained runners (10 km ~90 %, half
 ~85 %, marathon ~80 %; amateurs with little endurance: 5 to 10 points less). Ranges per
-distance (slider bounds, fast / cautious times of the Goals tab): 5 km 95-98 %,
+distance (slider bounds, fast / cautious times of the Calendar tab): 5 km 95-98 %,
 10 km 88-92 %, half 75-85 %, marathon 70-85 %. App calibration, not a validated model.
 """
 
 END_PCT_MAS = {"5k": 0.95, "10k": 0.90, "half": 0.85, "marathon": 0.80}
 FRACTION_SPAN = 0.12  # without volume nor long run: end fraction − 12 points
 # Range of the sustainable MAS fraction per distance (cautious, fast): bounds of the slider of the
-# new plan and of the Goals tab times; the end fraction (END_PCT_MAS) is included
+# new plan and of the Calendar tab times; the end fraction (END_PCT_MAS) is included
 RANGE_PCT_MAS = {"5k": (0.95, 0.98), "10k": (0.88, 0.92), "half": (0.75, 0.85), "marathon": (0.70, 0.85)}
 # Endurance guides per distance: weekly volume (km) and longest recent run (km)
 # beyond which the fraction is no longer limited

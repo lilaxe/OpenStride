@@ -26,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from invariants import DIST, TODAY, build, check, random_params  # noqa: E402
+from invariants import TODAY, build, check, random_params  # noqa: E402
 
 from app.plan import easy_runs as er  # noqa: E402
 from app.plan import quality_shift as qs  # noqa: E402

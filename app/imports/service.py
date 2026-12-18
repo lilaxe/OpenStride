@@ -38,6 +38,7 @@ _SPORTS = {
     "swim": ("Swim", "Swim"),
 }
 _SUB_SPORTS = {
+    "treadmill": ("Workout", "Treadmill"),  # indoor: category "other", like the Garmin treadmill
     "trail": ("Run", "TrailRun"),
     "virtual_activity": None,  # resolved below with the sport
     "mountain": ("Ride", "MountainBikeRide"),
@@ -115,6 +116,8 @@ def add_activity(db: Session, parsed: dict, id_: int, source: str, name: str | N
         moving_time_s=moving,
         elapsed_time_s=parsed["elapsed_time_s"] or moving,
         total_elevation_gain=parsed["elevation_gain"],
+        elevation_loss_m=parsed["elevation_loss"],
+        elevation_loss_source=parsed["elevation_loss_source"],  # None: estimated after the import (backfill_losses)
         average_speed=distance / moving if distance and moving else None,
         max_speed=parsed["max_speed"],
         average_heartrate=parsed["avg_hr"],
@@ -136,6 +139,7 @@ def add_activity(db: Session, parsed: dict, id_: int, source: str, name: str | N
         time_json=json.dumps(streams["time"]) if streams["time"] else None,
         heartrate_json=json.dumps(streams["heartrate"]) if streams["heartrate"] else None,
         distance_json=json.dumps(streams["distance"]) if streams["distance"] else None,
+        altitude_json=json.dumps(streams["altitude"]) if streams.get("altitude") else None,
         fetched_at=datetime.now(),
     ))
     db.merge(ActivityLaps(

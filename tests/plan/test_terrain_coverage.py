@@ -1,0 +1,54 @@
+"""Vertical coverage (2.0.0, V2-4.5, proposal § 4.4): D+ placed with the terrain against the demand, per week and per
+block; Paris profile, L race: about 70 % in the peak week, and the substitutes listed in order."""
+
+from app.plan import terrain as pt
+from app.terrain.profile import clean, default_profile
+from tests.plan.test_terrain_selection import PARIS, _plan
+
+PARIS_WEEKEND = clean({**PARIS, "weekend_gain_m": [400, 700]})[0]
+
+
+def test_paris_peak_week_is_about_seventy_percent():
+    """The peak week (most hours) of the Paris profile (forest outings 400-700 m) places 65-80 % of its D+; the
+    specific block is below 80 % and the plan lists, in order, a trip or shock weekend, more weekday stairs or
+    treadmill time, then time on feet and strength."""
+    plan = _plan(terrain=PARIS_WEEKEND)
+    cov = plan["vertical_coverage"]
+    peak = max((w for w in plan["weeks"] if w["phase"] == "specific"), key=lambda w: w["planned_hours"])
+    assert 0.65 <= peak["vertical"]["coverage"] <= 0.8
+    assert "Specific block" in cov["alert"] and "missing per week" in cov["alert"]
+    subs = cov["substitutes"]
+    assert len(subs) == 3 and "shock weekend" in subs[0] and "stairs or treadmill" in subs[1] and "Time on feet" in subs[2]
+
+
+def test_long_runs_carry_what_the_weekend_terrain_gives():
+    """With forest outings of 400-700 m, the long run carries at most 700 m and the second day 400 m, and says so."""
+    plan = _plan(terrain=PARIS_WEEKEND)
+    longs = [s for w in plan["weeks"] for d in w["days"] for s in d["sessions"] if s["kind"] == "L" and s.get("gain_m")]
+    assert all(s["gain_m"] <= (400 if s.get("b2b") else 700) for s in longs)
+    assert any("Your terrain gives about" in s.get("description", "") for s in longs)
+
+
+def test_no_coverage_without_a_terrain_profile():
+    """Default profile (nature trails every day): no coverage block, week D+ unchanged."""
+    plan = _plan(terrain=default_profile())
+    assert "vertical_coverage" not in plan
+    assert not any("placed_m" in (w.get("vertical") or {}) for w in plan["weeks"])
+
+
+def test_substitutes_without_weekday_means():
+    """A profile without weekday stairs or treadmill says so instead of asking for more of them."""
+    flat = clean({"days": {**{str(d): ["flat"] for d in range(5)}, "5": ["nature"], "6": ["nature"]}})[0]
+    assert "none in your terrain profile" in pt.substitutes(flat, None)[1]
+
+
+def test_trip_advice_skips_weekends_already_taken():
+    """The trip advice names a free weekend 5-6 weeks out, not one already taken by a trip; with both taken it asks
+    for another one earlier."""
+    from datetime import date
+
+    race = date(2027, 5, 29)
+    one = clean({**PARIS, "trips": [{"start": "2027-04-17", "days": 2}]})[0]
+    assert "24 Apr" in pt.substitutes(one, race)[0]
+    both = clean({**PARIS, "trips": [{"start": "2027-04-17", "days": 2}, {"start": "2027-04-24", "days": 2}]})[0]
+    assert "earlier in the specific block" in pt.substitutes(both, race)[0]

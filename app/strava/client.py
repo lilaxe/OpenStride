@@ -25,7 +25,7 @@ def get_athlete_zones() -> dict:
 
 
 def get_activity_streams(activity_id: int) -> dict:
-    """Second-by-second streams (time / HR / distance) of an activity.
+    """Second-by-second streams (time / HR / distance / altitude) of an activity.
 
     May return an empty JSON `{}` if the activity has no HR sensor or no
     stream available -- not an error, the caller must handle this case.
@@ -33,7 +33,7 @@ def get_activity_streams(activity_id: int) -> dict:
     resp = requests.get(
         f"{API_BASE}/activities/{activity_id}/streams",
         headers=_headers(),
-        params={"keys": "time,heartrate,distance", "key_by_type": "true"},
+        params={"keys": "time,heartrate,distance,altitude", "key_by_type": "true"},
         timeout=15,
     )
     resp.raise_for_status()

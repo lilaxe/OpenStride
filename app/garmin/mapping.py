@@ -15,7 +15,7 @@ TYPE_MAP = {
     "running": ("Run", "Run"),
     "street_running": ("Run", "Run"),
     "track_running": ("Run", "Run"),
-    "treadmill_running": ("Run", "Run"),
+    "treadmill_running": ("Workout", "Treadmill"),  # indoor: category "other" (D+ entered by hand; a run again by choice)
     "indoor_running": ("Run", "Run"),
     "virtual_run": ("Run", "VirtualRun"),
     "trail_running": ("Run", "TrailRun"),

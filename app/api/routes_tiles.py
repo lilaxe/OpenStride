@@ -1,8 +1,8 @@
-"""Map tiles (heat map background) served from the disk cache."""
+"""Map tiles served from the disk cache: 2D map background, and the named layers of the 3D map."""
 
 from fastapi import APIRouter, Response
 
-from app.maps.tiles import get_tile
+from app.maps.tiles import get_layer_tile, get_tile
 
 router = APIRouter(prefix="/api/tiles")
 
@@ -15,3 +15,17 @@ def tile(z: int, x: int, y: int):
         return Response(status_code=404)
     # A tile almost never changes: the WebView can keep it for a long time.
     return Response(content=data, media_type="image/png", headers={"Cache-Control": "public, max-age=2592000"})
+
+
+@router.get("/layer/{layer}/{z}/{x}/{y}")
+def layer_tile(layer: str, z: int, x: int, y: int):
+    """Tile z/x/y of a named layer of the 3D map (app.maps.tiles.LAYERS: backgrounds, elevation, pistes).
+    404 when there is none: the map leaves that square empty (or flat, for the elevation)."""
+    hit = get_layer_tile(layer, z, x, y)
+    if hit is None:
+        return Response(status_code=404)
+    data, media, own = hit
+    # a fallback tile (layer without tile here, or not answering) is kept one day only: the layer's own
+    # tile replaces it once available
+    age = 2592000 if own else 86400
+    return Response(content=data, media_type=media, headers={"Cache-Control": f"public, max-age={age}"})

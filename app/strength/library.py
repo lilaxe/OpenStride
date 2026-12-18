@@ -109,6 +109,17 @@ EXERCISES = [
        ["bench"], "beginner", "3 × 10 per leg",
        "Step up by pushing only with the leg on the bench, without helping with the foot on the floor.",
        "Very specific to trail climbs; strengthens hip and knee extension."),
+    _x("step-down", "Eccentric step-down", ["quads"], ["glute_med", "glutes"],
+       ["bench"], "beginner", "3 × 8 per leg (3-4 s down)",
+       "Standing on a step, lower the other heel to the floor in 3-4 s by bending the standing knee, knee in line "
+       "with the foot; step back up with both legs.",
+       "Braking strength of the quadriceps: the muscle that suffers on long descents (trail).",
+       family="step-down"),
+    _x("eccentric-squat", "Slow eccentric squat", ["quads", "glutes"], ["adductors"],
+       ["none"], "intermediate", "3 × 6 (5 s down)",
+       "Go down in 5 s to thighs parallel, come up at normal speed; add a load when 3 × 8 is easy.",
+       "Eccentric load under control: prepares the legs for descents before the first downhill sessions.",
+       family="squat"),
     _x("wall-sit", "Wall sit", ["quads"], ["glutes"],
        ["none"], "beginner", "3 × 30-60 s",
        "Thighs parallel to the floor, back flat against the wall, knees at 90°.",
@@ -397,6 +408,20 @@ SESSIONS = [
         "format": "Classic sets, 2 min of recovery.",
         "items": [("nordic", "3 × 5"), ("rdl", "3 × 8"), ("eccentric-calf", "3 × 15"),
                   ("single-leg-rdl", "2 × 8 per leg")],
+    },
+    {
+        "id": "trail-muscular-endurance",
+        "zone": "legs",
+        "name": "Trail muscular endurance and eccentric",
+        "duration_min": 30,
+        "level": "intermediate",
+        "description": "Climbing and braking strength for trail: step-ups for the climbs, slow step-downs and "
+                       "eccentric squats for the descents, split squats and a wall sit for endurance.",
+        "when": "Once or twice a week in base and build, once in the specific block; can be done just before short "
+                "uphill reps (pre-fatigue); not in the last 10 days before a race.",
+        "format": "Sets of 6-10 reps per leg, 1 min of recovery; slow lowering (3-5 s).",
+        "items": [("step-up", "3 × 10 per leg"), ("step-down", "3 × 8 per leg"), ("split-squat", "3 × 8 per leg"),
+                  ("eccentric-squat", "3 × 6"), ("wall-sit", "2 × 45 s")],
     },
     {
         "id": "plyometrics",

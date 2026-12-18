@@ -98,6 +98,9 @@ def problem(plan: dict, data: dict | None, day: str, today: date, race_date: str
         return "day outside the plan"
     if race_date and (date.fromisoformat(race_date) - d).days < MIN_DAYS_TO_RACE:
         return f"not in the last {MIN_DAYS_TO_RACE} days before the race"
+    for r in ov.season_race_days(plan):  # a B race governs its own race week (app.season.frames.governing_race)
+        if r["priority"] == "B" and 0 <= (date.fromisoformat(r["date"]) - d).days < MIN_DAYS_TO_RACE:
+            return f"not in the last {MIN_DAYS_TO_RACE} days before {r['name']}"
     week = _week_of(plan, day)
     if week and week.get("phase") == "taper":
         return "not during the taper"

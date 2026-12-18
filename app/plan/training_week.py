@@ -27,7 +27,8 @@ def training_week_facts(db: Session, today: date) -> dict:
         for s in d["sessions"]:
             if s["kind"] not in KIND_LABELS:
                 continue
-            item = {"day": d["day"], "type": KIND_LABELS[s["kind"]], "name": s.get("name"), "planned_km": s.get("total_km")}
+            kind = f"{s['season_race']} race" if s.get("season_race") else KIND_LABELS[s["kind"]]  # B / C race
+            item = {"day": d["day"], "type": kind, "name": s.get("name"), "planned_km": s.get("total_km")}
             t = s.get("tracking")
             if t:
                 item["status"] = t["status"]
@@ -40,6 +41,7 @@ def training_week_facts(db: Session, today: date) -> dict:
     return {
         "available": True,
         "plan": data["saved"]["name"],
+        "race": (data.get("race") or {}).get("name"),
         "week": f"{week['index']} of {len(plan['weeks'])}",
         "phase": week.get("phase_label"),
         "recovery_week": bool(week.get("recovery_week")),

@@ -16,8 +16,17 @@ DIST = {"5k": 5.0, "10k": 10.0, "half": 21.0975, "marathon": 42.195}
 APP_PLAN = Path(__file__).resolve().parents[2] / "app" / "plan"
 
 
+# trail goals (V2-3.10): one race (km, D+) per category
+TRAIL_RACES = {"trail-xxs": (20, 300), "trail-xs": (30, 900), "trail-s": (42, 1500), "trail-m": (55, 2800),
+               "trail-l": (70, 4700), "trail-xl": (110, 6000), "trail-xxl": (160, 9500)}
+
+
 def _plan(goal="marathon", weeks=20, target=True, runs=5, start=45, prior=50, **overrides):
-    race = {"event_date": (TODAY + timedelta(weeks=weeks, days=5)).isoformat(), "name": "x", "distance_km": DIST[goal]}
+    race = {"event_date": (TODAY + timedelta(weeks=weeks, days=5)).isoformat(), "name": "x",
+            "distance_km": DIST.get(goal) or TRAIL_RACES[goal][0]}
+    if goal in TRAIL_RACES:
+        race.update(elevation_gain_m=TRAIL_RACES[goal][1], elevation_loss_m=TRAIL_RACES[goal][1], kind="trail")
+        target = False
     with tuning.using(overrides):
         return build_plan(today=TODAY, race=race, goal=goal, level="advanced", runs_per_week=runs, start_km=start, vdot=52,
                           target_vdot=54 if target else None, prior_km=prior, capacity_km=prior, longest_recent_run_km=16,
@@ -153,7 +162,7 @@ PROFILES = ({"start": 20, "prior": None}, {"start": 20, "prior": 60}, {"start": 
 @pytest.mark.parametrize("param", tuning.PARAMS, ids=lambda p: p.key)
 def test_each_parameter_changes_the_plan(param):
     """Moving a parameter to its lower or upper bound changes the plan of at least one goal and history it applies to."""
-    for goal in param.goals or tuple(DIST):
+    for goal in param.goals or param.applies or tuple(DIST):
         for profile in PROFILES:
             for target in (True, False):
                 base = _json(_plan(goal, target=target, **profile))

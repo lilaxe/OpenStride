@@ -33,6 +33,12 @@ class PlanParams(BaseModel):
     hours_per_week: float | None = Field(default=None, ge=1, le=25)  # bike complement up to this time
     race_date: date | None = None
     race_km: float | None = Field(default=None, gt=0, le=300)
+    # attributes of an entered race (a calendar race carries its own)
+    race_kind: Literal["road", "trail"] | None = None
+    race_gain_m: float | None = Field(default=None, ge=0, le=30000)
+    race_loss_m: float | None = Field(default=None, ge=0, le=30000)
+    race_priority: Literal["A", "B", "C"] | None = None
+    other_races: bool = True  # False: the plan ignores the other races of the Calendar tab
     maintenance: bool = False  # fitness maintenance plan, without a race
     maintenance_weeks: int | None = Field(default=None, ge=2, le=52)  # duration of the maintenance cycle
     start_date: date | None = None  # start of the plan if it starts later than today
@@ -65,6 +71,7 @@ class OptionsBody(BaseModel):
     quality_delta: int | None = Field(default=None, ge=-2, le=1)  # -2: 0, -1: 1, 0: 2, +1: 3 quality workouts
     max_week_km: float | None = Field(default=None, ge=0, le=250)  # 0: no cap
     runs: int | None = Field(default=None, ge=3, le=7)  # runs per week from the current week
+    other_races: bool | None = None  # the other races of the Calendar tab placed in the plan (False: ignored)
     base_version: int | None = None  # apply: version seen in the preview
 
     def options(self) -> dict:

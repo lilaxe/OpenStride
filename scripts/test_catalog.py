@@ -33,6 +33,8 @@ AREAS = {
                 "temporary database, generated files"),
     "reset": ("Reset", "the Reset button empties private/ except the backup, the demo database and .gitkeep; "
               "a file still in use is deleted at the next start", "temporary folder"),
+    "maps": ("Map tiles", "tiles of the 3D map layers: disk cache, second attempt, blank or missing tiles replaced by the fallback layer",
+             "temporary folder, simulated tile servers"),
     "architecture": ("Architecture", "no import cycle between the files or the folders of app/", "reads the source files"),
     "ui": ("Interface", "scroll smoothness of the longest page, and that every JavaScript file parses", "headless Chrome or Edge (scroll test), Node.js (syntax test); skipped without them"),
     "": ("Documentation", "this Help section against the tests", "reads the test files and the Help"),

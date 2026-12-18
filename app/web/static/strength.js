@@ -236,7 +236,12 @@ function stSessionCard(s) {
   s.covered.forEach((t) => tags.appendChild(el("span", "wk-tag", t)));
   tags.appendChild(el("span", "wk-tag wk-tag-muted", s.level));
   // neutral tags: a mismatch is information, not an alert
-  if (s.missing_gear.length) tags.appendChild(el("span", "wk-tag wk-tag-muted", `missing eq: ${s.missing_gear.join(", ")}`));
+  if (s.missing_gear.length) {
+    // one line, shortened in a narrow card; the full list on hover
+    const miss = el("span", "wk-tag wk-tag-muted st-missing", `missing: ${s.missing_gear.join(", ")}`);
+    miss.title = `Missing equipment: ${s.missing_gear.join(", ")}`;
+    tags.appendChild(miss);
+  }
   summary.appendChild(tags);
   card.appendChild(summary);
   card.appendChild(el("p", "wk-desc", s.description));
@@ -261,7 +266,8 @@ function stRenderResults(data) {
   list.replaceChildren();
   document.getElementById("st-exercise-count").textContent = stSelected.size ? `(${data.exercises.length})` : "";
   if (!stSelected.size) {
-    // nothing selected: the list stays empty (fixed-size box)
+    // nothing selected: what to do, in the fixed-size box (ui_states.js)
+    list.appendChild(emptyState({ icon: "dumbbell", title: "No muscle selected", text: "Click areas of the body (front or back) to list the matching exercises." }));
   } else if (!data.exercises.length) {
     list.appendChild(el("p", "load-note", "No exercise with this equipment. Tick some equipment."));
   }

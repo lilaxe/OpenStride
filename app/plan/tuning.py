@@ -21,8 +21,11 @@ from dataclasses import dataclass
 from app.workouts import tuning_context
 from app.workouts.tuning_context import PACES_KEY, ZONES_KEY, fixed_paces, pace_signature, pace_zone  # noqa: F401  (part of the API)
 
-GOALS = ("5k", "10k", "half", "marathon")
-GROUPS = ("Macro phases", "Week budget", "Week training needs", "Advanced")
+ROAD_GOALS = ("5k", "10k", "half", "marathon")
+TRAIL_GOALS = ("trail-xxs", "trail-xs", "trail-s", "trail-m", "trail-l", "trail-xl", "trail-xxl")  # app.plan.trail_goals
+GOALS = ROAD_GOALS + TRAIL_GOALS
+MATRIX_GOALS = ROAD_GOALS  # table of quality categories: road goals (trail draws its structures by domain, trail_content)
+GROUPS = ("Macro phases", "Week budget", "Week training needs", "Long efforts", "D+ and descent", "Advanced")
 PHASES = ("base", "build", "specific", "taper")
 QUALITY_CATEGORIES = ("VO2max / MAS", "Threshold", "Race pace", "Hills", "Speed", "Mixed")  # categories of the workout library
 MATRIX_KEY = "quality_phases"  # override: {goal: {phase: [[categories of Q1], [categories of Q2]]}}
@@ -56,7 +59,7 @@ PARAMS: tuple[Param, ...] = (
        definition="Weeks of reduced volume",
        higher="Fresher, fewer load weeks",
        lower="More training, less rest",
-       source="Bosquet 2007 (2 weeks, -41 to -60 % volume); Smyth & Lawlor 2021 (3 weeks, marathon); Pfitzinger", goals=GOALS),
+       source="Bosquet 2007 (2 weeks, -41 to -60 % volume); Smyth & Lawlor 2021 (3 weeks, marathon); Pfitzinger", goals=ROAD_GOALS),
     _p(key="peak_km", group="Macro phases", label="Peak volume, no target time", kind="float", unit="km/week",
        lo=20, hi=200, advised=(45, 130),
        definition="Marathon weekly peak",
@@ -117,19 +120,19 @@ PARAMS: tuple[Param, ...] = (
        lower="Low volumes grow slower",
        source="Application rule [inference]"),
     _p(key="specific_weeks_min", group="Macro phases", label="Specific block, shortest", kind="int", unit="weeks", lo=1, hi=12,
-       advised=(2, 10), goals=GOALS,
+       advised=(2, 10), goals=ROAD_GOALS,
        definition="Fewest specific weeks",
        higher="More race-specific weeks",
        lower="More base and build",
        source="McMillan, Pfitzinger (marathon plateau of 8-9 weeks); road tables [inference]"),
     _p(key="specific_weeks_max", group="Macro phases", label="Specific block, longest", kind="int", unit="weeks", lo=1, hi=14,
-       advised=(3, 12), goals=GOALS,
+       advised=(3, 12), goals=ROAD_GOALS,
        definition="Most specific weeks",
        higher="Longer block, long preps",
        lower="Block capped earlier",
        source="McMillan, Pfitzinger; road tables [inference]"),
     _p(key="specific_share", group="Macro phases", label="Specific block share", kind="float", unit="share", lo=0.1, hi=0.8,
-       advised=(0.25, 0.6), goals=GOALS,
+       advised=(0.25, 0.6), goals=ROAD_GOALS,
        definition="Share of weeks before taper",
        higher="Block starts earlier",
        lower="More base and build",
@@ -295,6 +298,64 @@ PARAMS: tuple[Param, ...] = (
        source="Application rule [inference]"),
 )
 
+TRAIL_PARAMS: tuple[Param, ...] = (
+    # ----- Trail (2.0.0, V2-3.10): trail goals only -----
+    _p(key="trail_long_week_share", applies=TRAIL_GOALS, group="Long efforts", label="Long effort, share of the week",
+       kind="float", unit="x week hours", lo=0.4, hi=0.8, advised=(0.5, 0.7),
+       definition="Longest single effort vs. the week's hours (back-to-back weekends go beyond)",
+       higher="Longer long efforts in small weeks",
+       lower="Long efforts kept shorter, more weekday running",
+       source="Koop (Training Essentials for Ultrarunning); application rule [assumption]"),
+    _p(key="trail_light_share", applies=TRAIL_GOALS, group="Long efforts", label="Long run between long efforts", kind="float",
+       unit="x longest effort", lo=0.4, hi=0.9, advised=(0.5, 0.75),
+       definition="Long run of the weeks between two long efforts",
+       higher="More time on feet every week",
+       lower="Easier weeks between long efforts",
+       source="Koop (one or two long efforts a month near the maximum, the others at 50-75 %) [assumption]"),
+    _p(key="trail_max_step", applies=TRAIL_GOALS, group="Long efforts", label="Long effort step", kind="float",
+       unit="x longest so far", lo=1.05, hi=1.4, advised=(1.1, 1.25),
+       definition="Largest step of a long effort over the longest one already placed",
+       higher="Faster climb to the longest effort",
+       lower="Slower, safer progression",
+       source="Koop steps (+20 %, +10 %, +5 %) [assumption]"),
+    _p(key="trail_b2b_share", applies=TRAIL_GOALS, group="Long efforts", label="Back-to-back second day", kind="float",
+       unit="x first day", lo=0.3, hi=0.9, advised=(0.5, 0.7),
+       definition="Second day of a back-to-back weekend vs. the first",
+       higher="Harder weekends, more fatigue resistance",
+       lower="Lighter second day",
+       source="Category table (M: 5 h + 3 h; L: 6 h + 4 h) [assumption]"),
+    _p(key="trail_gain_ramp", applies=TRAIL_GOALS, group="D+ and descent", label="Weekly D+ ramp", kind="float",
+       unit="x previous load week", lo=1.05, hi=1.3, advised=(1.1, 1.2),
+       definition="Largest D+ increase from one load week to the next",
+       higher="Peak D+ reached sooner",
+       lower="Slower D+ build",
+       source="Proposal § 4.5 (D+ channel ≤ +15 %/week) [assumption]"),
+    _p(key="trail_gain_start_share", applies=TRAIL_GOALS, group="D+ and descent", label="First week D+", kind="float",
+       unit="x peak D+", lo=0.1, hi=0.8, advised=(0.25, 0.5),
+       definition="D+ of the first week vs. the peak weekly D+ (no D+ history read yet)",
+       higher="More climbing from the start",
+       lower="Gentler start in D+",
+       source="Application rule [assumption]"),
+    _p(key="trail_long_gain_share", applies=TRAIL_GOALS, group="D+ and descent", label="D+ of the long run", kind="float",
+       unit="x week D+", lo=0.2, hi=0.8, advised=(0.4, 0.6),
+       definition="Share of the week's D+ carried by the long run",
+       higher="More climbing on the weekend",
+       lower="More climbing in weekday sessions",
+       source="Application rule [assumption]"),
+    _p(key="trail_descent_every", applies=TRAIL_GOALS, group="D+ and descent", label="Big descent every", kind="int", unit="weeks",
+       lo=2, hi=6, advised=(2, 4),
+       definition="Weeks between two big-descent long runs",
+       higher="Fewer big descents",
+       lower="More frequent descent stimulus",
+       source="Proposal § 4.5; Maeo 2017 (repeated-bout effect lasts weeks) [assumption]"),
+    _p(key="trail_gut_carbs_max", applies=TRAIL_GOALS, group="Advanced", label="Gut training, final dose", kind="int",
+       unit="g/h", lo=40, hi=120, advised=(60, 100),
+       definition="Carbohydrate per hour reached on the last specific long efforts",
+       higher="More race-day fuel trained",
+       lower="Lighter fuelling practice",
+       source="Proposal § 4.3 (60 → 80-90 g/h over ≥ 4 weeks, S 45-46) [assumption]"),
+)
+PARAMS = PARAMS + TRAIL_PARAMS
 BY_KEY = {p.key: p for p in PARAMS}
 
 # Presets of the Tuning tab: a whole set of overrides, applied in place of the current one. Values inside the

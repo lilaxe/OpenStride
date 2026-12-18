@@ -91,3 +91,12 @@ def test_no_import_cycle_between_folders():
             if dep_folder != folder:
                 folders.setdefault(folder, set()).add(dep_folder)
     assert _cycles(folders) == []
+
+
+def test_season_layer_reads_only_goal_profiles_from_plan():
+    """app.season sits above fitness / goals and below the plan: of app.plan it imports only the goal profiles
+    (the plan reads seasons, not the reverse)."""
+    graph = _graph()
+    wrong = {mod: sorted(d for d in deps if d.startswith("app.plan") and d != "app.plan.goal_profile")
+             for mod, deps in graph.items() if mod.startswith("app.season")}
+    assert not any(wrong.values()), wrong

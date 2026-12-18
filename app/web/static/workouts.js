@@ -358,15 +358,20 @@ function wkCard(w) {
     card.appendChild(p);
   }
   card.appendChild(el("span", "wk-sub", "Steps"));
-  const ol = el("ol", "wk-steps");
-  w.blocks.forEach((b) => {
-    const li = el("li");
-    if (b.label) li.appendChild(el("span", "wk-step-label", `${b.label}: `));
-    li.appendChild(document.createTextNode(b.text));
-    if (b.note) li.appendChild(el("span", "wk-step-note", ` (${b.note})`));
-    ol.appendChild(li);
+  // same drawing as a Plan workout (plan_session.js psdWorkoutSteps): pace chart + flow of the steps,
+  // at the paces of the chosen basis; built when the card is first opened (112 cards)
+  const steps = el("div", "wk-flow");
+  card.appendChild(steps);
+  card.addEventListener("toggle", () => {
+    if (!card.open || steps.childElementCount) return;
+    steps.appendChild(psdWorkoutSteps({ fit: w.blocks.map((b) => ({ ...b })) }));
+    const notes = w.blocks.filter((b) => b.note);
+    if (notes.length) {
+      const ul = el("ul", "wk-step-notes");
+      notes.forEach((b) => ul.appendChild(el("li", null, `${b.label || "Step"}: ${b.note}`)));
+      steps.appendChild(ul);
+    }
   });
-  card.appendChild(ol);
 
   const foot = el("div", "wk-card-foot");
   foot.appendChild(el("span", "wk-source", `Source: ${w.source}`));

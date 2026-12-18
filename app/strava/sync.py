@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 
 from app.db.database import SessionLocal
 from app.db.models import Activity
+from app.fitness.activity_category import keep_category
 from app.sources import sync_progress
 from app.sources.sync_state import drop_imported_duplicates, history_start, mark_synced, purge_other_sources
 from app.strava.client import list_activities
@@ -74,7 +75,7 @@ def sync_activities() -> int:
                 seen += 1
                 latest_day = max(latest_day, (raw.get("start_date_local") or start)[:10])
                 sync_progress.update(new, sync_progress.period_percent(latest_day, start, today))
-                db.merge(_activity(raw))
+                db.merge(keep_category(db, _activity(raw)))
                 if seen % COMMIT_EVERY == 0:
                     db.commit()
         except RuntimeError:

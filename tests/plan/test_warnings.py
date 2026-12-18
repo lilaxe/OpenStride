@@ -1,6 +1,6 @@
 """Alerts of a generated plan (app.plan.overrides.warn_plan) on the known extreme crosscheck cases."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from invariants import TODAY, build
 
@@ -49,3 +49,24 @@ def test_short_preparation_is_flagged():
     long_plan, _ = build({**case, "weeks": 16})
     warn_plan(long_plan, TODAY)
     assert not any("Short preparation" in t for w in long_plan["weeks"] for t in w["warnings"])
+
+
+def _day(date_iso, name, kind, **flags):
+    return {"date": date_iso, "day": name, "sessions": [{"kind": kind, **flags}]}
+
+
+def _week(*days):
+    return {"days": list(days), "target_km": 0, "planned_km": 0}
+
+
+def test_back_to_back_weekend_is_not_flagged_as_consecutive_hard_workouts():
+    """A planned back-to-back pair (second day flagged b2b) or the two days of a shock weekend raise no warning, while
+    the long run followed by a quality workout still does."""
+    from app.plan.overrides import _warn
+    b2b = _week(_day("2027-05-22", "Sat", "L"), _day("2027-05-23", "Sun", "L", b2b=True))
+    shock = _week(_day("2027-05-08", "Sat", "L", trip="Alps"), _day("2027-05-09", "Sun", "L", trip="Alps"))
+    plain = _week(_day("2027-05-15", "Sat", "L"), _day("2027-05-16", "Sun", "Q"))
+    for week in (b2b, shock, plain):
+        _warn([week], date(2027, 1, 1))
+    assert b2b["warnings"] == [] and shock["warnings"] == []
+    assert plain["warnings"] == ["long run the day before a quality workout (Sat-Sun)"]

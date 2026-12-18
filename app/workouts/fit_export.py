@@ -2,7 +2,7 @@
 
 Copied onto the watch (GARMIN/NewFiles folder via USB), the file appears under "Workouts"
 with its steps: warm-up, repetitions, recoveries, cool-down, target paces
-(speed range). Minimal encoder written by hand (FIT profile: file_id, workout,
+(speed range), or a heart-rate zone for trail climbs and hikes, which have no pace. Minimal encoder written by hand (FIT profile: file_id, workout,
 workout_step messages), without dependency; read back by fitparse in the tests.
 
 Input: rendered blocks of a workout (app.workouts.render.render_block: distance or duration,
@@ -18,8 +18,14 @@ MAX_STEPS = 50  # limite courante des montres Garmin
 # FIT profile enumerations
 SPORT_RUNNING = 1
 DUR_TIME, DUR_DISTANCE, DUR_OPEN, DUR_REPEAT = 0, 1, 5, 6
-TARGET_SPEED, TARGET_OPEN = 0, 2
+TARGET_SPEED, TARGET_HEART_RATE, TARGET_OPEN = 0, 1, 2
 INT_ACTIVE, INT_REST, INT_WARMUP, INT_COOLDOWN, INT_RECOVERY = 0, 1, 2, 3, 4
+
+# Trail efforts (V2-3.5): heart-rate zone of the watch (target_value 1-5, no custom range) for climbs and hikes;
+# stairs and descents run by feel (open target); the step name carries the effort hint
+HR_ZONES = {"uphill_z3": 3, "uphill_z4": 4, "power_hike": 2}
+STEP_HINTS = {"uphill_z3": "Z3", "uphill_z4": "Z4-5", "power_hike": "Z2-3", "stairs": "RPE 7-8",
+              "downhill": "relaxed", "downhill_slow": "slow"}
 
 # FIT base types
 ENUM, UINT16, UINT32, STRING, UINT32Z = 0x00, 0x84, 0x86, 0x07, 0x8C
@@ -112,7 +118,12 @@ def _intensity(block: dict) -> int:
 def _effort_step(block: dict) -> dict:
     dtype, dvalue = _duration(block.get("distance_m"), block.get("duration_s"))
     ttype, low, high = _speed_target(block)
-    return {"name": block.get("label") or "", "dtype": dtype, "dvalue": dvalue, "ttype": ttype,
+    key, name, zone = block.get("intensity"), block.get("label") or "", 0
+    if key in HR_ZONES:
+        ttype, zone, low, high = TARGET_HEART_RATE, HR_ZONES[key], 0, 0
+    if key in STEP_HINTS:
+        name = f"{name} {STEP_HINTS[key]}".strip()
+    return {"name": name, "dtype": dtype, "dvalue": dvalue, "ttype": ttype, "zone": zone,
             "low": low, "high": high, "intensity": _intensity(block)}
 
 
@@ -201,6 +212,7 @@ def workout_fit(name: str, blocks: list[dict], created: float | None = None) -> 
                 "<BIBIIIB", DUR_REPEAT, st["dvalue"], TARGET_OPEN, st["count"], 0, 0, INT_ACTIVE)
         else:
             payload = struct.pack("<H", index) + _text(st["name"], STEP_NAME_BYTES) + struct.pack(
-                "<BIBIIIB", st["dtype"], st["dvalue"], st["ttype"], 0, st["low"], st["high"], st["intensity"])
+                "<BIBIIIB", st["dtype"], st["dvalue"], st["ttype"], st.get("zone", 0), st["low"], st["high"],
+                st["intensity"])
         w.record(2, payload)
     return w.file()

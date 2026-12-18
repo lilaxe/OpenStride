@@ -256,10 +256,12 @@ def fitness_recent(db: DbSession, weeks: int = 12, sport: str = "all", start: da
             "distance_km": round((a.distance_m or 0) / 1000, 2),
             "moving_time_min": round((a.moving_time_s or 0) / 60, 1),
             "elevation_m": round(a.total_elevation_gain or 0),
+            "elevation_loss_m": round(a.elevation_loss_m) if a.elevation_loss_m is not None else None,
+            "elevation_loss_source": a.elevation_loss_source,
             "average_heartrate": a.average_heartrate,
             "start_lat": a.start_lat,
             "start_lng": a.start_lng,
-            "summary_polyline": a.summary_polyline or None,  # "" = FIT lu, sans GPS
+            "summary_polyline": a.summary_polyline or None,  # "" = FIT read, no GPS
             "weather": get_or_fetch_weather(a, db),
             "strength": a.id in strength,  # tagged as strength (Strength log, plan)
         }

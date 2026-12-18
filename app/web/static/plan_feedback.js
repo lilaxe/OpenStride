@@ -211,7 +211,7 @@ function planFeedbackInfo() {
     el("span", "ib-title", "Perceived effort and intensity"),
     el("span", "ib-lead", "Acts on the upcoming weeks only."),
     ...PLAN_ADJUST_LEVELS.map(([lvl, name, what]) => el("span", "ib-row", `${lvl > 0 ? "+" : ""}${lvl} ${name}: ${what}`)),
-    el("span", "ib-note", "Suggestion (hover the highlighted level): from your RPE, workouts done and recovery."),
+    el("span", "ib-note", "Suggestion (highlighted level): from RPE, workouts done, recovery."),
   );
   return frag;
 }
@@ -297,7 +297,7 @@ function planRenderFeedback(data) {
       el("span", "ib-sec", "Suggestion"),
       el("span", "ib-row", (sugg.delta ? `${sign(sugg.level)} ${label(sugg.level)}` : `${sign(fb.level)} keep the level`) +
         (reasons.length ? `: ${reasons.join(" · ")}` : ": no reason to change the level")),
-      ...(sugg.provisional ? [el("span", "ib-row", "Provisional: current week, for lack of a finished rated week; may change by Sunday")] : []),
+      ...(sugg.provisional ? [el("span", "ib-row", "Provisional: current week (no finished rated week); may change by Sunday")] : []),
       el("span", "ib-sec", "Next days"),
       el("span", "ib-row", n
         ? `${n} easy workout${n > 1 ? "s" : ""} ${ea.state === "fatigue" ? "lightened" : "lengthened"}: ${ea.reasons.join(" · ")}`

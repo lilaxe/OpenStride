@@ -1,4 +1,4 @@
-"""Day-to-day race prediction (Goals tab): 5 km, 10 km, half marathon, marathon.
+"""Day-to-day race prediction (Calendar tab): 5 km, 10 km, half marathon, marathon.
 
 Same model as the Plan tab (app.fitness.endurance): time = distance ÷ (MAS × share of MAS
 sustainable over the distance).

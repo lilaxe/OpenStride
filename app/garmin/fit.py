@@ -15,13 +15,13 @@ POLYLINE_STEP = 5
 
 
 def parse_fit(data: bytes) -> dict:
-    """{"time": [s since start], "heartrate": [bpm], "distance": [m], "latlng": [(lat, lng)]}.
+    """{"time": [s since start], "heartrate": [bpm], "distance": [m], "altitude": [m], "latlng": [(lat, lng)]}.
 
-    time/heartrate/distance only keep the points where HR is present (same length,
-    like Strava streams); None if the run has no HR.
+    time/heartrate/distance/altitude only keep the points where HR is present (same length,
+    like Strava streams); None if the run has no HR (altitude: None without a profile).
     """
     start = None
-    time_s, hr, dist, latlng = [], [], [], []
+    time_s, hr, dist, alt, latlng = [], [], [], [], []
     for record in FitFile(io.BytesIO(data)).get_messages("record"):
         values = record.get_values()
         ts = values.get("timestamp")
@@ -37,12 +37,14 @@ def parse_fit(data: bytes) -> dict:
             time_s.append(int((ts - start).total_seconds()))
             hr.append(bpm)
             dist.append(values.get("distance"))
+            alt.append(values.get("enhanced_altitude", values.get("altitude")))
     has_hr = bool(hr)
     has_dist = has_hr and all(d is not None for d in dist)
     return {
         "time": time_s if has_hr else None,
         "heartrate": hr if has_hr else None,
         "distance": dist if has_dist else None,
+        "altitude": alt if has_hr and any(a is not None for a in alt) else None,
         "latlng": latlng,
     }
 
@@ -103,7 +105,7 @@ def parse_gpx(data: bytes) -> dict:
     start = None
     prev = None
     total_m = 0.0
-    time_s, hr, dist, latlng = [], [], [], []
+    time_s, hr, dist, alt, latlng = [], [], [], [], []
     for pt in ET.fromstring(data).iter():
         if not pt.tag.endswith("trkpt"):
             continue
@@ -121,11 +123,14 @@ def parse_gpx(data: bytes) -> dict:
         time_s.append(int((ts - start).total_seconds()))
         hr.append(int(float(bpm)))
         dist.append(total_m)
+        ele = next((c.text for c in pt if c.tag.endswith("ele")), None)
+        alt.append(float(ele) if ele else None)
     has_hr = bool(hr)
     return {
         "time": time_s if has_hr else None,
         "heartrate": hr if has_hr else None,
         "distance": dist if has_hr else None,
+        "altitude": alt if has_hr and any(a is not None for a in alt) else None,
         "latlng": latlng,
     }
 

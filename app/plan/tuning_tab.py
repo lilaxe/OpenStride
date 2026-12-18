@@ -8,7 +8,7 @@ import math
 
 from app.plan import dosing, generator, long_runs, needs, road_goals, volume  # noqa: F401  (they provide the defaults)
 from app.plan.periodization import default_quality, quality_table
-from app.plan.tuning import (BY_KEY, GOALS, MATRIX_KEY, PACES_KEY, PARAMS, PHASES, QUALITY_CATEGORIES, ZONES_KEY, Param,
+from app.plan.tuning import (BY_KEY, MATRIX_GOALS, MATRIX_KEY, PACES_KEY, PARAMS, PHASES, QUALITY_CATEGORIES, ZONES_KEY, Param,
                              default, fixed_paces, get, pace_zone)
 from app.workouts.intensities import INTENSITIES, fmt_pace_s
 
@@ -126,7 +126,7 @@ def _clean_matrix(raw, errors: list[str]) -> dict:
         errors.append(f"{MATRIX['label']}: one table per goal is expected")
         return out
     for goal, phases in raw.items():
-        if goal not in GOALS or not isinstance(phases, dict):
+        if goal not in MATRIX_GOALS or not isinstance(phases, dict):
             errors.append(f"{MATRIX['label']}: unknown goal {goal}")
             continue
         for phase, cell in phases.items():
@@ -147,9 +147,9 @@ def _clean_matrix(raw, errors: list[str]) -> dict:
 def describe_matrix(overrides: dict | None) -> dict:
     """The table of the categories per phase with the default and the current cells (for the Tuning tab)."""
     chosen = (overrides or {}).get(MATRIX_KEY) or {}
-    default = {g: {p: list(default_quality(g, p)) for p in PHASES} for g in GOALS}
-    value = {g: {p: list(chosen.get(g, {}).get(p, default[g][p])) for p in PHASES} for g in GOALS}
-    return {**MATRIX, "goals": list(GOALS), "phases": list(PHASES), "categories": list(QUALITY_CATEGORIES),
+    default = {g: {p: list(default_quality(g, p)) for p in PHASES} for g in MATRIX_GOALS}
+    value = {g: {p: list(chosen.get(g, {}).get(p, default[g][p])) for p in PHASES} for g in MATRIX_GOALS}
+    return {**MATRIX, "goals": list(MATRIX_GOALS), "phases": list(PHASES), "categories": list(QUALITY_CATEGORIES),
             "default": default, "value": value, "modified": bool(chosen)}
 
 
@@ -236,7 +236,7 @@ def snapshot(goal: str | None) -> dict:
         if (p.goals and goal not in p.goals) or (p.applies and goal not in p.applies):
             continue
         out["params"][p.key] = get(p.key, goal)
-    if goal in GOALS:
+    if goal in MATRIX_GOALS:
         out["matrix"] = {ph: [list(c) for c in quality_table(goal, ph)] for ph in PHASES}
     out["zones"] = {k: list(pace_zone(k, default_zone(k))) for k in zone_keys()}
     out["paces"] = {k: list(v) for k, v in fixed_paces().items()}

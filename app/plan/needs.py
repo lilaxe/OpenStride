@@ -6,7 +6,7 @@ no dose window).
 """
 
 from app.plan import tuning
-from app.plan.periodization import WeekFrame
+from app.season.frames import WeekFrame
 from app.workouts.structures import LEVEL_FACTOR, Structure
 
 RECOVERY_DOSE_FACTOR = 0.65  # dose of a recovery week, relative to a load week

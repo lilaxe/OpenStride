@@ -21,10 +21,11 @@ import math
 
 from app.fitness.vdot import vdot_from_mas, mas_kmh
 from app.fitness import endurance as en
+from app.plan.trail_goals import is_trail_goal
 from app.plan.pace_ramp import MAX_GAIN_SHARE, gain_per_week
 
 TAPER_WEEKS = 2
-ESTIMATE_MAX_KM = 45  # beyond: trail / ultra, time linked to elevation gain and terrain
+ESTIMATE_MAX_KM = 45  # road beyond (ultra): no road equivalence
 # Today's prediction (app.fitness.race_prediction): weekly volume (km) from which the
 # distance no longer penalises, and weight of the penalty
 ENDURANCE_NEED = {"5k": (25, 0.25), "10k": (30, 0.5), "half": (40, 1.0), "marathon": (55, 1.5)}
@@ -63,7 +64,8 @@ def week_profile(plan: dict, first_monday: str | None = None) -> list[dict]:
         "quality": sum(1 for d in w["days"] for s in d["sessions"] if s["kind"] in QUALITY_KINDS),
         "adjust": int(per_week.get(w["monday"], level)),
         "recovery": bool(w.get("recovery_week")),
-    } for w in plan["weeks"] if first_monday is None or w["monday"] >= first_monday]
+    } for w in plan["weeks"] if (first_monday is None or w["monday"] >= first_monday)
+        and (not plan.get("season_plan") or w.get("part") == plan["season_plan"]["main"])]
 
 
 def _training_factors(profile: list[dict] | None, training_weeks: int, adjust: int) -> tuple[float, float, float]:
@@ -105,9 +107,10 @@ def success_estimate(
     stored earlier, derived from the current volume only); `fraction_end`: share of MAS targeted on
     race day, set by the user (None: that of the distance); `profile`: per remaining week, quality workouts and
     slider level (week_profile; None: 2 quality per week and the plan-wide `adjust`)."""
-    if not distance_km or distance_km > ESTIMATE_MAX_KM:
+    if not distance_km or is_trail_goal(goal) or distance_km > ESTIMATE_MAX_KM:
         return {"available": False,
-                "reason": "No reliable estimate for trail: the time depends mostly on elevation gain and terrain."}
+                "reason": "No road time equivalence for trail and ultra (see the trail estimate): the time depends mostly on elevation gain and "
+                          "terrain."}
 
     end = en.end_fraction(goal, fraction_end)
     if fraction_now is None:

@@ -38,3 +38,28 @@ function skeletons(container, n, cls) {
 skeletons(document.getElementById("stats-global"), 4, "skeleton-kpi");
 skeletons(document.getElementById("coach-sports"), 4, "skeleton-row");
 skeletons(document.getElementById("recent-list"), 5, "skeleton-row");
+
+// Scroll cue of lists that scroll inside their card (latest activities, reference races, workout
+// library, strength templates, races, database): edge faded while content is hidden above / below,
+// so a row cut at the bottom reads as "more below" rather than as a layout fault (style.css .scroll-cue).
+const SCROLL_CUE_LISTS = [".recent-list", ".detected-races", ".wk-list", ".st-templates", "#event-list", ".table-scroll"];
+
+function scrollCueUpdate(box) {
+  const below = box.scrollHeight - box.clientHeight - box.scrollTop > 2;
+  box.classList.toggle("scroll-more-below", below);
+  box.classList.toggle("scroll-more-above", box.scrollTop > 2);
+}
+
+function scrollCueInit() {
+  const resize = new ResizeObserver((entries) => entries.forEach((e) => scrollCueUpdate(e.target)));
+  document.querySelectorAll(SCROLL_CUE_LISTS.join(",")).forEach((box) => {
+    box.classList.add("scroll-cue");
+    box.addEventListener("scroll", () => scrollCueUpdate(box), { passive: true });
+    resize.observe(box);
+    new MutationObserver(() => scrollCueUpdate(box)).observe(box, { childList: true, subtree: true });
+    scrollCueUpdate(box);
+  });
+}
+
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scrollCueInit);
+else scrollCueInit();

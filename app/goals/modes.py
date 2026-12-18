@@ -91,7 +91,7 @@ MODES: dict[str, TrainingMode] = {
 }
 
 DEFAULT_MODE_KEY = "injury_return"
-# Goals offered in the Analysis tab, in this order
+# Training modes offered in the Analysis tab, in this order
 SELECTABLE_MODE_KEYS = ("race_prep", "maintenance", "injury_return", "training_comment")
 
 

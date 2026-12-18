@@ -298,7 +298,8 @@ button.range-reset:hover {
 
 .overview-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  /* side column (Distribution, Latest activities) never narrower than its name + distance + weather */
+  grid-template-columns: minmax(0, 1.75fr) minmax(340px, 1fr);
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -647,6 +648,138 @@ button.range-reset:hover {
   background: var(--stat-bg);
 }
 
+/* 3D map (map3d.js): same place as the 2D map; button in the card head */
+.map-box[hidden] {
+  display: none;
+}
+
+/* maplibre-gl.css sets the map container to position: relative (no height here): kept absolute */
+.map-box.maplibregl-map {
+  position: absolute;
+}
+
+.map-3d-btn {
+  padding: 4px 12px;
+  border: 1px solid var(--card-border);
+  background: var(--stat-bg);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.map-3d-btn:hover {
+  background: var(--stat-bg);
+  box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.07);
+}
+
+.map-3d-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.map-3d-btn:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.map-head-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.map-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+}
+
+.map-expand-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.map-expand-btn .ico-close,
+.map-card.map-expanded .map-expand-btn .ico-open {
+  display: none;
+}
+
+.map-card.map-expanded .map-expand-btn .ico-close {
+  display: inline;
+}
+
+/* enlarged map (dashboard.js, mapSetExpanded): the card covers the page, the sidebar stays visible */
+.map-card.map-expanded {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  left: calc(236px + 16px);
+  z-index: 1500;
+  margin: 0;
+  background: var(--bg);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+
+.map-card.map-expanded .map-wrap {
+  min-height: 0;
+}
+
+@media (max-width: 999px) {
+  /* no sidebar: tabs in a floating bar at the bottom, kept clear */
+  .map-card.map-expanded {
+    left: 16px;
+    bottom: 88px;
+  }
+}
+
+.map-box-3d .maplibregl-ctrl.map3d-base select {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1d2421;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.map-box-3d .map3d-base {
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
+}
+
+.map-box-3d .map3d-hint {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.78);
+  color: #333;
+  font-size: 11px;
+}
+
+.map-box-3d.map3d-rotating,
+.map-box-3d.map3d-rotating canvas {
+  cursor: grabbing;
+}
+
+.map3d-popup .maplibregl-popup-content {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--popover-solid);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+.map3d-popup .maplibregl-popup-tip {
+  display: none;
+}
+
 /* ---------- Reduced widths ---------- */
 
 @media (max-width: 1200px) {
@@ -655,7 +788,7 @@ button.range-reset:hover {
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .overview-row {
     grid-template-columns: minmax(0, 1fr);
   }

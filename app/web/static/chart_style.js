@@ -51,11 +51,11 @@ function chartStyleScales(options) {
   return options;
 }
 
-// Regular bounds: min − pad / max + pad rounded to a step of 1, 2, 5, 10… (4 intervals at most)
+// Regular bounds: min − pad / max + pad rounded to a step of 0.2, 0.5, 1, 2, 5, 10… (4 intervals at most)
 function chartNiceRange(values, pad = 2) {
   const v = values.filter((x) => x != null);
   if (!v.length) return {};
   const lo = Math.min(...v) - pad, hi = Math.max(...v) + pad;
-  const step = [1, 2, 5, 10, 20, 50, 100].find((st) => Math.ceil(hi / st) - Math.floor(lo / st) <= 4) || 200;
+  const step = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100].find((st) => Math.ceil(hi / st) - Math.floor(lo / st) <= 4) || 200;
   return { min: Math.floor(lo / step) * step, max: Math.ceil(hi / step) * step, step };
 }

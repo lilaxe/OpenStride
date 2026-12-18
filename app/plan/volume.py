@@ -22,7 +22,8 @@ import itertools
 
 from app.fitness.vdot import race_time_s
 from app.plan import tuning
-from app.plan.periodization import TAPER_FACTORS, WeekFrame
+from app.plan.periodization import TAPER_FACTORS
+from app.season.frames import WeekFrame
 
 MARATHON_KM = 42.195
 MIN_START_KM = 15.0

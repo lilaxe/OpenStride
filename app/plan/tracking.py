@@ -7,6 +7,8 @@ late). A quality workout is measured on its km at pace (its reps, read from the 
 warm-up, recoveries and cool-down vary from one day to the next and do not count; without laps,
 on its total km. From the statuses: adherence per week and over the plan (workouts done, km done
 within the plan). Strength and cycling are not tracked.
+Trail (V2-3.8): a session with a D+ (or D-) target compares it with the run's D+ (recorded, else entered by
+hand) and D-; VERTICAL_SHORT or more below the target is reported. Trail weeks sum the D+ / D- of their runs.
 
 Display layer only, recomputed at each display: nothing is stored in the plan.
 """
@@ -23,6 +25,37 @@ PARTIAL_RATIO = 0.25  # between PARTIAL_RATIO and DONE_RATIO: partial; below: th
 DAY_TOLERANCE = 1  # a run of the day before or after can stand in for a workout
 MATCH_RATIO = (0.5, 2.0)  # size (done km / planned km) acceptable for a run of an adjacent day
 RECENT_WEEKS = 4  # weeks of the "recent" adherence of the plan
+VERTICAL_SHORT = 0.2  # D+ / D- at least 20 % below the target: reported
+
+
+def _vertical_gap(planned: float | None, done: float | None) -> dict | None:
+    """{"planned_m", "done_m", "delta_pct", "short"} of a D+ / D- target, None without both values."""
+    if not planned or done is None:
+        return None
+    ratio = done / planned
+    return {"planned_m": round(planned), "done_m": round(done), "delta_pct": round((ratio - 1) * 100),
+            "short": ratio <= 1 - VERTICAL_SHORT}
+
+
+def session_vertical(session: dict, run: dict) -> dict | None:
+    """D+ / D- of a run against the targets of its session: {"gain": gap, "descent": gap}, None without target.
+    Treadmill or stair machine: a recorded 0 m means "not recorded" (only a D+ entered in the feedback counts)."""
+    if session.get("means") in ("treadmill", "stair_machine") and not run.get("gain_m"):
+        return None
+    out = {k: gap for k, gap in (("gain", _vertical_gap(session.get("gain_m"), run.get("gain_m"))),
+                                 ("descent", _vertical_gap(session.get("descent_m"), run.get("descent_m")))) if gap}
+    return out or None
+
+
+def week_vertical(runs: list[dict], target: dict) -> dict:
+    """D+ / D- done by the runs of a trail week, with their gap to the week targets (gaps only when known)."""
+    gains = [r["gain_m"] for r in runs if r.get("gain_m") is not None]
+    descents = [r["descent_m"] for r in runs if r.get("descent_m") is not None]
+    out = {"gain_m": round(sum(gains)) if gains else None, "descent_m": round(sum(descents)) if descents else None}
+    for key, field in (("gain", "gain_m"), ("descent", "descent_m")):
+        if (gap := _vertical_gap(target.get(field), out[field])) is not None:
+            out[key] = gap
+    return out
 
 
 def _pairs(planned: list[dict], runs: list[dict], max_gap: int, ratio_range: tuple[float, float]) -> None:
@@ -124,6 +157,8 @@ def attach_tracking(plan: dict, today: date, laps_for: Callable[[int], list[dict
                 tracking["pace_delta_s"] = p["pace"]["pace_delta_s"]
         elif s.get("total_s") and item.get("moving_time_s"):
             tracking["pace_delta_s"] = round(item["moving_time_s"] / run["km"] - s["total_s"] / s["total_km"])
+        if (vertical := session_vertical(s, item)) is not None:
+            tracking["vertical"] = vertical
         s["tracking"] = tracking
 
     weeks: dict[str, list[dict]] = {}

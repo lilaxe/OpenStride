@@ -206,10 +206,11 @@ function planCompareTable(view, number, cur) {
     const c = changed[w.monday];
     const future = w.monday >= currentMonday;
     return { index: w.index, monday: w.monday, phase: w.phase, before: w.planned_km,
-      after: !future ? null : c ? c.after_km : w.planned_km, sessions: c ? c.sessions_changed : 0, future };
+      after: !future ? null : c ? c.after_km : w.planned_km, sessions: c ? c.sessions_changed : 0, future,
+      diff: future && c ? c : null };
   });
   diff.weeks.filter((w) => w.before_km == null).forEach((w) => rows.push(
-    { index: w.index, monday: w.monday, phase: w.phase, before: null, after: w.after_km, sessions: 0, future: true }));
+    { index: w.index, monday: w.monday, phase: w.phase, before: null, after: w.after_km, sessions: 0, future: true, diff: w }));
   const max = Math.max(1, ...rows.flatMap((r) => [r.before || 0, r.after || 0]));
 
   const wrap = el("div", "plan-diff-wrap plan-cmp-wrap");
@@ -231,6 +232,7 @@ function planCompareTable(view, number, cur) {
     tr.appendChild(bars);
     tr.appendChild(el("td", null, r.sessions || ""));
     table.appendChild(tr);
+    if (r.diff) planDiffRowToggle(tr, r.diff, 6);
   });
   wrap.appendChild(table);
   return wrap;
@@ -260,4 +262,83 @@ function planVersionWeeks(view) {
     box.appendChild(week);
   });
   return box;
+}
+
+// --- Detail of a changed week (update preview and version comparison) ---------------------------
+
+function planDiffSessionText(x) {
+  const kind = PLAN_KIND[x.kind] || PLAN_KIND.E;
+  const size = x.text || (x.km ? `${x.km} km` : "");
+  return `${kind.label} · ${x.name || "—"}${size ? ` (${size.replace(/ (km|min)/g, "\u00a0$1")})` : ""}`; // number and unit kept together
+}
+
+// why a day counts as changed when both sides read the same: library variant or volume rounding
+function planDiffHiddenChange(day) {
+  const show = (list) => list.map(planDiffSessionText).join(" | ");
+  if (!day.changed || show(day.before) !== show(day.after)) return null;
+  const ids = day.before.map((x, i) => [x.id, day.after[i] && day.after[i].id]).filter(([a, b]) => a !== b);
+  if (ids.length) return `same name: other variant of the workout library (${ids.map(([a, b]) => `${a || "—"} → ${b || "—"}`).join(", ")})`;
+  return "same name: volume changed by less than the displayed rounding";
+}
+
+// day-by-day table of a week: before / after, changed days marked
+function planDiffWeekDetail(w) {
+  const box = el("div", "plan-diff-detail");
+  const days = w.days || [];
+  if (!days.length) {
+    box.appendChild(el("p", "load-note", "No day-by-day detail for this week (version saved before this detail existed)."));
+    return box;
+  }
+  const grid = el("table", "plan-diff-days");
+  const head = el("tr");
+  ["Day", "Before", "After"].forEach((h) => head.appendChild(el("th", null, h)));
+  grid.appendChild(head);
+  days.forEach((d) => {
+    const tr = el("tr", d.changed ? "plan-diff-day-changed" : null);
+    const date = new Date(`${d.date}T00:00:00`);
+    tr.appendChild(el("td", null, `${PLAN_CMP_DAY[(date.getDay() + 6) % 7]} ${planDate(d.date, { day: "numeric" })}`));
+    [d.before, d.after].forEach((list) => {
+      const td = el("td");
+      if (!list.length) td.appendChild(el("span", "plan-diff-rest", "Rest"));
+      list.forEach((x) => td.appendChild(el("div", null, planDiffSessionText(x))));
+      tr.appendChild(td);
+    });
+    grid.appendChild(tr);
+    const hidden = planDiffHiddenChange(d);
+    if (hidden) {
+      const note = el("tr", "plan-diff-day-note");
+      note.appendChild(el("td"));
+      const td = el("td", null, hidden);
+      td.colSpan = 2;
+      note.appendChild(td);
+      grid.appendChild(note);
+    }
+  });
+  box.appendChild(grid);
+  return box;
+}
+
+// a week row opens / closes its detail row below it (click or Enter)
+function planDiffRowToggle(tr, w, ncols) {
+  tr.classList.add("plan-diff-row-open-able");
+  tr.tabIndex = 0;
+  tr.title = "Show the workouts of this week, before / after";
+  let detail = null;
+  const toggle = () => {
+    if (detail) {
+      detail.remove();
+      detail = null;
+      tr.classList.remove("is-open");
+      return;
+    }
+    detail = el("tr", "plan-diff-detail-row");
+    const td = el("td");
+    td.colSpan = ncols;
+    td.appendChild(planDiffWeekDetail(w));
+    detail.appendChild(td);
+    tr.after(detail);
+    tr.classList.add("is-open");
+  };
+  tr.addEventListener("click", toggle);
+  tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
 }

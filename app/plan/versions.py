@@ -136,6 +136,27 @@ def _signature(day: dict) -> list[tuple]:
     return [(s["kind"], s.get("id"), round(s.get("total_km") or 0)) for s in day["sessions"]]
 
 
+def _session_line(s: dict) -> dict:
+    """What the athlete sees of a workout, for the detailed comparison of a week."""
+    return {"kind": s["kind"], "name": s.get("name"), "id": s.get("id"), "km": s.get("total_km"),
+            "text": s.get("total_text")}
+
+
+def _days_detail(a: dict | None, b: dict | None, today: date) -> list[dict]:
+    """Day by day workouts of a week before / after (days from today), with the days counted as changed."""
+    old_days = {d["date"]: d for d in (a or {}).get("days", [])}
+    new_days = {d["date"]: d for d in (b or {}).get("days", [])}
+    out = []
+    for day in sorted(set(old_days) | set(new_days)):
+        if day < today.isoformat():
+            continue
+        x, y = old_days.get(day), new_days.get(day)
+        out.append({"date": day, "before": [_session_line(s) for s in x["sessions"]] if x else [],
+                    "after": [_session_line(s) for s in y["sessions"]] if y else [],
+                    "changed": bool(x and y and _signature(x) != _signature(y))})
+    return out
+
+
 def _ranges(indices: list[int]) -> str:
     """[8, 9, 10, 12] -> "W8-W10, W12"."""
     parts, start, prev = [], None, None
@@ -202,7 +223,8 @@ def plan_diff(old: dict, new: dict, today: date) -> dict:
         changed_sessions += sessions
         if before != after or sessions:
             weeks.append({"index": (b or a)["index"], "monday": monday, "before_km": before, "after_km": after,
-                          "sessions_changed": sessions, "phase": (b or a)["phase"]})
+                          "sessions_changed": sessions, "phase": (b or a)["phase"],
+                          "days": _days_detail(a, b, today)})
 
     parts = []
     old_adj = (old["plan"].get("trajectory") or {}).get("adjustments") or []

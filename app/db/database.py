@@ -20,6 +20,21 @@ def init_db() -> None:
     Base.metadata.create_all(bind=engine)
     _ensure_columns()
     _rename_legacy_vma()
+    _treadmill_as_other()
+
+
+def _treadmill_as_other() -> None:
+    """Garmin treadmill runs stored as runs before they became the category "other" (app.garmin.mapping):
+    the same type as a new sync gives, unless the athlete chose a category. No-op once done."""
+    from sqlalchemy import inspect
+
+    if "activities" not in set(inspect(engine).get_table_names()):
+        return
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "UPDATE activities SET type = 'Workout', sport_type = 'Treadmill' "
+            "WHERE source = 'garmin' AND type = 'Run' AND category_override IS NULL "
+            "AND json_extract(raw_json, '$.activityType.typeKey') = 'treadmill_running'")
 
 
 def _rename_legacy_vma() -> None:

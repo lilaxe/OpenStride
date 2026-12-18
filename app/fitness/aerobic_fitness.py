@@ -558,6 +558,31 @@ def _manual_efforts(db: Session, today: date) -> list[_Effort]:
     return out
 
 
+def _brisk(a: Activity, hr_max: float) -> bool:
+    """A run older than SPEED_WEEKS is scanned for race times only if it may contain one: tagged race or
+    intervals, no HR, or an average HR above EFFORT_SCAN_MIN_HR_PCT (computation cost)."""
+    return (a.workout_type in (WORKOUT_TYPE_RACE, WORKOUT_TYPE_INTERVALS) or not a.average_heartrate
+            or a.average_heartrate >= EFFORT_SCAN_MIN_HR_PCT * hr_max)
+
+
+def _level_at(samples: list[_Sample], anchor: _Effort, today: date) -> dict:
+    """VDOT of `today` from the reference race time and the efficiency of the recent runs (`samples`):
+    the core of fitness_reference, shared with level_series."""
+    current, n_current, spread = weighted_mean_until(samples, today)
+    anchor_ref, n_anchor = None, 0
+    for half in (ANCHOR_HALF_WINDOW_DAYS, ANCHOR_WIDE_HALF_WINDOW_DAYS):
+        anchor_ref, n_anchor, _ = median_between(samples, anchor.day - timedelta(days=half),
+                                                 anchor.day + timedelta(days=half))
+        if anchor_ref:
+            break
+    age_weeks = (today - anchor.day).days / 7
+    ratio = current / anchor_ref if current and anchor_ref else None
+    aerobic = aerobic_vdot_from_ratio(anchor.vdot, ratio) if ratio else None
+    return {"vdot": blend_vdot(anchor.vdot, age_weeks, aerobic, n_current), "current": current,
+            "n_current": n_current, "spread": spread, "anchor_ref": anchor_ref, "n_anchor": n_anchor,
+            "age_weeks": age_weeks, "ratio": ratio, "aerobic": aerobic}
+
+
 def _anchor_and_speed(db: Session, today: date, hr_max: float) -> tuple[_Effort | None, _Effort | None, list[dict]]:
     """(reference race time, best near-maximal effort of the last SPEED_WEEKS weeks,
     detected races). All recent runs are scanned; older ones only if
@@ -569,8 +594,7 @@ def _anchor_and_speed(db: Session, today: date, hr_max: float) -> tuple[_Effort 
     for a in runs:
         if a.start_date_local.date() >= speed_cut:
             speed_efforts += _efforts(a, db, SPEED_DISTANCES_KM)
-        elif (a.workout_type in (WORKOUT_TYPE_RACE, WORKOUT_TYPE_INTERVALS) or not a.average_heartrate
-              or a.average_heartrate >= EFFORT_SCAN_MIN_HR_PCT * hr_max):
+        elif _brisk(a, hr_max):
             anchor_efforts += _efforts(a, db, ANCHOR_DISTANCES_KM)
     anchor_efforts += [e for e in speed_efforts if e.distance_km in ANCHOR_DISTANCES_KM]
     anchor_efforts += _manual_efforts(db, today)
@@ -607,18 +631,10 @@ def fitness_reference(db: Session, today: date, heat_env: dict | None = None) ->
         return {**_EMPTY, "series": series, "detected": detected,
                 "explain": "No reference race time (5 km, 10 km or half marathon on road) in the last 2 years."}
 
-    anchor_ref, n_anchor = None, 0
-    for half in (ANCHOR_HALF_WINDOW_DAYS, ANCHOR_WIDE_HALF_WINDOW_DAYS):
-        anchor_ref, n_anchor, _ = median_between(samples, anchor.day - timedelta(days=half),
-                                                 anchor.day + timedelta(days=half))
-        if anchor_ref:
-            break
-
     race_vdot = anchor.vdot
-    age_weeks = (today - anchor.day).days / 7
-    ratio = current / anchor_ref if current and anchor_ref else None
-    aerobic = aerobic_vdot_from_ratio(race_vdot, ratio) if ratio else None
-    vdot = blend_vdot(race_vdot, age_weeks, aerobic, n_current)
+    lv = _level_at(samples, anchor, today)
+    vdot, age_weeks, ratio, aerobic = lv["vdot"], lv["age_weeks"], lv["ratio"], lv["aerobic"]
+    anchor_ref, n_anchor = lv["anchor_ref"], lv["n_anchor"]
     if speed and speed.vdot < vdot - SPEED_MAX_BELOW:
         speed = None
         for row in detected:
@@ -658,6 +674,41 @@ def fitness_reference(db: Session, today: date, heat_env: dict | None = None) ->
         "speed_effort": {"date": speed.day.isoformat(), "distance_km": speed.distance_km,
                          "time_s": round(speed.time_s), "name": speed.name} if speed else None,
     }
+
+
+def level_series(db: Session, ends: list[date], heat_env: dict | None = None) -> list[float | None]:
+    """VDOT (before calibration) at each date of `ends` (ascending): the value fitness_reference(db, day)
+    gives for that day, computed in one pass (runs, race times and samples read once, then each day
+    replayed with what was known then). None on a day without a reference race time."""
+    hr_max = _hr_max(db)
+    hr_rest = float(HR_REST)
+    if not ends or not hr_max or hr_max <= hr_rest:
+        return [None] * len(ends)
+    since = ends[0] - timedelta(weeks=ANCHOR_LOOKBACK_WEEKS)
+    runs = _road_runs(db, since - timedelta(days=ANCHOR_WIDE_HALF_WINDOW_DAYS), ends[-1])
+    loaded = stream_rows.prefetch(db, runs)  # noqa: F841 (kept alive while the loop reads the streams)
+    heat = personal_heat(heat_env)
+    samples = [s for a in runs if (s := _endurance_sample(a, db, hr_max, hr_rest, heat))]
+    # race times of each run, with whether an older run would be scanned (_anchor_and_speed: every run
+    # of the last SPEED_WEEKS, older ones only if brisk); runs too old to be recent for any day and not
+    # brisk are skipped (as in _anchor_and_speed)
+    recent_from = ends[0] - timedelta(weeks=SPEED_WEEKS)
+    efforts: list[tuple[_Effort, bool]] = []
+    for a in runs:
+        day = a.start_date_local.date()
+        brisk = _brisk(a, hr_max)
+        if day >= since and (day >= recent_from or brisk):
+            efforts += [(e, brisk) for e in _efforts(a, db, ANCHOR_DISTANCES_KM)]
+    manual = _manual_efforts(db, ends[-1])
+    excluded = race_exclusions.get(db)
+    out = []
+    for day in ends:
+        lookback, cut = day - timedelta(weeks=ANCHOR_LOOKBACK_WEEKS), day - timedelta(weeks=SPEED_WEEKS)
+        candidates = [e for e, brisk in efforts if lookback <= e.day <= day and (e.day >= cut or brisk)]
+        candidates += [e for e in manual if lookback <= e.day <= day]
+        anchor = _pick_anchor([e for e in candidates if e.activity_id not in excluded], day, hr_max)
+        out.append(round(_level_at(samples, anchor, day)["vdot"], 1) if anchor else None)
+    return out
 
 
 def _confidence(age_weeks: float, n_current: int, n_anchor: int, spread: float | None, aerobic: float | None) -> str:

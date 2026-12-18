@@ -58,6 +58,14 @@ INTENSITIES: dict[str, tuple[str, str, object]] = {
     "hill": ("Hill effort", "effort", "interval"),
     # fartlek by feel: no pace displayed, distances estimated at marathon pace
     "fartlek": ("Fartlek by feel", "effort", "marathon"),
+    # trail efforts (V2-3.5): by heart-rate zone or RPE, no pace (a pace means nothing on a climb); the parameter
+    # gives the estimation pace of the distance covered: an intensity, or a fixed pace in s/km
+    "uphill_z3": ("Uphill, HR zone 3 (race effort)", "effort", "easy_low"),
+    "uphill_z4": ("Uphill, HR zone 4-5", "effort", "easy"),
+    "power_hike": ("Power hike, HR zone 2-3", "effort", 720),  # 12-15 % grade: ~5 km/h
+    "stairs": ("Stairs, RPE 7-8", "effort", 900),
+    "downhill": ("Downhill, relaxed, quick cadence", "effort", "marathon"),
+    "downhill_slow": ("Downhill, slow and controlled (eccentric)", "effort", 900),
 }
 
 # Travel paces (s/km) during recoveries
@@ -168,6 +176,8 @@ def pace_range_s(vdot: float, key: str, pct_mas: float | None = None) -> tuple[f
 def estimation_pace_s(vdot: float, key: str, pct_mas: float | None = None) -> float:
     """Average pace (s/km) used to estimate distances and durations, including for 'effort'."""
     _, family, param = INTENSITIES[key]
+    if family == "effort" and isinstance(param, (int, float)):
+        return float(param)  # fixed estimation pace (power hike, stairs)
     if family == "effort":
         key = param
         family = INTENSITIES[key][1]

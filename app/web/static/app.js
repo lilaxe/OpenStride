@@ -31,10 +31,9 @@ async function refreshStatus() {
   if (data.connected && data.athlete) {
     const name = [data.athlete.firstname, data.athlete.lastname].filter(Boolean).join(" ");
     document.getElementById("profile-name").textContent = name || "Athlete";
-    document.getElementById("athlete-initials").textContent = [data.athlete.firstname, data.athlete.lastname]
-      .filter(Boolean)
-      .map((n) => n[0].toUpperCase())
-      .join("");
+    // initials of every word ("Demo Runner" set as a single name: "DR"), two at most
+    document.getElementById("athlete-initials").textContent = name.split(/\s+/).filter(Boolean)
+      .map((n) => n[0].toUpperCase()).slice(0, 2).join("");
     const avatar = document.getElementById("athlete-avatar");
     if (data.athlete.profile_picture) {
       avatar.src = data.athlete.profile_picture;
@@ -87,18 +86,23 @@ let activitiesLoaded = 0;
 let activitiesShown = new Set(); // ids already shown: a sync between two pages shifts the offset
 let activitiesBusy = false;
 let activitiesHasMore = false;
+let activitiesRequest = 0; // number of the latest request: an older answer (search typed since, page in flight) is dropped
 
 async function loadActivities(more = false) {
   if (more && (activitiesBusy || !activitiesHasMore)) return;
   activitiesBusy = true;
+  const request = ++activitiesRequest;
   let rows;
   const offset = more ? activitiesLoaded : 0;
   try {
-    const res = await fetch(`/api/activities?limit=${ACTIVITIES_PAGE}&offset=${offset}`);
+    const q = encodeURIComponent(document.getElementById("activities-search").value.trim());
+    const type = encodeURIComponent(document.getElementById("activities-type").value);
+    const res = await fetch(`/api/activities?limit=${ACTIVITIES_PAGE}&offset=${offset}&q=${q}&type=${type}`);
     rows = await res.json();
   } finally {
-    activitiesBusy = false;
+    if (request === activitiesRequest) activitiesBusy = false;
   }
+  if (request !== activitiesRequest) return;
   const tbody = document.querySelector("#activities-table tbody");
   if (!more) {
     tbody.innerHTML = "";
@@ -106,11 +110,14 @@ async function loadActivities(more = false) {
   }
   activitiesLoaded = offset + rows.length;
 
-  document.getElementById("activities-empty").hidden = activitiesLoaded > 0;
+  const filtered = document.getElementById("activities-search").value.trim() || document.getElementById("activities-type").value;
+  const empty = document.getElementById("activities-empty");
+  empty.textContent = filtered ? "No activity matches the search." : "No activity synced yet.";
+  empty.hidden = activitiesLoaded > 0;
   activitiesHasMore = rows.length === ACTIVITIES_PAGE;
   document.getElementById("activities-count").title = activitiesHasMore ? "Most recent first; more load as you scroll" : "";
   document.getElementById("activities-count").textContent = activitiesLoaded
-    ? `${activitiesLoaded} activities`
+    ? `${activitiesLoaded} ${activitiesLoaded === 1 ? "activity" : "activities"}`
     : "";
 
   for (const a of rows) {
@@ -120,15 +127,23 @@ async function loadActivities(more = false) {
     const date = a.start_date_local ? new Date(a.start_date_local).toLocaleDateString("en-GB") : "";
     tr.innerHTML = `
       <td>${date}</td>
-      <td>${a.name ?? ""}</td>
+      <td></td>
       <td>${a.type ?? ""}</td>
       <td>${a.run_type ?? ""}</td>
-      <td>${a.distance_km} km</td>
-      <td>${a.moving_time_min} min</td>
-      <td>${a.average_heartrate ?? "-"}</td>
-      <td>${a.total_elevation_gain != null ? `${Math.round(a.total_elevation_gain)} m` : "-"}</td>
-      <td>${a.origin === "import" ? "Import" : `Sync · ${SOURCE_LABELS[a.source] ?? a.source}`}</td>
+      <td>${a.distance_km ? fmtKm(a.distance_km) : "—"}</td>
+      <td>${fmtDuration(a.moving_time_min * 60)}</td>
+      <td>${a.average_heartrate ?? "—"}</td>
+      <td class="act-elev">${fmtGainLoss(a.total_elevation_gain, a.elevation_loss_m, a.elevation_loss_source)}</td>
+      <td>${a.origin === "import" ? "Import" : SOURCE_LABELS[a.source] ?? a.source}</td>
     `;
+    tr.children[1].textContent = a.name ?? ""; // name from a source or an imported file: text, never markup
+    // run, trail, hike or other: the category is changed in the detail window (click on the row)
+    tr.dataset.id = a.id;
+    tr.children[2].className = "act-category";
+    if (a.category) tr.children[2].textContent = AD_CATEGORY_LABEL[a.category]; // activity_detail.js
+    tr.classList.add("act-row");
+    tr.title = "Click: detail (category, D+ entered by hand, laps)";
+    tr.addEventListener("click", () => openActivityDetail(a.id));
     tbody.appendChild(tr);
   }
 }
@@ -425,3 +440,13 @@ document.getElementById("btn-reset-app").addEventListener("click", async () => {
     appAlert(`Reset not possible: ${e.message || e.name}`);
   }
 });
+
+// Database tab: search by name (typed, 300 ms pause) and activity type reload the first page
+(() => {
+  let timer = null;
+  document.getElementById("activities-search").addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => loadActivities(), 300);
+  });
+  document.getElementById("activities-type").addEventListener("change", () => loadActivities());
+})();

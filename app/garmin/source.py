@@ -44,7 +44,7 @@ def connect_hint() -> str:
 
 def fetch_streams(activity_id: int) -> dict:
     parsed = fit.parse_activity_file(*client.download_activity_file(activity_id))
-    return {key: parsed[key] for key in ("time", "heartrate", "distance")}
+    return {key: parsed[key] for key in ("time", "heartrate", "distance", "altitude")}
 
 
 def fetch_laps(activity_id: int) -> list[dict]:

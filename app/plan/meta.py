@@ -28,7 +28,10 @@ CORE_WEEKS = 8  # "core" of the prep: last load weeks before the taper
 
 def plan_meta(plan: dict) -> dict:
     """Summary of the plan weeks (past weeks included for a saved plan)."""
-    weeks = plan["weeks"]
+    every = plan["weeks"]
+    # season plan (app.plan.chain): the figures are those of the preparation of the race asked for
+    season = plan.get("season_plan")
+    weeks = [w for w in every if not season or w.get("part") == season["main"]] or every
     sessions = [(w, s) for w in weeks for d in w["days"] for s in d["sessions"]]
     mp_total = sum(s.get("mp_km", 0) for _, s in sessions)
     mp_last = sum(s.get("mp_km", 0) for w, s in sessions
@@ -38,7 +41,7 @@ def plan_meta(plan: dict) -> dict:
     core = loading[-CORE_WEEKS:]
 
     phases: list[dict] = []
-    for w in weeks:
+    for w in every:
         if phases and phases[-1]["phase"] == w["phase"]:
             phases[-1]["to_week"] = w["index"]
         else:

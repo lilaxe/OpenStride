@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import time
+from datetime import date, timedelta
 from pathlib import Path
 
 import requests
@@ -28,6 +29,7 @@ from app.config import (
 )
 from app.fitness.vdot import fmt_pace, fmt_pace_range
 from app.goals.modes import DEFAULT_MODE_KEY, MODES, prep_phase
+from app.season.frames import governing_event
 
 log = logging.getLogger(__name__)
 
@@ -93,6 +95,9 @@ def build_facts(coach: dict) -> dict:
                 "days_left": e["days_left"],
                 "distance_km": e["distance_km"],
                 "target": e["target"],
+                "priority": e.get("priority"),
+                "kind": e.get("kind"),
+                **({"elevation_gain_m": e["elevation_gain_m"]} if e.get("elevation_gain_m") else {}),
             }
             for e in events
         ],
@@ -108,8 +113,15 @@ def build_facts(coach: dict) -> dict:
         }
     if mode.key == "training_comment" and coach.get("training_week"):
         facts["training_week"] = coach["training_week"]
+    # race governing this week (next A race, or a B race in its race week): the preparation is read against it
+    today = date.fromisoformat(events[0]["event_date"]) - timedelta(days=events[0]["days_left"]) if events else None
+    gov = governing_event(events, today) if events else None
+    gov_event = next((e for e in events if gov and e["id"] == gov.id), None)
+    if gov_event:
+        facts["governing_race"] = {"name": gov_event["name"], "priority": gov_event.get("priority"),
+                                   "date": gov_event["event_date"], "days_left": gov_event["days_left"]}
     if mode.key == "race_prep":
-        facts["phase"] = prep_phase(events[0]["days_left"]) if events else "no race defined"
+        facts["phase"] = prep_phase(gov_event["days_left"]) if gov_event else "no race defined"
     # Outside the modes that value intensity (return from injury), these gaps are not
     # a shortcoming: they are not shown to the model.
     for g in (coach.get("gaps", []) if mode.flag_intensity_gaps else []):

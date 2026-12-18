@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import GARMIN_FIT_PER_SYNC
 from app.db.database import SessionLocal
 from app.db.models import Activity, ActivityStream
+from app.fitness.activity_category import keep_category
 from app.garmin import client, fit
 from app.garmin.mapping import activity_fields
 from app.sources import sync_progress
@@ -67,7 +68,7 @@ def sync_activities() -> int:
                 day = fields["start_date_local"].isoformat() if fields.get("start_date_local") else None
                 sync_progress.update(new, sync_progress.period_percent(day, start, today))
                 # summary_polyline not set: merge keeps the track already extracted from the FIT
-                db.merge(Activity(**fields, synced_at=datetime.now(timezone.utc)))
+                db.merge(keep_category(db, Activity(**fields, synced_at=datetime.now(timezone.utc))))
                 if seen % COMMIT_EVERY == 0:
                     db.commit()
         except RuntimeError:
@@ -107,6 +108,7 @@ def store_fit(db: Session, activity: Activity, parsed: dict) -> None:
                 time_json=json.dumps(parsed["time"]) if parsed["heartrate"] else None,
                 heartrate_json=json.dumps(parsed["heartrate"]) if parsed["heartrate"] else None,
                 distance_json=json.dumps(parsed["distance"]) if parsed["distance"] else None,
+                altitude_json=json.dumps(parsed["altitude"]) if parsed.get("altitude") else None,
                 fetched_at=datetime.now(),
             )
         )

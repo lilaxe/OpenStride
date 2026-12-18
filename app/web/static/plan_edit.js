@@ -221,7 +221,7 @@ function planUpdateMenu(kind = null) {
   const state = data.update_state || {};
   const advice = planUpdateAdvice(data.saved, data.calibration); // plan_status.js
   const tn = state.tuning || { changed: false, changes: [] };
-  const opts = state.options || { quality_delta: 0, max_week_km: null, runs: 4, max_runs: 6 };
+  const opts = state.options || { quality_delta: 0, max_week_km: null, runs: 4, max_runs: 6, other_races: true };
   const kinds = [
     { key: "runs", title: "Update from performed workouts", attention: advice.worth, detail: () => planUpdateRunsDetail() },
     { key: "options", title: "Update with new options", detail: () => planUpdateOptionsDetail(opts) },
@@ -297,8 +297,16 @@ function planUpdateOptionsDetail(opts) {
     l.append(el("span", null, label), input);
     form.appendChild(l);
   });
+  // the races of the Calendar tab in the preparation period: placed by priority, or ignored (the race alone)
+  const others = el("input");
+  Object.assign(others, { type: "checkbox", checked: opts.other_races !== false });
+  const othersBox = el("label", "pu-field pu-check");
+  othersBox.title = "Take the other races of the Calendar tab before the plan's race into account (B / C races placed, an earlier A race prepared first). Off: the plan prepares its race alone.";
+  othersBox.append(others, el("span", null, "Other races"));
+  form.appendChild(othersBox);
   box.appendChild(form);
-  const options = () => ({ quality_delta: Number(quality.value), max_week_km: cap.value ? Number(cap.value) : 0, runs: Number(runs.value) });
+  const options = () => ({ quality_delta: Number(quality.value), max_week_km: cap.value ? Number(cap.value) : 0, runs: Number(runs.value),
+    other_races: others.checked });
   const { actions, buttons } = planUpdateActions(() => {
     const body = options();
     return {
@@ -308,10 +316,11 @@ function planUpdateOptionsDetail(opts) {
   });
   const sync = () => {
     const o = options();
-    const same = o.quality_delta === opts.quality_delta && (o.max_week_km || null) === (opts.max_week_km || null) && o.runs === opts.runs;
+    const same = o.quality_delta === opts.quality_delta && (o.max_week_km || null) === (opts.max_week_km || null) && o.runs === opts.runs
+      && o.other_races === (opts.other_races !== false);
     buttons.forEach((b) => (b.disabled = same));
   };
-  [quality, cap, runs].forEach((i) => i.addEventListener("input", sync));
+  [quality, cap, runs, others].forEach((i) => i.addEventListener("input", sync));
   sync();
   box.appendChild(actions);
   return box;
@@ -366,6 +375,7 @@ async function planUpdatePreview(cfg) {
     panel.append(el("p", null, pr.summary), back());
     return;
   }
+  if (pr.interruption) panel.appendChild(planInterruptionDecision(pr.interruption)); // plan_interruption.js
   panel.appendChild(el("p", "plan-panel-summary", pr.changed
     ? `Changes: ${pr.summary}.`
     : "No workout changes: confirming saves the settings and the computation date, without a new version."));
@@ -392,9 +402,11 @@ async function planUpdatePreview(cfg) {
       tr.appendChild(el("td", delta < 0 ? "plan-diff-down" : delta > 0 ? "plan-diff-up" : null, w.after_km ?? "—"));
       tr.appendChild(el("td", null, w.sessions_changed || ""));
       table.appendChild(tr);
+      planDiffRowToggle(tr, w, 5); // plan_versions.js: workouts before / after
     });
     wrap.appendChild(table);
     panel.appendChild(wrap);
+    panel.appendChild(el("p", "load-note", "Click a week to see its workouts before / after."));
   }
   if (pr.notes.length) {
     const ul = el("ul", "plan-override-notes");
@@ -464,7 +476,7 @@ function planUpdateActions(cfg, enabled = true) {
 
 function planMainIndex(day) {
   return day.sessions.findIndex(
-    (s) => ["E", "Q", "L", "T"].includes(s.kind) || (s.kind === "V" && String(s.id || "").startsWith("bike-")),
+    (s) => ["E", "Q", "L", "T", "X"].includes(s.kind) || (s.kind === "V" && String(s.id || "").startsWith("bike-")),
   );
 }
 

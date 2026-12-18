@@ -41,6 +41,7 @@ from app.db.database import SessionLocal, engine, init_db  # noqa: E402
 MAS_KMH = 17.0  # MAS
 REST_HR, MAX_HR = 48, 188
 ROUTES_FILE = Path(__file__).with_name("demo_routes.json")
+TRAIL_FILE = Path(__file__).with_name("demo_trail.json")  # loop around Mont Blanc (fetch_demo_routes.py --trail)
 ID_BASE = 9_000_000_000
 LONG_STREAM_KM = 12  # streams (HR drift, decoupling) kept for runs of at least this distance
 
@@ -176,6 +177,135 @@ def make_run(rng: random.Random, run_id: int, day: date, spec: dict, fitness: fl
     return act, {"speed": speed, "hr": hr, "moving": moving, "dist": dist, "kind": kind}
 
 
+def make_trail_race(act_id: int, day: date) -> models.Activity | None:
+    """Mountain race of the runner (UTMB loop, 3D map screenshot): one long trail run, early in the
+    history so that the current load figures are not affected. Own fixed values, no draw from the
+    shared generator (the rest of the demo stays the same)."""
+    if not TRAIL_FILE.exists():
+        return None
+    trail = json.loads(TRAIL_FILE.read_text(encoding="utf-8"))
+    points = [tuple(p) for p in trail["path"]]
+    moving = 36 * 3600 + 25 * 60
+    start = datetime.combine(day, time(18, 0))
+    raw = {"activityType": {"typeKey": "trail_running"}, "eventType": {"typeKey": "race"}, "elevationLoss": 9950}
+    return models.Activity(
+        id=act_id, source="garmin", name=trail["name"], type="Run", sport_type="TrailRun",
+        start_date=start - timedelta(hours=2), start_date_local=start, timezone="Europe/Paris",
+        distance_m=round(trail["km"] * 1000), moving_time_s=moving, elapsed_time_s=round(moving * 1.08),
+        total_elevation_gain=9950, average_speed=trail["km"] * 1000 / moving, max_speed=4.2,
+        average_heartrate=128, max_heartrate=171, average_cadence=78.0, workout_type=1,
+        start_lat=points[0][0], start_lng=points[0][1], summary_polyline=encode_polyline(points),
+        raw_json=json.dumps(raw), synced_at=datetime.now(), weather_temp_c=14.0, weather_precip_mm=0.0,
+        weather_wind_kmh=9.0, weather_code=1, weather_fetched_at=datetime.now(),
+    )
+
+
+def _lap(start: float, seconds: float, metres: float, hr: float, intensity: str, trigger: str) -> dict:
+    return {"start_s": round(start), "duration_s": round(seconds, 1), "distance_m": round(metres, 1),
+            "speed_ms": round(metres / seconds, 3), "avg_hr": round(hr), "max_hr": round(hr * 1.04),
+            "intensity": intensity, "trigger": trigger}
+
+
+def laps_from_blocks(rng: random.Random, blocks: list[dict]) -> list[dict]:
+    """Watch laps of a planned workout run by the demo runner: warm-up / cool-down at easy pace, each rep
+    near the middle of its target range (slightly faster at first, fading on the last ones), jogged
+    recoveries. Same lap format as the Garmin file reader (app/fitness/laps.py)."""
+    laps, t = [], 0.0
+
+    def add(seconds, metres, hr, intensity, trigger):
+        nonlocal t
+        laps.append(_lap(t, seconds, metres, hr, intensity, trigger))
+        t += seconds
+
+    for b in blocks:
+        mid = (b["pace_fast_s"] + b["pace_slow_s"]) / 2 if b.get("pace_fast_s") else 330
+        if b.get("label") in ("Warm-up", "Cool-down") or b.get("intensity") in ("easy", "easy_low", "aerobic"):
+            s = b.get("duration_s") or (b.get("distance_m", 2000) / 1000 * mid)
+            add(s, s / (mid * rng.uniform(1.0, 1.04)) * 1000, 128 + rng.uniform(-3, 3),
+                "warmup" if b.get("label") == "Warm-up" else "cooldown" if b.get("label") == "Cool-down" else "active", "time")
+            continue
+        sets, reps = b.get("sets") or 1, b.get("reps") or 1
+        for k in range(sets):
+            for r in range(reps):
+                fade = (r / max(reps - 1, 1) - 0.4) * 0.025  # first reps a bit fast, last ones fading
+                pace = mid * (1 + fade + rng.gauss(0, 0.008))
+                if b.get("distance_m"):
+                    add(b["distance_m"] / 1000 * pace, b["distance_m"], 160 + 6 * r / reps + rng.uniform(-2, 2), "active", "distance")
+                else:
+                    add(b["duration_s"], b["duration_s"] / pace * 1000, 160 + 6 * r / reps + rng.uniform(-2, 2), "active", "time")
+                if r < reps - 1 and (b.get("recovery_s") or b.get("recovery_m")):
+                    s = b.get("recovery_s") or b["recovery_m"] / 1000 * 400
+                    add(s, s / 400 * 1000 if b.get("recovery_s") else b["recovery_m"], 138 + rng.uniform(-3, 3), "rest", "time")
+            if k < sets - 1 and b.get("set_recovery_s"):
+                add(b["set_recovery_s"], b["set_recovery_s"] / 410 * 1000, 132, "rest", "time")
+    return laps
+
+
+def quality_raw(laps: list[dict], moving: float) -> dict:
+    """Garmin summary of a workout with reps: interval splits and time in zones, as the watch writes
+    them (the detected workout type then reads "intervals", not "easy run")."""
+    active = [x for x in laps if x["intensity"] == "active"]
+    hard = sum(x["duration_s"] for x in active)
+    zones = (0.12 * moving, (moving - hard) * 0.7, (moving - hard) * 0.18, hard * 0.45, hard * 0.55)
+    return {"activityType": {"typeKey": "running"}, "eventType": {"typeKey": "training"}, "lapCount": len(laps),
+            "minActivityLapDuration": min(x["duration_s"] for x in laps),
+            "splitSummaries": [{"splitType": "INTERVAL_ACTIVE", "noOfSplits": len(active)}],
+            **{f"hrTimeInZone_{i + 1}": round(z, 1) for i, z in enumerate(zones)}}
+
+
+def add_done_quality(db, rng: random.Random, plan_row, today: date) -> int:
+    """Past quality workouts of the demo plan run with watch laps (Plan review: planned vs done chart).
+    The demo runs of those days are replaced by the workout as planned."""
+    payload = json.loads(plan_row.payload_json)
+    done = 0
+    for week in payload["plan"]["weeks"]:
+        for day in week["days"]:
+            d = date.fromisoformat(day["date"])
+            q = next((s for s in day.get("sessions") or [] if s.get("kind") == "Q" and s.get("fit")), None)
+            if d >= today or q is None:
+                continue
+            for a in db.query(models.Activity).filter(models.Activity.type == "Run"):
+                if a.start_date_local.date() == d:
+                    db.delete(a)
+            laps = laps_from_blocks(rng, q["fit"])
+            dist, moving = sum(x["distance_m"] for x in laps), sum(x["duration_s"] for x in laps)
+            hr = sum(x["avg_hr"] * x["duration_s"] for x in laps) / moving
+            act_id = ID_BASE + 900_000 + done
+            start = datetime.combine(d, time(18, 30))
+            db.add(models.Activity(
+                id=act_id, source="garmin", name="Intervals", type="Run", sport_type="Run",
+                start_date=start - timedelta(hours=1), start_date_local=start, timezone="Europe/Paris",
+                distance_m=round(dist), moving_time_s=round(moving), elapsed_time_s=round(moving * 1.01),
+                total_elevation_gain=round(dist / 1000 * 5), average_speed=dist / moving, max_speed=dist / moving * 1.4,
+                average_heartrate=round(hr), max_heartrate=round(max(x["max_hr"] for x in laps)), average_cadence=88.0,
+                raw_json=json.dumps(quality_raw(laps, moving)), synced_at=datetime.now()))
+            db.add(models.ActivityLaps(activity_id=act_id, laps_json=json.dumps(laps), fetched_at=datetime.now()))
+            done += 1
+    return done
+
+
+# Paris-like terrain profile of the runner: weekdays on flat ground, stairs and a treadmill, weekends on nature trails
+TERRAIN = {"days": {**{str(d): ["flat", "stairs", "treadmill"] for d in range(5)}, "5": ["nature"], "6": ["nature"]},
+           "stairs_height_m": 36, "treadmill": {"incline_max_pct": 15, "decline_max_pct": 0}, "road_hills": False,
+           "weekend_gain_m": [400, 700]}
+
+
+def trailify_long_runs(db, rng: random.Random, weeks: int = 14) -> int:
+    """Every other long run of the last weeks becomes a trail run with D+ / D- (weekend outings on nature
+    trails: done workouts with vertical for the trail plan). Distances and times are kept, so the load figures
+    stay as they were; own random generator, the rest of the demo is unchanged."""
+    since = datetime.combine(date.today() - timedelta(weeks=weeks), time(0, 0))
+    runs = (db.query(models.Activity).filter(models.Activity.name == "Long run", models.Activity.start_date_local >= since)
+            .order_by(models.Activity.start_date_local).all())
+    for act in runs[::2]:
+        gain = round(act.distance_m / 1000 * rng.uniform(28, 42))
+        raw = json.loads(act.raw_json)
+        raw["activityType"] = {"typeKey": "trail_running"}
+        raw["elevationLoss"] = round(gain * rng.uniform(0.95, 1.05))
+        act.name, act.sport_type, act.total_elevation_gain, act.raw_json = "Trail long run", "TrailRun", gain, json.dumps(raw)
+    return len(runs[::2])
+
+
 def make_stream(rng: random.Random, run_id: int, info: dict) -> models.ActivityStream:
     """Second-by-second-like stream (every 10 s) with a slow cardiac drift."""
     step = 10
@@ -278,18 +408,43 @@ def main() -> None:
                 if day < today:
                     fatigue = min(1.0, max(0.0, (week_km - 30) / 45 + rng.uniform(-0.15, 0.15)))
                     db.add(make_wellness(rng, day, week_km / 7, fatigue))
+        trail = make_trail_race(ID_BASE + n_runs + 1, first_monday + timedelta(weeks=4, days=4))
+        if trail is not None:
+            n_runs += 1
+            db.add(trail)
         db.add(models.AthleteZones(id=1, source="garmin", fetched_at=datetime.now(), heart_rate_zones_json=json.dumps(
             [{"min": 0, "max": 124}, {"min": 124, "max": 143}, {"min": 143, "max": 156}, {"min": 156, "max": 170},
              {"min": 170, "max": -1}])))
+        # Season: half marathon (A, saved plan), road 10 km (B) and, further on, the trail A race (category M)
         db.add(models.RaceEvent(name="Demo Half Marathon", event_date=today + timedelta(weeks=14), distance_km=21.0975,
-                                target="sub 1h30"))
-        db.add(models.RaceEvent(name="Demo 10 km", event_date=today + timedelta(weeks=22), distance_km=10.0, target="sub 40"))
+                                target="sub 1h30", kind="road", priority="A", target_kind="time", target_s=5400, status="planned"))
+        db.add(models.RaceEvent(name="Demo 10 km", event_date=today + timedelta(weeks=27), distance_km=10.0, target="sub 40",
+                                kind="road", priority="B", target_kind="time", target_s=2400, status="planned"))
+        db.add(models.RaceEvent(name="Demo Trail 55K", event_date=today + timedelta(weeks=32), distance_km=55.0, target=None,
+                                kind="trail", priority="A", elevation_gain_m=2800, elevation_loss_m=2800, target_kind="finish",
+                                cutoff_h=11.0, status="planned"))
+        db.commit()
+        print(f"{trailify_long_runs(db, random.Random(ARGS.seed + 2))} long runs on trails with D+")
         db.commit()
         # a saved plan towards the half marathon: the Plan tab then opens on a plan, not on the creation form
         from app.plan import saved
+        from app.terrain import store as terrain_store
         half = db.query(models.RaceEvent).filter(models.RaceEvent.name == "Demo Half Marathon").one()
-        if not saved.create_plan(db, "Demo Half Marathon", {"event_id": half.id, "runs_per_week": 4}):
+        # started three weeks ago: its past quality workouts are done (laps), for the planned vs done review
+        plan_start = last_monday - timedelta(weeks=3)
+        if not saved.create_plan(db, "Demo Half Marathon", {"event_id": half.id, "runs_per_week": 4,
+                                                            "start_date": plan_start.isoformat()}):
             print("warning: no saved plan created (reference level unavailable)")
+        else:
+            row = db.query(models.SavedPlan).filter(models.SavedPlan.name == "Demo Half Marathon").one()
+            print(f"{add_done_quality(db, random.Random(ARGS.seed + 1), row, today)} quality workouts done with laps")
+            db.commit()
+        # terrain profile (Paris-like) and a second saved plan, towards the trail race (vertical, coverage, safety, estimate)
+        terrain_store.save(db, {**TERRAIN, "trips": [{"start": (today + timedelta(weeks=20, days=5 - today.weekday())).isoformat(),
+                                                      "days": 2, "place": "Alps", "gain_m": 3000}]})
+        trail = db.query(models.RaceEvent).filter(models.RaceEvent.name == "Demo Trail 55K").one()
+        if not saved.create_plan(db, "Demo Trail 55K", {"event_id": trail.id, "runs_per_week": 5}):
+            print("warning: no saved trail plan created")
         # "Already tried" rows (no HR stream) for the other activities: the app then never goes to
         # the source API to download streams, which made the Coach / Load tabs slow offline.
         have = {r[0] for r in db.query(models.ActivityStream.activity_id)}

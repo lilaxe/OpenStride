@@ -22,6 +22,10 @@ function planUpdateAdvice(saved, calibration = null) {
     return { worth: true, calibration: true,
       reason: `MAS / VO2max calibration changed (${fmt(calibration.plan_pct)} → ${fmt(calibration.current_pct)}): update the workouts to apply it` };
   }
+  // B / C races added or removed in Calendar: the next update places them (app/plan/saved.py season_change)
+  if (saved.season_change) return { worth: true, reason: `Calendar changed (${saved.season_change.summary.replace(/^season: /, "")}): update to place them` };
+  if (saved.trip_change) return { worth: true, reason: `${saved.trip_change.summary}: update to place them` };
+  if (saved.interruption_change) return { worth: true, reason: `${saved.interruption_change.summary}: update to apply it` };
   const n = saved.pending ? saved.pending.new_activities : 0;
   const computed = saved.version ? saved.version.computed_at : saved.updated_at;
   const age = planDaysSince(computed);

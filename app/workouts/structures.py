@@ -11,6 +11,9 @@ Domains of this module (dose = work done at the domain intensity per workout):
 - short MAS (30/30, 45/15, 45/45 in sets; 200 m, 400 m): 8-16 min of work
 - hills: 6-12 min of climbing, reps of 30 s to 2 min
 - marathon pace (weekday workout): 6-16 km, reps of 3 to 16 km
+- trail (V2-3.5, by HR zone / RPE, proposal § 4.6): short uphill 8-14 min (45 s-1'30), long uphill 15-40 min (5-10'),
+  uphill tempo 30-60 min continuous, stair reps 8-16 min, power hike 30-90 min, downhill repeats 6-10 min (1'),
+  slow downhill stairs 10-20 min                                       [assumption: Koop, Uphill Athlete, Roche]
 Speed, the other hill workouts, the mixed workouts and the library-only race-pace entries remain library entries.
 """
 
@@ -261,6 +264,109 @@ STRUCTURES: tuple[Structure, ...] = (
         "Classic — hill repeats",
         warmup_min=20, min_level_by_rep=((60, "intermediate"),), note="jog down",
         replaces=("hills-short", "hills-1min", "hills-long"),
+    ),
+    # === Trail (V2-3.5) ===============================================================
+    Structure(
+        "uphill-short", "short uphill reps", "Hills", "trail_uphill", ("trail",), "beginner",
+        "uphill_z4", "time", (45, 60, 75, 90), (8, 12), (8, 14), "min", _rec_hills, _BASE_DEV,
+        "Short climbs at HR zone 4-5 (a short steep hill, stairs, or a treadmill at 10-15 %), jog or walk down: "
+        "climbing power and aerobic power with little impact.",
+        ("Climbing power", "Aerobic power uphill", "Little impact"),
+        "Base and build phases of a trail preparation.",
+        "Koop — uphill intervals; Uphill Athlete — hill reps",
+        warmup_min=20, note="jog / walk down",
+    ),
+    Structure(
+        "uphill-long", "long uphill reps", "Hills", "trail_uphill", ("trail",), "intermediate",
+        "uphill_z3", "time", (300, 420, 600), (3, 5), (15, 40), "min", _rec_ratio(0.6, 120, 300), _DEV_SPEC,
+        "Long climbs at HR zone 3-4, close to race effort on the longest climbs: running or power hiking when the "
+        "grade gets steep; a long climb or a treadmill.",
+        ("Climbing endurance", "Race effort uphill", "Hiking-running transitions"),
+        "Build and specific phases.",
+        "Koop — long uphill intervals; Uphill Athlete — muscular endurance",
+        warmup_min=20, note="easy down",
+    ),
+    Structure(
+        "uphill-tempo", "uphill tempo", "Hills", "trail_uphill", ("trail",), "advanced",
+        "uphill_z3", "time", (1800, 2700, 3600), (1, 1), (30, 60), "min", _rec_none, _SPECIFIC,
+        "One continuous climb (or treadmill) at race effort, HR zone 3: the climbing pace of the race, for races "
+        "of more than 40 km.",
+        ("Climbing at race effort", "Fuelling and pacing uphill"),
+        "Specific phase of long trail races.",
+        "Koop — uphill tempo; Roche — sustained climbing",
+        warmup_min=15,
+    ),
+    Structure(
+        "stair-reps", "stair reps", "Hills", "trail_stairs", ("trail",), "beginner",
+        "stairs", "time", (60, 90, 120, 150), (6, 12), (8, 16), "min", _rec_hills, _BASE_DEV,
+        "Stair climbs at RPE 7-8 (building stairs, a stadium, a stair machine), walk or jog down: the city "
+        "runner's hill; the vertical speed (m/h) shows the progress.",
+        ("Climbing strength", "Cadence uphill", "Climbing without a hill"),
+        "Base and build phases, urban training.",
+        "Urban trail practice (stairs ladder sessions); Uphill Athlete",
+        warmup_min=15, note="walk down",
+    ),
+    Structure(
+        "power-hike", "power hike", "Hills", "trail_hike", ("trail",), "beginner",
+        "power_hike", "time", (1800, 2700, 3600, 5400), (1, 1), (30, 90), "min", _rec_none, _DEV_SPEC,
+        "Fast hiking on a steep grade (12-15 %, treadmill or mountain) at HR zone 2-3, poles if the race uses "
+        "them: most of the climbing time of a long race is walked.",
+        ("Hiking economy", "Climbing endurance at low cost", "Pole technique"),
+        "Build and specific phases, and the taper (short).",
+        "Uphill Athlete — power hiking; Koop",
+        warmup_min=10,
+    ),
+    Structure(
+        "downhill-reps", "downhill reps", "Hills", "trail_descent", ("trail",), "intermediate",
+        "downhill", "time", (45, 60, 90), (6, 10), (6, 10), "min", _rec_ratio(2.5, 120, 240), ("build", "specific"),
+        "Descents of about 1 min at a moderate-hard effort, relaxed, quick cadence, walk back up: trains the legs "
+        "to brake (repeated-bout effect) and the technique.",
+        ("Muscle resistance to descents", "Descending technique", "Less soreness on race day"),
+        "Build and specific phases, every 2-3 weeks (descent schedule); never as a first big descent in the "
+        "last 4 weeks.",
+        "Proposal S 25-26, S 34-37; Maeo 2017 (repeated-bout effect)",
+        warmup_min=15, note="walk back up",
+    ),
+    Structure(
+        "downhill-stairs", "slow downhill stairs", "Hills", "trail_descent", ("trail",), "beginner",
+        "downhill_slow", "time", (600, 900, 1200), (1, 1), (10, 20), "min", _rec_none, _ALL_PREP,
+        "Walking or jogging down stairs slowly and under control, adding steps over the weeks without speeding "
+        "up: an eccentric dose for runners without a long descent nearby.",
+        ("Eccentric strength", "Descent without a mountain", "Small exposures before a race"),
+        "All phases; small exposures (~100 m) stay allowed close to the race.",
+        "Urban trail practice; proposal § 4.5 (small exposures)",
+        warmup_min=10,
+    ),
+    # === Urban trail sessions (V2-4.7) =================================================
+    Structure(
+        "stair-ladder", "stair ladder", "Hills", "trail_stairs", ("trail",), "intermediate",
+        "stairs", "time", (45, 60, 75), (4, 6), (12, 24), "min", _rec_hills, _DEV_SPEC,
+        "Sets of stair climbs back to back (walk down between climbs), a longer rest between sets: more vertical "
+        "per session than single reps, for runners whose stairs are short.",
+        ("Vertical volume in the city", "Climbing endurance", "Pacing over repeated climbs"),
+        "Build and specific phases, urban training.",
+        "Urban trail practice (stair ladders); Uphill Athlete — stair sessions",
+        warmup_min=15, note="walk down", sets_range=(2, 4), set_recovery_s=180,
+    ),
+    Structure(
+        "treadmill-hike", "treadmill power hike", "Hills", "trail_hike", ("trail",), "beginner",
+        "power_hike", "time", (300, 480, 600), (3, 6), (30, 60), "min", _rec_ratio(0.4, 90, 180), _DEV_SPEC,
+        "Intervals of fast hiking at the treadmill's steepest incline (12-15 %, 5-6 km/h, hands off the rails), "
+        "easy at 5 % in between: the race's walked climbs, indoors.",
+        ("Hiking economy", "Climbing without a hill", "Steady vertical rate"),
+        "Build and specific phases, weekdays without a hill.",
+        "Uphill Athlete — treadmill hiking; proposal § 4.4 (treadmill conversion)",
+        warmup_min=10, note="5 % easy between",
+    ),
+    Structure(
+        "prefatigue-uphill", "pre-fatigued short climbs", "Hills", "trail_uphill", ("trail",), "intermediate",
+        "uphill_z4", "time", (30, 45, 60), (3, 5), (8, 16), "min", _rec_hills, _DEV_SPEC,
+        "Before each set, 3 min of step-ups and split squats, then short climbs at HR zone 4: the legs reach the "
+        "fatigue of a long climb on a hill that lasts under 2 min.",
+        ("Climbing strength under fatigue", "Long-climb stimulus on a short hill", "Muscular endurance"),
+        "Build and specific phases, when the longest climb nearby lasts under 2 min.",
+        "Campus Coach — muscle pre-fatigue (FAQ); proposal A § 2",
+        warmup_min=15, note="3 min step-ups / split squats before each set", sets_range=(3, 4), set_recovery_s=240,
     ),
     # === Marathon pace ================================================================
     Structure(

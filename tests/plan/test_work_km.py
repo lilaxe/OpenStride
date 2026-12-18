@@ -20,3 +20,17 @@ def test_pick_compares_work_with_the_category_target():
     sel = w["selection"]
     assert sel["metric"] == "Work km" and sel["value"] == w["work_km"]
     assert sel["target"] == round(10.0 * ss.WORK_SHARE["Threshold"], 1)
+
+
+def test_category_shares_follow_the_library():
+    """Each WORK_SHARE is the median work / total km of the library workouts of its category at VDOT 50 (the
+    value Help > Plan stage 4 shows): within 2 points, so a library change that moves it fails here."""
+    from statistics import median
+
+    from app.workouts.library import LIBRARY
+
+    for category, share in ss.WORK_SHARE.items():
+        rendered = [render_workout(w, 50) for w in LIBRARY if w.get("category") == category]
+        ratios = [r["work_km"] / r["total_km"] for r in rendered if r["total_km"]]
+        assert ratios, category
+        assert abs(median(ratios) - share) <= 0.02, (category, round(median(ratios), 3), share)

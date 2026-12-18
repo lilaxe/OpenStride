@@ -26,13 +26,75 @@ function adFacts(a, weather) {
   if (a.moving_time_s) facts.push(["Duration", planDuration(a.moving_time_s)]);
   const speed = activitySpeed(a.type, a.distance_km, a.moving_time_s); // dashboard.js
   if (speed) facts.push([speed.label, speed.value]);
-  if (a.elevation_m) facts.push(["Elevation gain", `${Math.round(a.elevation_m)} m`]);
+  if (a.vertical_m) facts.push(["Elevation gain (entered)", fmtElevation(a.vertical_m)]);
+  else if (a.elevation_m) facts.push(["Elevation gain", fmtElevation(a.elevation_m)]);
+  if (a.elevation_loss_m) facts.push(["Elevation loss", fmtLoss(a.elevation_loss_m, a.elevation_loss_source)]);
   if (a.average_heartrate) facts.push(["Avg HR", `${Math.round(a.average_heartrate)} bpm`]);
   if (a.max_heartrate) facts.push(["Max HR", `${Math.round(a.max_heartrate)} bpm`]);
   if (a.average_cadence) facts.push(["Cadence", adCadence(a)]);
   if (weather) facts.push(["Weather at start", `${weather.icon} ${Math.round(weather.temp_c)}°C`]);
   facts.forEach(([l, v]) => grid.appendChild(adFact(l, v)));
   return grid;
+}
+
+// Category of a run, hike or other session (treadmill, stairs), chosen by the athlete and kept across syncs
+// (app/fitness/activity_category.py). `onDone(result)` after a change; views depending on the type reload.
+const AD_CATEGORIES = [["run", "Run"], ["trail", "Trail run"], ["hike", "Hike / walk"], ["other", "Other"]];
+const AD_CATEGORY_LABEL = Object.fromEntries(AD_CATEGORIES);
+function activityCategorySelect(a, onDone) {
+  const select = el("select", "ad-category");
+  select.setAttribute("aria-label", "Category");
+  select.title = "Category of the activity: a run counts in the running volume and records, Other only for its D+ (treadmill, stairs). Kept when the activity syncs again.";
+  AD_CATEGORIES.forEach(([v, label]) => select.appendChild(new Option(label, v, false, v === a.category)));
+  if (a.category_chosen) select.appendChild(new Option("Auto (as recorded)", ""));
+  select.addEventListener("change", async () => {
+    select.disabled = true;
+    const res = await fetch(`/api/activities/${a.id}/category`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ category: select.value || null }),
+    });
+    select.disabled = false;
+    if (!res.ok) return;
+    const out = await res.json();
+    Object.assign(a, out);
+    select.value = out.category;
+    markCoachStale(); // coach.js
+    loadSummary(currentWeeks); loadRecent(currentWeeks); loadRecords(); // dashboard.js: totals by sport
+    // Database tab: the row of the activity shows its new category
+    const cell = document.querySelector(`#activities-table tr[data-id="${a.id}"] .act-category`);
+    if (cell) cell.textContent = AD_CATEGORY_LABEL[out.category] || out.type;
+    if (onDone) onDone(out);
+  });
+  return select;
+}
+
+// D+ entered by hand: a session recorded without elevation (stairs, treadmill incline) or an indoor one whose
+// barometer recorded noise; it replaces the recorded D+ in the weekly D+ totals
+function adVerticalForm(a) {
+  const form = el("form", "ad-vertical");
+  form.autocomplete = "off";
+  const label = el("label", null, a.elevation_m ? "D+ climbed (replaces the recorded value)" : "D+ climbed indoors (stairs, treadmill incline)");
+  const input = el("input");
+  Object.assign(input, { type: "number", min: 0, max: 10000, step: 1, placeholder: "m", value: a.vertical_m ?? "" });
+  input.setAttribute("aria-label", "D+ climbed indoors, metres");
+  label.appendChild(input);
+  const save = el("button", null, "Save");
+  save.type = "submit";
+  const note = el("span", "status-meta");
+  form.append(label, el("span", "ad-vertical-unit", "m"), save, note);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const vertical = input.value === "" ? null : Math.round(Number(input.value));
+    const res = await fetch(`/api/activities/${a.id}/feedback`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vertical_m: vertical }),
+    });
+    note.textContent = res.ok ? (vertical ? "Counted in the weekly D+." : "Removed.") : `Not saved (HTTP ${res.status}).`;
+    if (res.ok) loadSummary(currentWeeks); // Overview weekly totals
+  });
+  return form;
 }
 
 async function openActivityDetail(id) {
@@ -66,7 +128,15 @@ async function openActivityDetail(id) {
   if (a.run_type) head.appendChild(planRunTypeTag(a.run_type));
   col.append(head, adFacts(a, recent.weather));
 
-  col.appendChild(el("h4", null, "Tours"));
+  if (a.category) {
+    const row = el("label", "ad-category-row", "Category ");
+    row.appendChild(activityCategorySelect(a));
+    col.appendChild(row);
+  }
+  // D+ editable without a recorded one, indoors (no GPS track) and for an "other" session
+  if (!a.elevation_m || a.indoor || a.category === "other" || a.vertical_m) col.appendChild(adVerticalForm(a));
+
+  col.appendChild(el("h4", null, "Laps"));
   if (!a.laps_available || !a.laps.length) {
     col.appendChild(el("p", "status-meta", "Laps unavailable (source without an original file, or download failed: try again later)."));
   } else {

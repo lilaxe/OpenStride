@@ -1,15 +1,19 @@
-"""Goals tab: training mode, races (target events) and monthly calendar."""
+"""Calendar tab: training mode, races (target events) and monthly calendar."""
 
 from datetime import date, datetime
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.api.deps import DbSession
 from app.db.models import Activity
 from app.fitness.activity_types import sport_of
-from app.goals import service
+from app.season.race_estimates import race_estimates
+from app.goals import races, service
 from app.goals.modes import MODES, SELECTABLE_MODE_KEYS
+from app.season import spacing
+from app.season.model import Season
 
 router = APIRouter(prefix="/api/goals")
 
@@ -22,7 +26,27 @@ class EventRequest(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     event_date: date
     distance_km: float | None = Field(default=None, ge=0, le=1000)
-    target: str | None = Field(default=None, max_length=80)  # texte libre : "sub 1h20", "finir"...
+    target: str | None = Field(default=None, max_length=80)  # free text shown as entered: "sub 1h20", "finish"...
+    # season attributes (app.goals.races)
+    kind: Literal["road", "trail", "other"] | None = None  # None: inferred (app.goals.races.infer_kind)
+    priority: Literal["A", "B", "C"]  # asked for every race (decision 3 of the 2.0.0 proposal)
+    elevation_gain_m: float | None = Field(default=None, ge=0, le=30000)
+    elevation_loss_m: float | None = Field(default=None, ge=0, le=30000)
+    target_kind: Literal["time", "finish"] | None = None
+    target_s: int | None = Field(default=None, gt=0, le=200 * 3600)
+    cutoff_h: float | None = Field(default=None, gt=0, le=200)
+
+    @model_validator(mode="after")
+    def _trail_has_its_climb(self):
+        kind = self.kind or races.infer_kind(self.name, self.distance_km, self.elevation_gain_m)
+        if kind == "trail" and self.elevation_gain_m is None:
+            raise ValueError("a trail race needs its elevation gain (D+)")
+        if self.target_kind == "time" and not self.target_s:
+            raise ValueError("a time target needs the time")
+        return self
+
+    def attrs(self) -> dict:
+        return self.model_dump(exclude={"name", "event_date", "distance_km", "target"})
 
 
 @router.get("")
@@ -37,6 +61,22 @@ def get_goals(db: DbSession):
     }
 
 
+@router.get("/season")
+def get_season(db: DbSession):
+    """Season of the planned races (today up to the last A race, 12 months) and its spacing conflicts; nothing is
+    changed (the athlete decides)."""
+    season = Season.from_events(service.list_events(db), date.today())
+    return {"races": [{"id": r.id, "name": r.name, "date": r.date.isoformat(), "priority": r.priority,
+                       "kind": r.kind, "goal": r.goal, "category": r.category} for r in season.races],
+            "conflicts": [c.to_dict() for c in spacing.check(season)]}
+
+
+@router.get("/estimates")
+def get_estimates(db: DbSession):
+    """Time estimate and experience warnings of each upcoming race (app.fitness.race_estimates)."""
+    return {"estimates": race_estimates(db, service.list_events(db))}
+
+
 @router.put("/mode")
 def put_mode(req: ModeRequest, db: DbSession):
     """Change the training mode (key of app.goals.modes.MODES)."""
@@ -49,7 +89,16 @@ def put_mode(req: ModeRequest, db: DbSession):
 
 @router.post("/events")
 def post_event(req: EventRequest, db: DbSession):
-    return service.add_event(db, req.name, req.event_date, req.distance_km, req.target)
+    return service.add_event(db, req.name, req.event_date, req.distance_km, req.target, **req.attrs())
+
+
+@router.put("/events/{event_id}")
+def put_event(event_id: int, req: EventRequest, db: DbSession):
+    """Edit a race: every field of the form is replaced (kind inferred again when not given)."""
+    event = service.update_event(db, event_id, req.name, req.event_date, req.distance_km, req.target, **req.attrs())
+    if event is None:
+        raise HTTPException(status_code=404, detail="race not found")
+    return event
 
 
 @router.delete("/events/{event_id}")

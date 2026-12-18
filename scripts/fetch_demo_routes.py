@@ -2,8 +2,11 @@
 
 Waypoints (lat, lon) -> scripts/demo_routes.json, read by make_demo_db.py (no network needed
 there). Only public landmarks are sent; no personal data. Re-run to change the routes.
+`--trail`: the mountain race of the demo (loop around Mont Blanc, UTMB checkpoints) ->
+scripts/demo_trail.json (3D map screenshot).
 
     python scripts/fetch_demo_routes.py
+    python scripts/fetch_demo_routes.py --trail
 """
 
 import json
@@ -14,6 +17,17 @@ import requests
 
 URL = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/{}?overview=full&geometries=geojson"
 OUT = Path(__file__).with_name("demo_routes.json")
+TRAIL_OUT = Path(__file__).with_name("demo_trail.json")
+
+# Loop around Mont Blanc through the public checkpoints of the UTMB (Chamonix, anticlockwise). Mountain
+# paths are routed by BRouter ("hiking-mountain"): the OSRM foot profile leaves out alpine trails.
+TRAIL_URL = "https://brouter.de/brouter?lonlats={}&profile=hiking-mountain&alternativeidx=0&format=geojson"
+TRAIL_ROUTE = ("Ultra-Trail du Mont-Blanc", [
+    (45.9237, 6.8694), (45.8906, 6.7989), (45.8768, 6.7598), (45.8925, 6.7130), (45.8213, 6.7276),
+    (45.7967, 6.7300), (45.7154, 6.7251), (45.6969, 6.7325), (45.7512, 6.8063), (45.7735, 6.8497),
+    (45.7915, 6.9720), (45.8085, 6.9805), (45.8640, 7.0410), (45.8890, 7.0520), (45.9140, 7.0790),
+    (45.9330, 7.0960), (46.0270, 7.1170), (46.0560, 6.9930), (46.0330, 6.9330), (45.9800, 6.9230), (45.9690, 6.9020), (45.9600, 6.8880),
+    (45.9237, 6.8694)])
 
 # (name, closed loop?, waypoints lat/lon)
 PARIS_ROUTES = [
@@ -60,5 +74,25 @@ def main() -> None:
     OUT.write_text(json.dumps(routes), encoding="utf-8")
 
 
+def trail() -> None:
+    name, pts = TRAIL_ROUTE
+    path, km = [], 0.0
+    for a, b in zip(pts, pts[1:]):  # leg by leg: the public server stops long computations
+        for attempt in range(3):
+            res = requests.get(TRAIL_URL.format(f"{a[1]},{a[0]}|{b[1]},{b[0]}"), timeout=90)
+            time.sleep(2)  # public server: be gentle
+            if res.status_code == 200:
+                break
+        else:
+            raise SystemExit(f"{name}, leg {a} -> {b}: {res.text[:200]}")
+        feature = res.json()["features"][0]
+        km += int(feature["properties"]["track-length"]) / 1000
+        path += [(lat, lon) for lon, lat, *_ in feature["geometry"]["coordinates"]][1 if path else 0:]
+    print(f"{name}: {km:.0f} km, {len(path)} points")
+    TRAIL_OUT.write_text(json.dumps({"name": name, "km": round(km, 1), "path": path[::max(1, len(path) // 2500)]}),
+                         encoding="utf-8")
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    trail() if "--trail" in sys.argv else main()

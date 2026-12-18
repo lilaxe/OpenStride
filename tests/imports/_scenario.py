@@ -47,7 +47,9 @@ def main() -> dict:
     out["gpx"] = {"status": first["status"], "id_negative": act.id < 0, "source": act.source, "type": act.type,
                   "distance_m": round(act.distance_m), "hr": round(act.average_heartrate), "gain": act.total_elevation_gain,
                   "polyline": bool(act.summary_polyline), "stream_hr": bool(stream.heartrate_json), "name": act.name,
-                  "synced_at_none": act.synced_at is None}
+                  "synced_at_none": act.synced_at is None, "loss": act.elevation_loss_m,
+                  "loss_source": act.elevation_loss_source, "altitude_points": len(json.loads(stream.altitude_json or "[]")),
+                  "time_points": len(json.loads(stream.time_json or "[]"))}
     out["same_file_again"] = import_file(db, "run.gpx", gpx(day))["status"]
 
     bare = import_file(db, "bare.gpx", gpx(day + timedelta(days=1), hr=False))

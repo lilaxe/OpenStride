@@ -31,7 +31,7 @@ function psdHowInfo() {
     el("span", "ib-title", "How the reps are identified"),
     el("span", "ib-row", "Workout started on the watch: the watch's \"effort\" steps"),
     el("span", "ib-row", "Otherwise: the laps clearly faster than the others (at least 8 %)"),
-    el("span", "ib-row", "A rep split by the watch's auto lap (every 1 km) counts once, with its total"),
+    el("span", "ib-row", "Rep split by watch auto lap (1 km): counted once, with its total"),
     el("span", "ib-sec", "Comparison with the plan"),
     el("span", "ib-row", "1st rep run ↔ 1st planned rep, and so on"),
     el("span", "ib-row", "On pace: within the planned range, to within 3 s/km"),
@@ -145,6 +145,14 @@ function psdRun(run, s) {
     figures.appendChild(psdFigure(`${sum.ok}/${sum.planned}`, `Reps on pace (${sum.done} detected)`, cls));
   }
   if (t && t.at_pace) figures.appendChild(psdFigure(`${t.at_pace.done_km}/${t.at_pace.planned_km} km`, "Km at pace"));
+  const climbed = climbRateOf(run.gain_m, run.moving_time_s);
+  if (climbed && s && s.gain_m) figures.appendChild(psdFigure(fmtClimbRate(climbed.rate), "Climb speed (average)"));
+  // trail: D+ / D- done against the session target (V2-3.8); 20 % or more below is shown in amber
+  [["gain", "D+"], ["descent", "D−"]].forEach(([key, label]) => {
+    const g = t && t.vertical && t.vertical[key];
+    if (g) figures.appendChild(psdFigure(`${fmtElevation(g.done_m)} / ${fmtElevation(g.planned_m)}`, `${label} · plan`,
+      g.short ? "psd-slow" : "psd-ok"));
+  });
   if (t && t.pace_delta_s != null && s.kind === "Q") {
     const sign = t.pace_delta_s > 0 ? "+" : t.pace_delta_s < 0 ? "−" : "";
     figures.appendChild(psdFigure(`${sign}${Math.abs(t.pace_delta_s)} s/km`, "Pace vs plan"));
@@ -234,19 +242,19 @@ function psdSelectionInfo(sel, date) {
     const own = list.find((x) => x.date === date);
     const byUser = sel.rules.some((r) => r.includes("by you"));
     if (sel.size_km != null && sel.share) {
-      const weekShare = week && week.target_km ? ` (${pct(sel.size_km / week.target_km)} of the week's ${week.target_km} km)` : "";
+      const weekShare = week && week.target_km ? ` (${pct(sel.size_km / week.target_km)} of ${week.target_km} km week)` : "";
       frag.append(
         el("span", "ib-row", `Target size: ${sel.size_km} km${weekShare}`),
-        el("span", "ib-row", `× ${pct(sel.share)} (${sel.category || "category"}) = ${sel.target} km of work`),
-        el("span", "ib-row", `→ ${byUser ? "chosen by you" : "closest"}: ${own ? `${own.s.name}, ` : ""}${sel.value} km of work${own ? ` (${own.s.total_km} km in total)` : ""}`),
+        el("span", "ib-row", `× ${pct(sel.share)} ${sel.category || "category"} = ${sel.target} km work`),
+        el("span", "ib-row", `→ ${byUser ? "chosen by you" : "closest"}: ${own ? `${own.s.name}, ` : ""}${sel.value} km work${own ? ` (${own.s.total_km} km total)` : ""}`),
       );
     } else if (own && own.s.total_km) {
       // no target recorded (workout chosen by hand in an earlier version of the plan): its own share of work
-      frag.append(el("span", "ib-row", `This workout: ${sel.value} km of work in ${own.s.total_km} km (${pct(sel.value / own.s.total_km)})`));
+      frag.append(el("span", "ib-row", `This workout: ${sel.value} km work / ${own.s.total_km} km (${pct(sel.value / own.s.total_km)})`));
     }
     if (list.length > 1) {
       const total = r1(list.reduce((a, { s: q }) => a + (q.total_km || 0), 0));
-      frag.append(el("span", "ib-row", "Quality of the week: " + list.map(({ date: d, s: q }, k) =>
+      frag.append(el("span", "ib-row", "Week qualities: " + list.map(({ date: d, s: q }, k) =>
         `Q${k + 1} ${q.total_km} km${d === date ? " (this one)" : ""}`).join(" / ") + ` = ${total} km`));
     }
   } else if (sel.metric === "Distance" && date) {
@@ -258,18 +266,18 @@ function psdSelectionInfo(sel, date) {
     const own = longOf(week);
     const prev = k > 0 ? longOf(weeks[k - 1]) : null;
     const base = week && (week.target_km || week.planned_km);
-    frag.append(el("span", "ib-row", `Distance: ${sel.value} km${base ? ` (${Math.round((sel.value / base) * 100)} % of the week's ${base} km)` : ""}`));
+    frag.append(el("span", "ib-row", `Distance: ${sel.value} km${base ? ` (${Math.round((sel.value / base) * 100)} % of ${base} km week)` : ""}`));
     if (own && own.name) frag.append(el("span", "ib-row", `Format: ${own.name}`));
     if (prev && prev.total_km) {
       const d = Math.round((sel.value - prev.total_km) * 10) / 10;
-      frag.append(el("span", "ib-row", `Previous long run: ${prev.total_km} km (${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)} km)`));
+      frag.append(el("span", "ib-row", `Previous: ${prev.total_km} km (${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)} km)`));
     }
   } else {
     frag.append(el("span", "ib-row", PSD_METRIC_TEXT[sel.metric] || sel.metric));
   }
   const rules = sel.rules.filter((r) => !r.startsWith("quality budget of the week"));
   if (rules.length) frag.append(el("span", "ib-sec", "Picked because"), ...rules.map((r) => el("span", "ib-row", r)));
-  if (sel.metric === "Work km") frag.append(el("span", "ib-note", "Work: km of the reps (warm-up, recoveries, cool-down excluded)."));
+  if (sel.metric === "Work km") frag.append(el("span", "ib-note", "Work: km of the reps (no warm-up, recoveries, cool-down)."));
   return frag;
 }
 
@@ -486,6 +494,14 @@ function psdPlanned(s, date) {
     head.appendChild(total);
   }
   planned.appendChild(head);
+  if (s.gain_m) {
+    const figures = el("div", "psd-figures");
+    figures.append(psdFigure(fmtElevation(s.gain_m), "D+"));
+    if (s.descent_m) figures.append(psdFigure(fmtElevation(s.descent_m), "D−"));
+    const climb = climbRateOf(s.gain_m, s.total_s, s.climb_m_h);
+    if (climb) figures.append(psdFigure(fmtClimbRate(climb.rate), climb.label));
+    planned.appendChild(figures);
+  }
   if ((s.flow && s.flow.length) || (s.fit && s.fit.length) || (s.steps && s.steps.length)) planned.appendChild(psdWorkoutSteps(s));
   if (s.description) planned.appendChild(el("p", "psd-desc", s.description));
   if (s.bike && psdBikeAlternatives) planned.appendChild(psdAlternative("Bike alternative", s.bike));
@@ -703,7 +719,12 @@ function psdPaceChart(rows, tickItems) {
     at += x.s;
   });
   marks.add(at);
-  [...marks].forEach((m) => {
+  // a mark closer than 12 % of the width to the previous one is dropped (the end mark is kept):
+  // "41 min51 min" overlapping in a narrow card
+  const sorted = [...marks].sort((p, q) => p - q);
+  const kept = sorted.filter((m, k) => k === 0 || k === sorted.length - 1 || (m - sorted[k - 1]) / total >= 0.12
+    && (sorted[sorted.length - 1] - m) / total >= 0.12);
+  kept.forEach((m) => {
     const tick = el("span", null, `${Math.round(m / 60)} min`);
     tick.style.left = `${(m / total) * 100}%`;
     ticks.appendChild(tick);

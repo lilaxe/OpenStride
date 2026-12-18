@@ -98,6 +98,20 @@ def test_level_comes_from_the_reference_race(scenario):
     assert level["mas"] == pytest.approx(vdot.mas_kmh(level["vdot"]), abs=0.1)
 
 
+def test_level_curve_matches_the_level_of_each_day(scenario):
+    """The weekly level curve (one pass over the history) gives, every week, the level computed for that
+    day alone; MAS and Léger VO2max follow the VDOT; today's point is today's level."""
+    raw, curve, by_day = scenario["level_series_raw"], scenario["level_history"], scenario["level_by_day"]
+    assert raw == [v and round(v, 1) for v in by_day]
+    assert any(p is None for p in curve) and curve[-1] is not None  # no level before the reference race
+    factor = scenario["level"]["vdot"] / scenario["level"]["raw_vdot"]  # calibration, applied to the whole curve
+    assert [p and p["vdot"] for p in curve] == [v and pytest.approx(v * factor, abs=0.06) for v in raw]
+    last = curve[-1]
+    assert last["vdot"] == scenario["level"]["vdot"]
+    assert last["mas"] == pytest.approx(vdot.mas_kmh(last["vdot"]), abs=0.1)
+    assert last["leger"] == pytest.approx(vdot.vo2max_leger(vdot.mas_kmh(last["vdot"])), abs=0.1)
+
+
 def test_prediction_ordered_and_coherent(scenario):
     """Race predictions grow with the distance, low <= middle <= high, and the 10 km prediction stays close to the real race time."""
     pred = scenario["prediction"]

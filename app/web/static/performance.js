@@ -1,4 +1,4 @@
-// Goals tab, right column: calendar, races.
+// Calendar tab, right column: calendar, races.
 // Any text coming from the server or the user goes through textContent (never innerHTML).
 
 const CAL_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -24,6 +24,37 @@ async function loadGoals() {
   const res = await fetch("/api/goals");
   goalsState = await res.json();
   renderEvents();
+  renderSeasonTimeline(); // goals_season.js
+  loadEstimates();
+}
+
+let raceEstimates = {}; // {race id: {estimate, warnings}} of the upcoming races
+
+async function loadEstimates() {
+  const res = await fetch("/api/goals/estimates");
+  if (!res.ok) return;
+  raceEstimates = (await res.json()).estimates;
+  renderEvents();
+}
+
+// second line of an upcoming race: estimated time (and its range), then the experience warnings
+function eventEstimateLines(e) {
+  const data = raceEstimates[e.id];
+  if (!data) return [];
+  const lines = [];
+  const est = data.estimate;
+  if (est && est.finish_only) {
+    lines.push(el("span", "event-estimate", "Estimate: finish (no trail result to time it)"));
+  } else if (est) {
+    const fmt = est.kind === "trail" ? fmtDuration : fmtClock;
+    const cutoff = { comfortable: " · cut-off comfortable", tight: " · cut-off tight", at_risk: " · cut-off at risk" }[est.cutoff_level] || "";
+    const line = el("span", "event-estimate", `Estimate ${fmt(est.mid_s)} (${fmt(est.low_s)} – ${fmt(est.high_s)})${cutoff}`);
+    line.title = est.kind === "trail" ? "From your trail results (km-effort per hour)"
+      : "Today's level over this distance, as the prediction of the Analysis tab";
+    lines.push(line);
+  }
+  data.warnings.forEach((w) => lines.push(el("span", "event-warning", `⚠ ${w}`)));
+  return lines;
 }
 
 let eventsPastOpen = false; // past races expanded (kept from one render to the next)
@@ -31,6 +62,8 @@ let eventsPastOpen = false; // past races expanded (kept from one render to the 
 function renderEvents() {
   const list = document.getElementById("event-list");
   list.replaceChildren();
+  const pastBox = document.getElementById("event-past"); // past races: under the form of a new race
+  pastBox.replaceChildren();
   if (!goalsState.events.length) {
     list.appendChild(el("li", "event-empty", "No race. Add one below or click a day in the calendar."));
     return;
@@ -41,7 +74,6 @@ function renderEvents() {
   if (!upcoming.length) list.appendChild(el("li", "event-empty", "No upcoming race."));
   upcoming.forEach((e) => list.appendChild(eventItem(e)));
   if (past.length) {
-    const group = el("li", "event-past-group");
     const details = el("details");
     details.open = eventsPastOpen;
     details.addEventListener("toggle", () => (eventsPastOpen = details.open));
@@ -49,30 +81,85 @@ function renderEvents() {
     const sub = el("ul", "event-list event-list-past");
     past.forEach((e) => sub.appendChild(eventItem(e)));
     details.appendChild(sub);
-    group.appendChild(details);
-    list.appendChild(group);
+    pastBox.appendChild(details);
   }
 }
 
+const EVENT_KIND_LABEL = { road: "Road", trail: "Trail", other: "Other" };
+
 function eventItem(e) {
   const li = el("li", "event-item" + (e.days_left < 0 ? " past" : ""));
-  const when = e.days_left < 0 ? "past" : e.days_left === 0 ? "today" : `in ${e.days_left} d`;
-  const details = [new Date(e.event_date + "T00:00").toLocaleDateString("en-GB"), when];
-  if (e.distance_km) details.push(`${e.distance_km} km`);
+  const when = e.days_left < 0 ? (e.status === "done" ? "done" : "past") : e.days_left === 0 ? "today" : `in ${e.days_left} d`;
+  const details = [when];
+  if (e.distance_km) details.push(fmtKm(e.distance_km));
+  if (e.elevation_gain_m != null) details.push(`${fmtElevation(e.elevation_gain_m)} D+`);
+  if (e.kind === "trail" && e.km_effort) details.push(`${e.km_effort} km-effort`);
+  if (e.target_kind === "finish") details.push("finish");
+  if (e.cutoff_h) details.push(`cut-off ${e.cutoff_h} h`);
   if (e.target) details.push(e.target);
+  if (!e.in_plan_range) details.push("beyond the plan range (170 km, 10,000 m D+)");
+  if (e.priority) {
+    const prio = el("span", `event-badge prio-${e.priority}`, e.priority);
+    prio.title = { A: "Main goal: full peak and taper", B: "Secondary: short taper", C: "Run as a workout: no taper" }[e.priority];
+    li.appendChild(prio);
+  }
   li.appendChild(el("strong", null, e.name));
-  li.appendChild(el("span", "event-meta", details.join(" · ")));
+  if (e.kind && e.kind !== "road") li.appendChild(el("span", "event-badge", EVENT_KIND_LABEL[e.kind]));
+  // date on the line of the name; the figures on a line of their own, smaller, under it
+  li.appendChild(el("span", "event-date", new Date(e.event_date + "T00:00").toLocaleDateString("en-GB")));
+  const edit = el("button", "event-edit", "✎");
+  edit.type = "button";
+  edit.title = "Edit";
+  edit.addEventListener("click", () => eventFormFill(e));
+  li.appendChild(edit);
   const del = el("button", "event-del", "×");
   del.type = "button";
   del.title = "Delete";
   del.addEventListener("click", async () => {
     await fetch(`/api/goals/events/${e.id}`, { method: "DELETE" });
+    if (eventEditId === e.id) eventFormReset();
     markCoachStale();
     await loadGoals();
     loadCalendar();
   });
   li.appendChild(del);
+  li.appendChild(el("span", "event-meta", details.join(" · ")));
+  if (e.days_left >= 0) li.append(...eventEstimateLines(e));
   return li;
+}
+
+// Race form: add, or edit the race whose pencil was clicked (Save / Cancel)
+let eventEditId = null;
+const eventField = (id) => document.getElementById(`event-${id}`);
+
+function eventFormFill(e) {
+  eventEditId = e.id;
+  eventField("name").value = e.name;
+  eventField("date").value = e.event_date;
+  eventField("distance").value = e.distance_km ?? "";
+  eventField("kind").value = e.kind ?? "";
+  eventField("priority").value = e.priority ?? "";
+  eventField("gain").value = e.elevation_gain_m ?? "";
+  eventField("loss").value = e.elevation_loss_m ?? "";
+  eventField("cutoff").value = e.cutoff_h ?? "";
+  eventField("finish").checked = e.target_kind === "finish";
+  eventField("submit").textContent = "Save";
+  eventField("cancel").hidden = false;
+  eventField("error").hidden = true;
+  eventField("name").focus();
+}
+
+function eventFormReset() {
+  eventEditId = null;
+  eventField("form").reset();
+  eventField("submit").textContent = "Add";
+  eventField("cancel").hidden = true;
+  eventField("error").hidden = true;
+}
+
+function eventNumber(id) {
+  const v = eventField(id).value;
+  return v === "" ? null : parseFloat(v);
 }
 
 // Calendar view: "month" (month grid) or "year" (zoomed out: 12 mini-months, click = zoom)
@@ -193,7 +280,7 @@ function renderCalendar(data) {
 
   const byDay = {};
   const add = (date, item) => (byDay[date] = byDay[date] || []).push(item);
-  data.activities.filter((a) => calShown(a.sport)).forEach((a) => add(a.date, { kind: a.sport, label: `${a.distance_km} km`, title: `${CAL_SPORT_LABEL[a.sport]} — ${a.name} (${a.distance_km} km, ${a.moving_time_min} min)` }));
+  data.activities.filter((a) => calShown(a.sport)).forEach((a) => add(a.date, { kind: a.sport, label: String(a.distance_km), unit: " km", title: `${CAL_SPORT_LABEL[a.sport]} — ${a.name} (${fmtKm(a.distance_km)}, ${fmtDuration(a.moving_time_min * 60)})` }));
   data.events.filter(() => calShown("event")).forEach((e) => add(e.event_date, { kind: "event", label: e.name, title: `Race — ${e.name}` }));
 
   const grid = document.getElementById("cal-grid");
@@ -212,6 +299,7 @@ function renderCalendar(data) {
     cell.appendChild(el("span", "cal-day", String(d)));
     (byDay[iso] || []).slice(0, 3).forEach((it) => {
       const chip = el("span", `cal-chip cal-${it.kind}`, it.label);
+      if (it.unit) chip.appendChild(el("span", "cal-unit", it.unit)); // hidden in a narrow cell (style.css)
       chip.title = it.title;
       cell.appendChild(chip);
     });
@@ -247,25 +335,43 @@ document.getElementById("cal-today").addEventListener("click", () => {
 
 document.getElementById("event-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const distance = document.getElementById("event-distance").value;
-  const res = await fetch("/api/goals/events", {
-    method: "POST",
+  const body = {
+    name: eventField("name").value.trim(),
+    event_date: eventField("date").value,
+    distance_km: eventNumber("distance"),
+    kind: eventField("kind").value || null,
+    priority: eventField("priority").value,
+    elevation_gain_m: eventNumber("gain"),
+    elevation_loss_m: eventNumber("loss"),
+    cutoff_h: eventNumber("cutoff"),
+    target_kind: eventField("finish").checked ? "finish" : null,
+    // target time: set in the plan (New plan › Race), not on the race
+  };
+  const editing = eventEditId != null;
+  const res = await fetch(editing ? `/api/goals/events/${eventEditId}` : "/api/goals/events", {
+    method: editing ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      name: document.getElementById("event-name").value.trim(),
-      event_date: document.getElementById("event-date").value,
-      distance_km: distance === "" ? null : parseFloat(distance),
-      // target time: set in the plan (New plan › Race), not on the race
-    }),
+    body: JSON.stringify(body),
   });
-  if (!res.ok) return;
+  if (!res.ok) {
+    // validation message of the server (priority missing, trail without D+...)
+    const detail = (await res.json().catch(() => ({}))).detail;
+    const msg = Array.isArray(detail) ? detail.map((d) => String(d.msg).replace(/^Value error, /, "")).join(" · ") : detail;
+    const text = msg || "Race not saved.";
+    eventField("error").textContent = text.charAt(0).toUpperCase() + text.slice(1);
+    eventField("error").hidden = false;
+    return;
+  }
   markCoachStale();
-  e.target.reset();
+  eventFormReset();
   await loadGoals();
   loadCalendar();
 });
 
+document.getElementById("event-cancel").addEventListener("click", eventFormReset);
+
 async function loadPerformance() {
   await loadGoals();
   loadCalendar();
+  if (typeof loadTerrain === "function") loadTerrain(); // terrain.js
 }

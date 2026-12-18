@@ -74,7 +74,9 @@ def _variant(structure: Structure, n: int, rep: int, rec_s: int, level: str, set
         "id": f"{structure.id}:{shape}",
         "structure": structure.id,
         "domain": structure.domain,
-        "name": f"{count} × {_rep_text(structure, rep)} {structure.name}",
+        # continuous effort (one rep, no set): "45 min uphill tempo", not "1 × 45 min"
+        "name": (f"{_rep_text(structure, rep)} {structure.name}" if structure.n_range[1] == 1 and sets == 1
+                 else f"{count} × {_rep_text(structure, rep)} {structure.name}"),
         "category": structure.category,
         "goals": list(structure.goals),
         "level": level,
@@ -234,8 +236,16 @@ def _threshold_ref() -> float:
     return sum(tuning.pace_zone("threshold", INTENSITIES["threshold"][2])) / 2
 
 
+# Trail efforts (V2-3.5): metabolic cost as a fraction of MAS (HR zone 3 ~ marathon-threshold, zone 4-5 ~ threshold-
+# VO2max, power hike zone 2-3, stairs RPE 7-8), not the horizontal speed used to estimate their distance [assumption]
+TRAIL_LOAD_PCT = {"uphill_z3": 0.80, "uphill_z4": 0.92, "power_hike": 0.70, "stairs": 0.85, "downhill": 0.75,
+                  "downhill_slow": 0.60}
+
+
 def _pct_mas(key: str, pct_mas: float | None) -> float:
     """Fraction of MAS of an intensity (centre of its range)."""
+    if key in TRAIL_LOAD_PCT:
+        return TRAIL_LOAD_PCT[key]
     _, family, param = INTENSITIES[key]
     if family == "mas":
         return (pct_mas or 100) / 100

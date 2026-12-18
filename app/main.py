@@ -19,11 +19,13 @@ from app.api.routes_plan import router as plan_router
 from app.api.routes_strava import router as strava_router
 from app.api.routes_strength import router as strength_router
 from app.api.routes_sync import router as sync_router
+from app.api.routes_terrain import router as terrain_router
+from app.api.routes_interruption import router as interruption_router
 from app.api.routes_tiles import router as tiles_router
 from app.api.routes_tuning import router as tuning_router
 from app.api.routes_workouts import router as workouts_router
 from app.config import APP_HOST, APP_PORT, BASE_DIR, DATA_DIR, PRIVATE_DIR
-from app.db.database import engine, init_db
+from app.db.database import SessionLocal, engine, init_db
 from app.plan.service import warm_cache_in_background
 
 WEB_DIR = BASE_DIR / "app" / "web" / "static"
@@ -42,7 +44,19 @@ class FrontendFiles(StaticFiles):
         return response
 
 
+def _backfill_races() -> None:
+    """2.0.0 data of rows stored before it: D- of activities (fitness.elevation.backfill_losses), then season
+    attributes of races (season.race_links.backfill_races, which copies the D- of the race run)."""
+    from app.fitness.elevation import backfill_losses
+    from app.season.race_links import backfill_races
+
+    with SessionLocal() as db:
+        backfill_losses(db)
+        backfill_races(db)
+
+
 init_db()
+_backfill_races()
 
 
 @asynccontextmanager
@@ -60,8 +74,10 @@ app.include_router(health_router)
 app.include_router(tiles_router)
 app.include_router(workouts_router)
 app.include_router(strength_router)
+app.include_router(interruption_router)
 app.include_router(plan_router)
 app.include_router(tuning_router)
+app.include_router(terrain_router)
 
 
 app.mount("/static", FrontendFiles(directory=WEB_DIR), name="static")

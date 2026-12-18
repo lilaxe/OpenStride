@@ -42,7 +42,10 @@ import math
 from dataclasses import asdict, dataclass, replace  # noqa: F401  asdict re-exported (lr.asdict)
 
 from app.plan import tuning
-from app.plan.periodization import BASE, DEVELOPMENT, MAINTENANCE, SPECIFIC, WeekFrame
+from app.plan.goal_profile import table_goal
+from app.plan.trail_goals import is_trail_goal
+from app.plan.periodization import BASE, DEVELOPMENT, MAINTENANCE, SPECIFIC
+from app.season.frames import WeekFrame
 from app.workouts.library import LIBRARY_BY_ID, b
 from app.workouts.render import RacePace, render_workout
 
@@ -196,6 +199,7 @@ def _ladder_cap(kms: list[float | None], g: int, offset: int, longest_recent: fl
 def _desired_km(goal: str, f: WeekFrame, volume: float, progress: float, previous: float | None,
                 min_share: float = 0.0) -> float:
     """Target distance before the safety rule (LONG_MIN_KM floor, then caps)."""
+    goal = table_goal(goal)  # trail: km tables of its road reference until V2-3.3 (long effort in time)
     if f.taper_step is not None:
         share = tuning.get("long_share_taper")
     else:
@@ -240,7 +244,7 @@ def long_run_km(goal: str, frames: list[WeekFrame], volumes: list[float | None],
     +10 % rule). `frozen`: distances of a frozen trajectory, taken as is unless the
     safety rule or a volume adapted downwards impose less. `past`: credited long runs
     of past weeks (see header). `limits`: bounds of a short road race (otherwise
-    marathon rules)."""
+    marathon rules). Each week reads its governing goal from its frame (`goal`: default)."""
     kms: list[float | None] = [None] * len(frames)
     easy_proxy = [v / max(runs_per_week, 1) if v else None for v in volumes]
     for g in range(offset, len(frames)):
@@ -261,7 +265,7 @@ def long_run_km(goal: str, frames: list[WeekFrame], volumes: list[float | None],
                 done += [k for k in (past or []) if k]
                 desired = _road_desired_km(f, volumes[g], previous, min_share, limits, max(done, default=None))
             else:
-                desired = _desired_km(goal, f, volumes[g], g / max(spec_start, 1), previous, min_share)
+                desired = _desired_km(f.goal or goal, f, volumes[g], g / max(spec_start, 1), previous, min_share)
         cap = _ladder_cap(kms, g, offset, longest_recent, frozen, past, easy_proxy)
         km = _half_up(desired)
         if km > cap:
@@ -314,7 +318,10 @@ def _assign_variety(goal: str, frames: list[WeekFrame], plan: list[LongRun | Non
         if (run is None or run.variant != "easy" or f.recovery or f.taper_step is not None or f.race_week
                 or f.test or run.km < VARIETY_MIN_KM):
             continue
-        key = (f.phase, goal) if (f.phase, goal) in VARIETY_ROTATION else f.phase
+        week_goal = f.goal or goal  # goal governing the week (season), the plan goal otherwise
+        if is_trail_goal(week_goal):
+            continue  # trail: easy long runs (no race-pace or road formats) until V2-3.3 / V2-3.6
+        key = (f.phase, week_goal) if (f.phase, week_goal) in VARIETY_ROTATION else f.phase
         rotation = VARIETY_ROTATION.get(key)
         if not rotation:
             continue
@@ -363,7 +370,7 @@ ALTERNATIVE_VARIANTS_DEFAULT = ("easy", "progressive_aerobic", "threshold_blocks
 
 def alternative_variants(goal: str, level: str) -> tuple[str, ...]:
     """Long run formats that can replace the planned one (no threshold blocks for a beginner)."""
-    out = ALTERNATIVE_VARIANTS.get(goal, ALTERNATIVE_VARIANTS_DEFAULT)
+    out = ALTERNATIVE_VARIANTS.get(table_goal(goal), ALTERNATIVE_VARIANTS_DEFAULT)
     return tuple(v for v in out if not (v == "threshold_blocks" and level == "beginner"))
 
 
@@ -515,7 +522,7 @@ def _from_template(template_id: str, name: str, blocks: list[dict]) -> dict:
 def _easy_long(goal: str, km: float, vdot: float, low: bool = False) -> dict:
     """Easy long run at the planned distance (block of the goal's template workout); `low`: at
     base endurance (fatigue), otherwise at aerobic endurance."""
-    src = LIBRARY_BY_ID[LONG_BASE[goal]]
+    src = LIBRARY_BY_ID[LONG_BASE[table_goal(goal)]]
     block = {k: v for k, v in src["blocks"][0].items() if k != "duration_s"}
     block = {**block, "distance_m": km * 1000, **({"intensity": "easy_low", "label": "Base endur."} if low else {})}
     w = {**src, "name": f"Long run {_km(km)} km" + (" at base endurance" if low else ""), "blocks": [block]}
@@ -601,7 +608,7 @@ def _render_variety(goal: str, run: LongRun, vdot: float, q_vdot: float, race_pa
                     label={"aerobic": "VT1", "threshold": "Threshold"}.get(intensity, f"{RACE_NAMES.get(goal, '').capitalize()} pace")),
                   b("easy", m=(easy - before + 1) * 1000, label="Easy, cool-down")]
         fmt = {"km": _km(km), "reps": n, "rep": _km(rep_km), "race": RACE_NAMES.get(goal, "")}
-    w = {**LIBRARY_BY_ID[LONG_BASE[goal]], "id": f"long-{run.variant.replace('_', '-')}",
+    w = {**LIBRARY_BY_ID[LONG_BASE[table_goal(goal)]], "id": f"long-{run.variant.replace('_', '-')}",
          "name": name.format(**fmt), "description": desc, "blocks": blocks}
     return render_workout(w, q_vdot, race_pace)
 

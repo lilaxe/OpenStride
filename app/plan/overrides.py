@@ -63,8 +63,11 @@ from datetime import date, timedelta
 
 from app.fitness.vdot import race_time_s
 from app.plan import long_runs as lr
+from app.plan import season_races as sr
 from app.plan.alternatives import after_swap
 from app.plan import sessions as ss
+from app.plan import terrain as pt
+from app.plan.trail_goals import is_trail_goal
 from app.plan.bike import endurance_ride
 from app.plan.generator import MIN_EASY_KM
 from app.plan.periodization import PHASE_QUALITY, quality_table
@@ -147,20 +150,42 @@ def context(payload: dict) -> dict:
         "race_key": None if plan.get("maintenance") else ss.RACE_INTENSITY.get(goal),
         "target_pace": target_pace,
         "race_date": race.get("event_date"),
+        # every race day of the plan: the A race and the B / C races of the season (refused edits name them)
+        "races": ([{"date": race["event_date"], "name": race.get("name") or "the race", "priority": "A"}]
+                  if race.get("event_date") else []) + season_race_days(plan),
         "race_km": race.get("distance_km"),
         "target_s": target.get("seconds"),
         # 5 km / 10 km / half: goal rules (workouts per phase, test race, race-pace km)
         "road": road,
         "race_intensity": road.race_intensity if road else None,
+        "terrain": (plan.get("meta") or {}).get("terrain"),  # profile the plan was drawn with (app.plan.terrain)
     }
+
+
+def season_race_days(plan: dict) -> list[dict]:
+    """Other races of a stored plan: B / C races (sessions carrying `season_race`) and the earlier A race of a
+    season plan (`chain_race`): date, name, priority."""
+    return [{"date": d["date"], "name": s["name"], "priority": s.get("season_race") or "A"}
+            for w in plan.get("weeks", []) for d in w["days"] for s in d["sessions"]
+            if s.get("season_race") or s.get("chain_race")]
 
 
 def _days_to_race(day: str, race_date: str | None) -> int | None:
     return (date.fromisoformat(race_date) - date.fromisoformat(day)).days if race_date else None
 
 
-def structural_problem(day: str, value: dict, plan_dates: set[str], race_date: str | None) -> str | None:
-    """Reason why a change cannot apply to the plan, or None."""
+def structural_problem(day: str, value: dict, plan_dates: set[str], race_date: str | None,
+                       races: list[dict] | tuple = ()) -> str | None:
+    """Reason why a change cannot apply to the plan, or None. `races`: race days of the plan (context "races"),
+    named in the reason; a B / C race also refuses hard workouts in its quiet days before."""
+    named = next((r for r in races if r["date"] == day), None)
+    if named:
+        return f"race day ({named['name']})"
+    for r in races:
+        k = _days_to_race(day, r["date"])
+        quiet = sr.QUIET_BEFORE_DAYS.get(r["priority"], 0)
+        if k is not None and 0 < k <= quiet and value.get("kind") in HARD_KINDS:
+            return f"no {KIND_LABELS[value['kind']]} at D-{k} of {r['name']}"
     j = _days_to_race(day, race_date)
     if j is not None and j <= 0:
         return "race day or after"
@@ -176,7 +201,7 @@ def _same_week(a: str, b: str) -> bool:
 
 
 def edit_problem(day: str, value: dict | None, plan_dates: set[str], race_date: str | None,
-                 today: date, moved_in: set[str] | frozenset = frozenset()) -> str | None:
+                 today: date, moved_in: set[str] | frozenset = frozenset(), races: list[dict] | tuple = ()) -> str | None:
     """Reason to refuse an entered change (None value = back to the plan), or None.
     `moved_in`: original dates of workouts already moved to the current week or later
     (they remain movable, even if their origin is a past week)."""
@@ -191,7 +216,8 @@ def edit_problem(day: str, value: dict | None, plan_dates: set[str], race_date: 
         if value is not None and not is_moved_away(value) and not reorganised:
             return "past day: not editable"
     if value is None:
-        return None
+        named = next((r for r in races if r["date"] == day), None)
+        return f"race day ({named['name']})" if named else None
     kind = value.get("kind")
     if kind not in KINDS:
         return "unknown workout type"
@@ -211,7 +237,7 @@ def edit_problem(day: str, value: dict | None, plan_dates: set[str], race_date: 
         if (origin < today - timedelta(days=today.weekday()) and value["from"] not in moved_in
                 and not _same_week(day, value["from"])):
             return "workout of a past week: cannot be moved to another week"
-    return structural_problem(day, value, plan_dates, race_date)
+    return structural_problem(day, value, plan_dates, race_date, races)
 
 
 def _safe_same_week(a: str, b: str) -> bool:
@@ -222,25 +248,25 @@ def _safe_same_week(a: str, b: str) -> bool:
 
 
 def extra_problem(day: str, values: list[dict], plan_dates: set[str], race_date: str | None,
-                  today: date, moved_in: set[str] | frozenset = frozenset()) -> str | None:
+                  today: date, moved_in: set[str] | frozenset = frozenset(), races: list[dict] | tuple = ()) -> str | None:
     """Reason to refuse the extra workouts of a day (empty list = all removed), or None."""
     if len(values) > MAX_EXTRA:
         return f"{MAX_EXTRA} extra workouts per day at most"
     if any(v.get("kind") not in EXTRA_KINDS for v in values):
         return "extra workout: easy run, quality, long run, bike or strength"
     for v in values or [None]:
-        problem = edit_problem(day, v, plan_dates, race_date, today, moved_in)
+        problem = edit_problem(day, v, plan_dates, race_date, today, moved_in, races)
         if problem:
             return problem
     return None
 
 
 def removed_problem(day: str, kinds: list[str], plan_dates: set[str], race_date: str | None,
-                    today: date) -> str | None:
+                    today: date, races: list[dict] | tuple = ()) -> str | None:
     """Reason to refuse the removed workouts of a day (empty list = restored), or None."""
     if any(k not in REMOVABLE_KINDS for k in kinds):
         return "only strength can be deleted"
-    return edit_problem(day, None, plan_dates, race_date, today) or (
+    return edit_problem(day, None, plan_dates, race_date, today, races=races) or (
         None if day in plan_dates else "day outside the plan")
 
 
@@ -315,8 +341,9 @@ def week_race_pace(week: dict, ctx: dict) -> RacePace | None:
     return RacePace(ctx["race_key"], pace) if pace and ctx.get("race_key") else None
 
 
-def build_session(kind: str, value: dict, week: dict, mains: list[dict], ctx: dict) -> dict:
-    """Workout built for a change (explicit settings or template workout of the week)."""
+def build_session(kind: str, value: dict, week: dict, mains: list[dict], ctx: dict, day: str | None = None) -> dict:
+    """Workout built for a change (explicit settings or template workout of the week); `day`: its date (a
+    quality workout drawn for it is one the day's means allow, app.plan.terrain)."""
     vdot = ctx["vdot"]
     q_vdot = week.get("quality_vdot") or vdot
     race_pace = week_race_pace(week, ctx)
@@ -366,9 +393,16 @@ def build_session(kind: str, value: dict, week: dict, mains: list[dict], ctx: di
             else:
                 table = PHASE_QUALITY.get(phase) or PHASE_QUALITY["base"]
             cands = ss.pool(table[0], ctx["goal"], ctx["level"], phase)
+            means = pt.day_means(ctx.get("terrain"), day, road=not is_trail_goal(ctx["goal"])) if day else None
+            terrain = ctx.get("terrain")
+            cands = (pt.keep_allowed(cands, means, terrain)
+                     or pt.keep_allowed(ss.pool(["Threshold"], ctx["goal"], ctx["level"], phase), means, terrain))
             w = ss.Rotation().pick(cands, q_vdot, (week.get("target_km") or 40) * tuning.get("quality_share"),
                                    race_pace=race_pace)
-        return ss.session_view("Q", w, q_vdot, race_intensity=intensity)
+        view = ss.session_view("Q", w, q_vdot, race_intensity=intensity)
+        if is_trail_goal(ctx["goal"]):  # means, D+ and D- of the vertical work (app.plan.terrain)
+            pt.add_vertical(view, pt.day_means(ctx.get("terrain"), day) if day else None, ctx.get("terrain"))
+        return view
     if kind == "T":
         test = road.tests[0] if road and road.tests else DEFAULT_TEST
         return ss.test_session(test, ctx["race_km"] or test["distance_km"], ctx["target_s"], q_vdot, ctx["goal"])
@@ -448,7 +482,7 @@ def apply(plan: dict, data: dict | None, ctx: dict, today: date) -> list[str]:
 def _apply(plan: dict, data: dict | None, ctx: dict, today: date) -> list[str]:
     data = normalized(data)
     weeks = plan["weeks"]
-    race_date = ctx.get("race_date")
+    race_date, races = ctx.get("race_date"), ctx.get("races", ())
     day_week = {d["date"]: w for w in weeks for d in w["days"]}
     plan_dates = set(day_week)
     base_main = {d["date"]: main_session(d) for w in weeks for d in w["days"]}
@@ -470,7 +504,7 @@ def _apply(plan: dict, data: dict | None, ctx: dict, today: date) -> list[str]:
     notes: list[str] = []
     explicit: dict[str, dict] = {}
     for day, value in sorted(data["days"].items()):
-        problem = structural_problem(day, value, plan_dates, race_date)
+        problem = structural_problem(day, value, plan_dates, race_date, races)
         if problem:
             notes.append(f"Change of {_fr(day)} dropped: {problem}.")
         else:
@@ -498,7 +532,7 @@ def _apply(plan: dict, data: dict | None, ctx: dict, today: date) -> list[str]:
             resolved[day] = ("strength",)
         elif has_settings(value):
             w = day_week[day]
-            resolved[day] = ("new", build_session(kind, value, w, week_mains[w["monday"]], ctx))
+            resolved[day] = ("new", build_session(kind, value, w, week_mains[w["monday"]], ctx, day))
         else:
             src = value.get("from")
             weeks_to_search = [day_week[src]] if src in day_week else []
@@ -513,7 +547,7 @@ def _apply(plan: dict, data: dict | None, ctx: dict, today: date) -> list[str]:
                 resolved[day] = ("base", found)
             else:
                 w = day_week[day]
-                resolved[day] = ("new", build_session(kind, value, w, week_mains[w["monday"]], ctx))
+                resolved[day] = ("new", build_session(kind, value, w, week_mains[w["monday"]], ctx, day))
 
     # extra workouts: a moved workout (`from`) is taken if it is still free
     added: dict[str, list[dict]] = {}
@@ -521,7 +555,7 @@ def _apply(plan: dict, data: dict | None, ctx: dict, today: date) -> list[str]:
         for i, value in enumerate(values):
             if value.get("from") == day:  # workout "moved" onto its own day: already there
                 continue
-            problem = structural_problem(day, value, plan_dates, race_date)
+            problem = structural_problem(day, value, plan_dates, race_date, races)
             if problem or value.get("kind") not in EXTRA_KINDS:
                 notes.append(f"Extra workout of {_fr(day)} dropped: {problem or 'invalid type'}.")
                 continue
@@ -600,13 +634,13 @@ def _extra_session(day: str, index: int, value: dict, day_week: dict, week_mains
     elif kind == "S":
         s = _strength_for(w)
     elif has_settings(value):
-        s = build_session(kind, value, w, mains, ctx)
+        s = build_session(kind, value, w, mains, ctx, day)
     elif src and base_main.get(src) and src not in claimed and base_main[src]["kind"] == kind:
         claimed.add(src)
         s = copy.deepcopy(base_main[src])
     else:
         same = next((m for m in mains if m["kind"] == kind), None)
-        s = copy.deepcopy(same) if same else build_session(kind, value, w, mains, ctx)
+        s = copy.deepcopy(same) if same else build_session(kind, value, w, mains, ctx, day)
     s["extra"] = index
     return s
 
@@ -638,6 +672,11 @@ def warn_plan(plan: dict, today: date) -> None:
                                        f"{minimum} weeks recommended for this distance")
 
 
+def _planned_pair(first: dict, second: dict) -> bool:
+    """Two consecutive long days planned as such: a back-to-back weekend (trail plans) or the days of a shock weekend."""
+    return bool(first.get("b2b") or second.get("b2b") or (first.get("trip") and second.get("trip")))
+
+
 def _warn(weeks: list[dict], today: date, max_week_km: float | None = None, runs: int | None = None) -> None:
     """Light (non-blocking) alerts on upcoming days: consecutive hard workouts,
     too much quality, week volume far from the target volume after a change. Generated weeks
@@ -650,6 +689,8 @@ def _warn(weeks: list[dict], today: date, max_week_km: float | None = None, runs
         if d["date"] < today.isoformat():
             continue
         a, b = main_kind(prev), main_kind(d)
+        if a == b == "L" and _planned_pair(main_session(prev), main_session(d)):
+            continue  # trail back-to-back weekend (or shock weekend): two long days in a row by design
         if a in HARD_KINDS and b in HARD_KINDS:
             if a == "L" and b == "Q":
                 msg = "long run the day before a quality workout"
@@ -689,14 +730,14 @@ def dropped(data: dict | None, plan: dict, ctx: dict) -> tuple[dict, list[str]]:
     plan_dates = {d["date"] for w in plan["weeks"] for d in w["days"]}
     kept, notes = {}, []
     for day, value in sorted(data["days"].items()):
-        problem = structural_problem(day, value, plan_dates, ctx.get("race_date"))
+        problem = structural_problem(day, value, plan_dates, ctx.get("race_date"), ctx.get("races", ()))
         if problem:
             notes.append(f"Change of {_fr(day)} dropped: {problem}.")
         else:
             kept[day] = value
     extra = {}
     for day, values in sorted(data["extra"].items()):
-        ok = [v for v in values if not structural_problem(day, v, plan_dates, ctx.get("race_date"))]
+        ok = [v for v in values if not structural_problem(day, v, plan_dates, ctx.get("race_date"), ctx.get("races", ()))]
         if len(ok) < len(values):
             notes.append(f"Extra workout of {_fr(day)} dropped: day outside the plan or too close to the race.")
         if ok:

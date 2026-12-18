@@ -19,73 +19,56 @@ Training analysis, fitness estimation and race plans computed from the athlete's
 </div>
 
 ## What it does
-
-- **Fitness assessment.** Estimate MAS and VO₂max, track fitness, fatigue and training form, assess workload-related injury risks, and analyse sleep and HRV from your activity history.
-- **Race planning.** Build week-by-week training plans, from 5K to marathon, or maintain your current fitness level. Adapt plans based on missed workouts, perceived effort and training intensity.
-- **Transparency.** All training parameters can be adjusted in the Tuning tab. Metrics and calculations are documented in the Help section, along with their sources.
-- **Local data.** All activities are stored in a local database and never uploaded. The application only connects to your configured activity source, weather service and map tile servers.
-
-> Plans: up to the marathon; longer distances, trail and triathlon are not supported yet.
+- **Training visualisation.** Get an overview of your training history with 2D and 3D GPX map projections.
+- **Fitness assessment.** Estimate MAS and VO₂max, track fitness and fatigue, assess injury risks, and analyse sleep and HRV.
+- **Season planning.** Manage multiple races, set priorities and generate race-specific plans.
+- **Road race plans.** Generate weekly plans from 5K to marathon, or maintain fitness. Adapt to missed workouts, perceived effort and training intensity.
+- **Trail race plans.** Generate weekly plans for ITRA categories XXS to XXL, including elevation gain and loss targets.
+- **Terrain constraints.** Define weekday access to trails, hills, stairs and treadmills, accounting for urban environments. Add mountain trips to adapt workouts accordingly.
+- **Transparency.** Adjust all training parameters in the Tuning tab. Find metric definitions, calculations and sources in Help.
+- **Local data.** Store all activities locally, never uploaded. Connections are limited to your activity source, weather service and map tile servers.
 
 ## Get started
 
-**Requirements:** Python 3.10+ ([python.org](https://www.python.org/downloads/)) and either a Garmin Connect or Strava (Pro) account, or activity files from any device (Import button, no account required).
+**Requirements:** Python 3.10+ ([python.org](https://www.python.org/downloads/)), and a Garmin Connect or Strava (Pro) account, or activity files from any device (no account needed).
 
-Commands for Windows, typed in a terminal (PowerShell or Command Prompt):
+### Quick install (Windows)
 
-- Clone the repository:
+1. Get the folder: `git clone https://github.com/lilaxe/OpenStride.git`, or **Code > Download ZIP** on GitHub and unzip it.
+2. Double-click **`install.bat`**: it finds Python, creates the environment `.venv`, installs the libraries, creates `private\.env` and the desktop shortcut `OpenStride`.
+3. Fill in the activity source in `private\.env` ([settings by source](#settings-by-source)) and start OpenStride from the shortcut.
 
-  ```
-  git clone https://github.com/lilaxe/OpenStride.git
-  ```
+Running `install.bat` again updates the libraries and keeps `.venv` and `private\.env`.
 
-- Enter the folder and create the Python environment (`.venv`, private to the application):
 
-  ```
-  cd OpenStride
-  python -m venv .venv
-  ```
+### Manual install
 
-- Install the libraries into the environment:
+The same steps in a terminal (PowerShell or Command Prompt), after step 1:
 
-  ```
-  .venv\Scripts\pip install -r requirements.txt
-  ```
+```
+cd OpenStride                         # Navigate to the project directory
+python -m venv .venv                  # Create a virtual environment
+.venv\Scripts\pip install -r requirements.txt  # Install dependencies
+mkdir private                         # Create the configuration directory
+copy .env.example private\.env        # Create the local environment file
+.venv\Scripts\python.exe run.py       # Launch the application (fill in the activity source in private\.env before)
+```
 
-- Create the private settings file, then fill in the activity source in `private/.env` (table below; without a source, files can still be imported):
+Fill in the activity source in `private\.env` before the first start (without a source, files can still be imported). The run is the only command needed afterwards. Desktop shortcut (icon, no console window): double-click `create_shortcut.bat`; `OpenStride.lnk` can then be moved anywhere; run it again if the folder moves. 
 
-  ```
-  mkdir private
-  copy .env.example private\.env
-  ```
-
-- Start the application (the only command needed the following times):
-
-  ```
-  .venv\Scripts\python.exe run.py
-  ```
-
-- *Optional:* desktop shortcut (icon, no console window). Double-click `create_shortcut.bat` at the root of the folder, or:
-
-  ```
-  .venv\Scripts\python.exe scripts\create_shortcut.py
-  ```
-
-  `OpenStride.lnk` appears on the desktop; it can be moved anywhere (folder, Start menu, taskbar). Create it again if the OpenStride folder is moved.
-
-Settings by source:
+### Settings by source
 
 | Source | Setting |
 |---|---|
 | **Garmin** | `ACTIVITY_SOURCE=garmin`, `GARMIN_API_KEY` ([personal token](https://connect.garmin.com/app/settings/personalApiToken)) |
 | **Strava** (Pro) | `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` ([API settings](https://www.strava.com/settings/api), callback `127.0.0.1`) |
-| **Any other device** (COROS, Suunto...) | no setting: **Import** `.fit`, `.tcx`, `.gpx`, or a `.zip` / `.gz` of them |
+| **Any other device** (Coros, Suunto...) | no setting: **Import** `.fit`, `.tcx`, `.gpx`, or a `.zip` / `.gz` of them |
 
 *Optional:* [Ollama](https://ollama.com/download) for the local AI coach (`ollama pull qwen2.5:3b`, then select the model in the Analysis tab). Without it, all features remain available except the AI analysis.
 
-A synthetic dataset (fictional runner) allows evaluating the application without an account: see [Demo data](#demo-data).
+To try the application without an account, use the synthetic dataset: see [Demo data](#demo-data).
 
-## Overview of the tabs
+## Screenshots
 
 <table>
   <tr>
@@ -93,23 +76,23 @@ A synthetic dataset (fictional runner) allows evaluating the application without
     <td><img src="screen/charge.png" alt="Load" /></td>
   </tr>
   <tr>
-    <td align="center"><b>Analysis</b> · MAS & VO2 max estimation</td>
-    <td align="center"><b>Load</b> · Volume, injury risk and load</td>
+    <td align="center"><b>Analysis</b> · MAS and VO2max estimation</td>
+    <td align="center"><b>Load</b> · Volume, injury risk, fitness and fatigue</td>
   </tr>
   <tr>
     <td><img src="screen/plan.png" alt="Plan" /></td>
-    <td><img src="screen/goals.png" alt="Goals" /></td>
+    <td><img src="screen/goals.png" alt="Calendar: calendar, race definition with season band and estimated times, shock weekends" /></td>
   </tr>
   <tr>
-    <td align="center"><b>Plan</b> · Personalized training plan generation</td>
-    <td align="center"><b>Goals</b> · Records, calendar & races</td>
+    <td align="center"><b>Plan</b> · Week-by-week training plan</td>
+    <td align="center"><b>Calendar</b> · Calendar, races (A / B / C, estimated time), shock weekends</td>
   </tr>
   <tr>
     <td><img src="screen/health.png" alt="Health" /></td>
     <td><img src="screen/workouts.png" alt="Workouts" /></td>
   </tr>
   <tr>
-    <td align="center"><b>Health</b> · sleep, HRV, resting HR</td>
+    <td align="center"><b>Health</b> · Sleep, HRV, resting HR</td>
     <td align="center"><b>Workouts</b> · Workout library</td>
   </tr>
   <tr>
@@ -118,27 +101,50 @@ A synthetic dataset (fictional runner) allows evaluating the application without
   </tr>
   <tr>
     <td align="center"><b>Help</b> · How the plan is computed</td>
-    <td align="center"><b>Tuning</b> · Plan generation parameters (advanced users)</td>
+    <td align="center"><b>Tuning</b> · Plan parameters by family: road, trail, general</td>
   </tr>
 </table>
 
-> Screenshots use sample profile data.
+<table>
+  <tr>
+    <td colspan="2"><img src="screen/map_3d.png" alt="Overview tab with the 3D map: a mountain trail race around Mont Blanc draped on the relief (IGN plan)" /></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>3D map</b> · Tracks draped on the relief (demo: loop around Mont Blanc)</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="screen/plan_review.png" alt="Plan: planned vs done review of an interval workout from the watch laps" /></td>
+    <td><b>Planned vs done</b> · Each rep of a plan workout checked against its target pace from the watch laps</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="screen/season.png" alt="Calendar: season band with an A half marathon, a B 10 km and an A trail race" /></td>
+    <td><b>Season</b> · Races of the next 12 months with their priority (A, B, C) in the Calendar tab; races too close are circled in amber</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="screen/trail_week.png" alt="Plan: trail build week with D+ / D− per session, climbing speed and a back-to-back weekend" /></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>Trail week</b> · D+ and D− of the week and of each session, climbing speed, back-to-back weekend (Paris profile: weekday treadmill, weekend trails)</td>
+  </tr>
+</table>
 
-## Tab reference
+> Screenshots use the demo database (fictional runner).
+
+## Tabs
 
 | Tab | Content |
 |---|---|
-| **Overview** | Key indicators, weekly chart (drag to zoom), multisport balance, latest activities, map with weather |
+| **Overview** | Key indicators, weekly chart (drag to zoom), multisport balance, latest activities, 2D / 3D map with weather |
 | **Analysis** | Training status, VO2max (Daniels and Léger, watch calibration), AI model (analysis + chat), HR zones |
 | **Load** | ACWR, monotony, TRIMP, fitness / fatigue / form (CTL / ATL / TSB), easy runs and temperature |
+| **Plan** | Week-by-week plan to a race (5 km to ultra-trail) or fitness maintenance; season (A / B / C races), trail hours and D+ / D−, vertical coverage, interruption; tracking, planned vs done from the watch laps, perceived effort (RPE), intensity slider, versions, `.fit` / `.ics` export |
+| **Calendar** | Records, today's race prediction, Riegel projection, training mode, calendar and races (priority, D+ / D−, estimated time), season band, shock weekends and mountain trips |
 | **Health** | Garmin sleep, HRV, resting HR, Body Battery, stress; recovery |
-| **Plan** | Week-by-week plan to a race (5 km to marathon) or fitness maintenance; tracking, perceived effort (RPE), intensity slider, versions, `.fit` / `.ics` export. Trail / Triathlon not yet supported |
-| **Workouts** | 110 sourced workouts (Daniels, Pfitzinger, Canova, Hansons, French plans…) |
+| **Workouts** | 110 sourced workouts (Daniels, Pfitzinger, Canova, Hansons, French plans…), drawn step by step |
 | **Strength** | Clickable body chart, 48 exercises, 9 template workouts |
-| **Tuning** | Control table for advanced users: plan generation parameters |
-| **Goals** | Records, today's race prediction, Riegel projection, training mode, calendar and races |
-| **Database** | All synced activities |
+| **Tuning** | Control table for advanced users: plan generation parameters (Road / Trail / General) |
 | **Help** | Concepts, formulas, sources; **Language** panel with the original French terms |
+| **Database** | All synced activities, search by name and type |
 
 The period slider (2 calendar weeks at least, up to the oldest activity) is shared by all tabs.
 
@@ -159,13 +165,14 @@ The palette button (top right) offers three themes: **Light paper** (default; Fo
 
 ## Limits
 
-- **Scope of the plans**: road running from 5 km to the marathon, and fitness maintenance. No progress aimed at 400 m, 800 m, 1,500 m or 3,000 m, which are specific disciplines (shortest repetition in a plan: 30 s, or 200 m). Trail and triathlon plans are not supported.
+- **Scope of the plans**: road running from 5 km to the marathon, trail races by ITRA category up to 170 km and 10,000 m D+ (beyond, no plan), and fitness maintenance. Triathlon and track events (400 m to 3,000 m) are not covered; the shortest repetition in a plan is 30 s or 200 m.
+- **Trail evidence**: the trail rules (hours, D+ share, longest effort, back-to-back, shock weekends, taper) are expert rules and inferences from coaching books and published plans, not results validated against races; the race time is a range, wide with few trail results, and none without one. Stairs, treadmill and stair-machine D+ are conversions. Safety gates are warnings, not advice.
 - **Training figures** (workout doses, ranges, recoveries) come from secondary summaries of the books and studies cited in Help > Plan (Sources), and from inferences where no source gives a value. They are orders of magnitude, not validated standards. The full list of limits is in Help > Plan.
 - Not medical or coaching advice; a personal-use tool.
 
 ## Demo data
 
-`scripts/make_demo_db.py` generates a synthetic database (fictional runner, ~70 weeks of runs, health data, races) with no personal data, for screenshots and tests. Dates are relative to today. The generated `private/demo/trainingapp.db` is versioned in the dev repository only (not the public one); the map tiles beside it stay local.
+`scripts/make_demo_db.py` generates a synthetic database (fictional runner, ~70 weeks of runs, health data, races, a season with a trail A race, a road B race and a Paris terrain profile, two saved plans) with no personal data, for screenshots and tests. Dates are relative to today. The generated `private/demo/trainingapp.db` is versioned in the dev repository only (not the public one); the map tiles beside it stay local.
 
 ```
 .venv\Scripts\python.exe scripts/make_demo_db.py          # -> private/demo/trainingapp.db
@@ -190,18 +197,19 @@ One Python application: a local **FastAPI** server serves the API and the fronte
 | `fitness/` | overview, records, VDOT, VO2max, load, endurance model, coach analysis, cached streams / laps / HR zones |
 | `wellness/` | daily health data (sync, recovery score) |
 | `health/` | Health tab: health data over a period, crossed with training load |
-| `goals/`, `plan/` | training modes, races, plans |
+| `goals/`, `plan/` | training modes, races (kind, priority, elevation), plans; season plan (`plan/chain.py`: one preparation per race, recovery between them) and its warnings |
+| `season/` | season of several races: model and spacing rules, race ↔ activity links, week frames read by the plan build, trail safety gates, race time estimates |
+| `terrain/` | terrain profile (means of each weekday, mountain trips): model and storage |
 | `workouts/`, `strength/` | libraries |
 | `ai/`, `weather/`, `maps/` | local coach, weather, tile cache |
 | `web/static/` | frontend, no bundler |
 
-Dependencies go one way: `config`, `db` → `sources` → `wellness` → `fitness` → `workouts` → `plan` → `api` (the source clients `garmin` / `strava` and `health` sit above `fitness`, below `api`). No import cycle between files or folders, checked by `tests/architecture`.
+Dependencies go one way: `config`, `db` → `sources` → `wellness` → `fitness` → `workouts` → `season` → `plan` → `api` (the source clients `garmin` / `strava` and `health` sit above `fitness`, below `api`). No import cycle between files or folders, checked by `tests/architecture`.
 
 - **Sync**: calls the configured source. The first sync asks for the history period (104 weeks by default, changeable later with the calendar button beside Sync). A sync stopped by the source quota resumes at the next one. Heavy data (HR streams, weather) is fetched on first request and cached. Syncing never modifies a saved plan.
-- **Panels**: a route gets its DB session, delegates to a pure computation module and returns JSON. `fitness/activity_types.py` is the only place that defines run / ride / hike.
+- **Panels**: a route gets its DB session, delegates to a pure computation module and returns JSON. `fitness/activity_types.py` is the only place that defines run / ride / hike; `fitness/activity_category.py` holds the category chosen by hand (treadmill or stairs as Other: D+ only), kept across syncs.
 - **AI coach**: the model only writes; all numbers are computed in Python, and an answer quoting a number absent from the data is retried, then rejected. Runs on request only, with any Ollama model (only `qwen2.5:3b` tested). Prompts: `ai/coach_context.md`. Without Ollama, everything works except the AI part.
 - **Plans**: computed from the whole history and the training literature. The reference (data used, assumptions, formulas, tests, limits, sources) is in **Help > Plan**; terms are defined in **Help > Glossary**.
-
 
 ### Private data
 
@@ -209,7 +217,6 @@ Everything personal is in `private/` (secrets, database, caches), ignored by git
 
 - Reset (button right of the profile): deletes `private/.env`, the database, the caches and the window preferences (also in an `OPENSTRIDE_DATA_DIR` folder), as after a fresh clone; `private/backup/` and the demo database are kept, and the reset is refused while the demo database is open. The application closes; reopening it starts from scratch.
 - Restore after a sync on a new database, app closed: `.venv\Scripts\python.exe scripts/restore_private.py`
-
 
 ### Tests
 

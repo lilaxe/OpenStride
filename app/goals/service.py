@@ -5,6 +5,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from app.db.models import AppSetting, RaceEvent
+from app.goals import races
 from app.goals.modes import DEFAULT_MODE_KEY, MODES, TrainingMode
 
 MODE_SETTING = "training_mode"
@@ -30,7 +31,7 @@ def set_mode(db: Session, key: str) -> TrainingMode:
 
 
 def event_to_dict(e: RaceEvent, today: date | None = None) -> dict:
-    """Race in API format, with the number of days remaining."""
+    """Race in API format, with the number of days remaining and its km-effort."""
     today = today or date.today()
     return {
         "id": e.id,
@@ -39,6 +40,17 @@ def event_to_dict(e: RaceEvent, today: date | None = None) -> dict:
         "distance_km": e.distance_km,
         "target": e.target,
         "days_left": (e.event_date - today).days,
+        "kind": e.kind or races.infer_kind(e.name, e.distance_km, e.elevation_gain_m),
+        "priority": e.priority,
+        "elevation_gain_m": e.elevation_gain_m,
+        "elevation_loss_m": e.elevation_loss_m,
+        "km_effort": races.km_effort(e.distance_km, e.elevation_gain_m),
+        "in_plan_range": races.within_limits(e.distance_km, e.elevation_gain_m),
+        "target_kind": e.target_kind,
+        "target_s": e.target_s,
+        "cutoff_h": e.cutoff_h,
+        "status": e.status or "planned",
+        "activity_id": e.activity_id,
     }
 
 
@@ -59,12 +71,43 @@ def upcoming_events(db: Session, limit: int = 3) -> list[dict]:
     return [event_to_dict(e) for e in rows]
 
 
-def add_event(db: Session, name: str, event_date: date, distance_km: float | None, target: str | None) -> dict:
-    """Add a race (name and target trimmed)."""
-    e = RaceEvent(name=name.strip(), event_date=event_date, distance_km=distance_km, target=(target or "").strip() or None)
+def add_event(db: Session, name: str, event_date: date, distance_km: float | None, target: str | None,
+              **attrs) -> dict:
+    """Add a race (name and target trimmed). `attrs`: season attributes (kind, priority, elevation_gain_m,
+    elevation_loss_m, target_kind, target_s, cutoff_h); kind inferred when absent, D- = D+ when absent."""
+    e = RaceEvent(name=name.strip(), event_date=event_date, distance_km=distance_km,
+                  target=(target or "").strip() or None)
+    _set_attrs(e, attrs)
     db.add(e)
     db.commit()
     return event_to_dict(e)
+
+
+def update_event(db: Session, event_id: int, name: str, event_date: date, distance_km: float | None,
+                 target: str | None, **attrs) -> dict | None:
+    """Replace the fields of a race (None if it does not exist); kind inferred again when not given, D- = D+
+    when not given. Status and activity link are kept unless the date moves."""
+    e = db.get(RaceEvent, event_id)
+    if e is None:
+        return None
+    if event_date != e.event_date:
+        e.status, e.activity_id = None, None  # linked again by season.race_links once run
+    e.name, e.event_date, e.distance_km = name.strip(), event_date, distance_km
+    e.target = (target or "").strip() or None
+    e.kind = e.elevation_loss_m = None
+    _set_attrs(e, attrs)
+    db.commit()
+    return event_to_dict(e)
+
+
+def _set_attrs(e: RaceEvent, attrs: dict) -> None:
+    for key in ("kind", "priority", "elevation_gain_m", "elevation_loss_m", "target_kind", "target_s", "cutoff_h"):
+        if key in attrs:
+            setattr(e, key, attrs[key])
+    if e.elevation_gain_m is not None and e.elevation_loss_m is None:
+        e.elevation_loss_m = e.elevation_gain_m  # a loop: the race comes down what it climbs
+    if not e.kind:
+        e.kind = races.infer_kind(e.name, e.distance_km, e.elevation_gain_m)
 
 
 def delete_event(db: Session, event_id: int) -> bool:

@@ -1,7 +1,8 @@
 // Plan tab: collapsible "How is this plan computed?" panel. Only the synthesis of the data considered for
-// the user (key figures, level and volume flows, starting point); rules, assumptions, sources, limits and
+// the user (key figures, level and volume flows, starting point, steps with their inputs / outputs); rules, assumptions, sources, limits and
 // glossary are in Help › Plan (index.html, plan_pipeline.js). Plan values are read from the payload.
-// Uses el(), planFmtTime() from plan.js.
+// Uses el(), planFmtTime() from plan.js, PLAN_PIPELINE_STAGES, planPipelineIo(), planPipelineInit(),
+// planPipelineGoto() from plan_pipeline.js (loaded after this file, called at render time only).
 
 function planExplainNum(x, digits = 1) {
   if (x === null || x === undefined || Number.isNaN(x)) return "—";
@@ -110,7 +111,10 @@ function planExplainInputs(data) {
   const h = history || {};
   const block = h.prior_block;
   const n = planExplainNum;
-  const items = [["Recent volume", `${n(recent.weekly_km)} km/wk over the last 4 weeks → plan starts at ${plan.start_km} km`, "user"]];
+  // volume and longest run before the plan (app.plan.service.start_point); older payloads: the live values
+  const frozen = h.start_weekly_km != null;
+  const items = [["Recent volume", `${n(frozen ? h.start_weekly_km : recent.weekly_km)} km/wk over the ` +
+    `${frozen ? "4 weeks before the plan" : "last 4 weeks"} → plan starts at ${plan.start_km} km`, "user"]];
   const capacity = h.capacity_km ?? plan.capacity_km;
   if (capacity) {
     items.push(["Recoverable capacity", `${n(capacity)} km/wk` +
@@ -118,8 +122,9 @@ function planExplainInputs(data) {
         `${block.retention ? `, × ${n(block.retention, 2)} after the break` : ""})` : "") +
       ": fast build-up below it", "user"]);
   }
-  const longest = h.longest_recent_run_km ?? plan.longest_recent_run_km;
-  items.push(["Longest run (30 d)", `${n(longest)} km: starting point of the long runs`, "user"]);
+  const longest = h.start_longest_run_km ?? h.longest_recent_run_km ?? plan.longest_recent_run_km;
+  items.push([h.start_longest_run_km != null ? "Longest run (30 d before the plan)" : "Longest run (30 d)",
+    `${n(longest)} km: starting point of the long runs`, "user"]);
   const lvl = data.level;
   if (lvl) {
     items.push(["Level", `VDOT ${n(lvl.vdot)} = MAS ${n(lvl.mas)} km/h ` +
@@ -156,6 +161,39 @@ function planExplainInputs(data) {
   return planExplainCard(null, items.filter((it) => it[2] === "user"), { full: true });
 }
 
+// Steps of the computation as a small flow: one box per stage with its inputs / outputs (same data as the
+// Help › Plan flowchart, PLAN_PIPELINE_STAGES in plan_pipeline.js); a click opens the stage block in Help.
+function planExplainSteps() {
+  const flow = el("div", "plan-explain-steps");
+  PLAN_PIPELINE_STAGES.forEach((stage, i) => {
+    if (i) flow.appendChild(el("span", "help-arrow", "→"));
+    const box = el("button", "pe-step");
+    box.type = "button";
+    box.title = "Open this stage in Help › Plan";
+    const head = el("span", "pe-step-head");
+    head.append(el("span", "pp-num", String(i + 1)), el("strong", null, stage.name));
+    box.append(head, planPipelineIo(stage));
+    box.addEventListener("click", () => planExplainOpenHelp(`pp-stage-${i + 1}`));
+    flow.appendChild(box);
+  });
+  return flow;
+}
+
+// Help tab, Plan section open, scrolled to `id` (a stage block, or the title of the section)
+function planExplainOpenHelp(id) {
+  const btn = document.querySelector('.tab-btn[data-tab="info"]');
+  if (btn) btn.click();
+  const title = document.getElementById("help-plan-pipeline-title");
+  const section = title && title.closest("details.help-section");
+  if (section) section.open = true; // builds the flowchart (plan_pipeline.js, on toggle)
+  if (id && typeof planPipelineInit === "function") {
+    planPipelineInit();
+    planPipelineGoto(id);
+  } else if (title) {
+    title.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
 // "See help" button (top right of the tile): opens the Help tab on Plan › How the plan is computed
 // (rules, assumptions, sources, limits, glossary)
 function planExplainHelpLink() {
@@ -165,12 +203,7 @@ function planExplainHelpLink() {
   a.addEventListener("click", (e) => {
     e.preventDefault(); // inside the <summary>: does not fold / unfold the tile
     e.stopPropagation();
-    const btn = document.querySelector('.tab-btn[data-tab="info"]');
-    if (btn) btn.click();
-    const target = document.getElementById("help-plan-pipeline-title");
-    const section = target && target.closest("details.help-section");
-    if (section) section.open = true;
-    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    planExplainOpenHelp(null);
   });
   return a;
 }
@@ -181,7 +214,7 @@ function planRenderExplain(data) {
   box.replaceChildren();
   box.hidden = !data.plan || data.plan.maintenance;
   if (box.hidden) return;
-  // own tile under "Week by week", collapsed by default; three sections
+  // own tile under "Week by week", collapsed by default; four sections
   const details = el("details", "plan-explain");
   details.open = wasOpen;
   const summary = el("summary", "plan-explain-summary", "How is this plan computed?");
@@ -196,5 +229,6 @@ function planRenderExplain(data) {
   section("General info", planPointsList(data.plan)); // plan.js: key points of this plan
   section("Structure", planExplainBrief(data), planExplainFlow(data));
   section("Your starting point", planExplainInputs(data));
+  section("Steps: inputs → outputs", planExplainSteps());
   box.appendChild(details);
 }

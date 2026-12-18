@@ -103,7 +103,7 @@ function renderSportStats(totals, sport) {
     statCard(t.km, "km", "distance"),
     statCard(t.count, "", "outings"),
     statCard(t.avg_speed_kmh ?? "—", "km/h", "avg speed"),
-    statCard(t.elevation_m, "m", "total elevation gain"),
+    statCard(fmt(t.elevation_m, 0), "m", "total elevation gain"),
   ];
   if (sport === "hike") {
     cards.push(statCard(t.avg_elevation_m ?? "—", "m", "avg elevation gain / outing"));
@@ -484,9 +484,9 @@ function sessionTooltip(weekly, field, format) {
   };
 }
 
+// total time in hours: "57 h 48" (format.js)
 function formatHours(h) {
-  const totalMin = Math.round(h * 60);
-  return `${Math.floor(totalMin / 60)} h ${String(totalMin % 60).padStart(2, "0")}`;
+  return fmtDuration(h * 3600);
 }
 
 // Dotted line of the weekly average, drawn under the bars
@@ -770,6 +770,27 @@ function ensureMap() {
   return true;
 }
 
+// Enlarged map: the card covers the page and leaves the sidebar visible (overview.css .map-expanded)
+function mapSetExpanded(on) {
+  const card = document.querySelector(".map-card");
+  const btn = document.getElementById("map-expand-btn");
+  if (!card || !btn) return;
+  card.classList.toggle("map-expanded", on);
+  btn.setAttribute("aria-pressed", String(on));
+  btn.setAttribute("aria-label", on ? "Reduce the map" : "Enlarge the map");
+  // both maps read their size from the box: redraw once the layout has changed
+  requestAnimationFrame(() => {
+    if (map) map.invalidateSize();
+    if (typeof map3d !== "undefined" && map3d && typeof map3dActive !== "undefined" && map3dActive) map3d.resize();
+  });
+}
+
+document.getElementById("map-expand-btn")?.addEventListener("click", () =>
+  mapSetExpanded(!document.querySelector(".map-card").classList.contains("map-expanded")));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.querySelector(".map-card.map-expanded")) mapSetExpanded(false);
+});
+
 // Bounds of all the tracks of the map: view restored when the selection is cleared
 let allTracksBounds = null;
 
@@ -788,7 +809,7 @@ function renderMap(activities) {
     }
     if (coords.length) {
       const trace = L.polyline(coords, { color: colorForActivity(a.type), weight: 3 })
-        .bindTooltip(`${a.name ?? ""} — ${a.distance_km} km`)
+        .bindTooltip(`${escHtml(a.name)} — ${a.distance_km} km`) // Leaflet tooltips render HTML
         .on("click", () => focusActivity(a.id))
         // double-click on the track: activity detail (without the map zoom)
         .on("dblclick", (e) => { L.DomEvent.stop(e); openActivityDetail(a.id); })
@@ -802,6 +823,7 @@ function renderMap(activities) {
     allTracksBounds = L.latLngBounds(bounds);
     map.fitBounds(allTracksBounds, { padding: [20, 20] });
   }
+  if (typeof map3dSetActivities === "function") map3dSetActivities(activities); // same tracks in 3D (map3d.js)
 }
 
 const SPORT_ICONS = {
@@ -839,11 +861,11 @@ function renderRecentList(activities) {
       <div class="recent-activity">
         <span class="sport-icon" style="--sport-color:${colorForActivity(a.type)}"><svg viewBox="0 0 24 24" aria-hidden="true">${SPORT_ICONS[key]}</svg></span>
         <span class="recent-text">
-          <span class="recent-name">${a.name ?? ""}${a.strength ? ' <span class="strength-badge" title="Tagged as strength: in the strength log and the plan">Strength</span>' : ""}</span>
-          <span class="recent-meta">${when} · ${formatDuration(a.moving_time_min * 60)}${a.elevation_m ? ` · +${fmt(a.elevation_m, 0)} m` : ""}</span>
+          <span class="recent-name">${escHtml(a.name)}${a.strength ? ' <span class="strength-badge" title="Tagged as strength: in the strength log and the plan">Strength</span>' : ""}</span>
+          <span class="recent-meta">${when} · ${fmtDuration(a.moving_time_min * 60)}${a.elevation_m ? ` · +${fmtElevation(a.elevation_m)}` : ""}</span>
         </span>
       </div>
-      <span class="recent-num recent-dist">${key === "other" ? "—" : key === "swim" ? `${fmt(a.distance_km * 1000, 0)} m` : `${fmt(a.distance_km)} km`}</span>
+      <span class="recent-num recent-dist">${key === "other" ? "—" : key === "swim" ? `${fmt(a.distance_km * 1000, 0)} m` : fmtKm(a.distance_km)}</span>
       <span class="recent-num recent-weather" title="Weather at start">${weather}</span>
       <span class="recent-chevron" aria-hidden="true">›</span>
     `;
@@ -908,16 +930,19 @@ function focusActivity(id, fromList = false) {
     : "";
   const speed = activitySpeed(a.type, a.distance_km, a.moving_time_min * 60)?.value ?? null;
   const facts = [
-    `${a.distance_km} km`,
-    formatDuration(a.moving_time_min * 60),
+    fmtKm(a.distance_km),
+    fmtDuration(a.moving_time_min * 60),
     speed,
     a.average_heartrate ? `${Math.round(a.average_heartrate)} bpm` : null,
+    a.elevation_m ? `D+ ${fmtElevation(a.elevation_m)}` : null,
+    a.elevation_m && a.elevation_loss_m != null && a.elevation_loss_source !== "none"
+      ? `D− ${fmtLoss(a.elevation_loss_m, a.elevation_loss_source)}` : null,
     a.weather ? `${a.weather.icon} ${Math.round(a.weather.temp_c)}°C` : null,
   ].filter(Boolean);
   panel.style.setProperty("--focus-color", colorForActivity(a.type));
   panel.innerHTML = `
     <div>
-      <strong>${a.name ?? ""}</strong>
+      <strong>${escHtml(a.name)}</strong>
       <span class="activity-focus-date">${date}</span>
     </div>
     <div class="activity-focus-facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>
@@ -944,6 +969,7 @@ function focusActivity(id, fromList = false) {
     mapLayer.addLayer(target);
     map.fitBounds(target.getBounds(), { padding: [30, 30] });
   }
+  if (typeof map3dFocus === "function") map3dFocus(id);
   if (!fromList) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
@@ -990,16 +1016,15 @@ function strengthTagToggle(a) {
 function clearActivityFocus() {
   if (document.getElementById("activity-focus")) showActivityFocusHint();
   document.querySelectorAll("#recent-list li.selected").forEach((li) => li.classList.remove("selected"));
+  if (typeof map3dFocus === "function") map3dFocus(null);
   if (!map) return;
   traceById.forEach((t) => mapLayer.addLayer(t)); // all the tracks come back
   if (allTracksBounds) map.fitBounds(allTracksBounds, { padding: [20, 20] });
 }
 
+// pace and race times: chrono format (format.js)
 function formatDuration(totalSeconds) {
-  const h = Math.floor(totalSeconds / 3600);
-  const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = Math.round(totalSeconds % 60);
-  return h > 0 ? `${h}h${String(m).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+  return fmtClock(totalSeconds);
 }
 
 function recordCard(title, rec, mode) {
@@ -1008,7 +1033,7 @@ function recordCard(title, rec, mode) {
   let value, unit;
   if (mode === "elevation") { value = rec.elevation_m; unit = "m elev."; }
   else if (mode === "time") { value = formatHours(rec.moving_time_s / 3600); unit = ""; }
-  else { value = rec.distance_km; unit = "km"; }
+  else { value = Number(rec.distance_km.toFixed(1)); unit = "km"; }
   return recordCardHtml(value, unit, title, `${date} — ${rec.name ?? ""}`);
 }
 
@@ -1067,7 +1092,7 @@ function renderRecords(data) {
       recordCard("Biggest elevation gain", b.most_elevation, "elevation"),
       recordCard("Longest duration", b.longest_time, "time"),
     ].join("");
-    return `<h3 class="section-label sport-heading">${sportIcon(key)}${b.label} <span class="recent-count">(${b.count} outings, ${b.total_km} km in total)</span></h3><div class="stat-grid">${cards}</div>`;
+    return `<div class="records-sport"><h3 class="section-label sport-heading">${sportIcon(key)}${b.label} <span class="recent-count">(${b.count} outings, ${b.total_km} km in total)</span></h3><div class="stat-grid">${cards}</div></div>`;
   }).join("");
   document.getElementById("records-sports").innerHTML = html;
 }
@@ -1092,10 +1117,7 @@ async function loadRacePrediction() {
   box.hidden = !data.available;
   if (!data.available) return;
   // h:mm:ss (the seconds matter for a half marathon or marathon prediction)
-  const fmt = (s) => {
-    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.round(s % 60);
-    return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
-  };
+  const fmt = fmtClock; // format.js
   const pace = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}/km`;
   const pct = (x) => `${String(Math.round(x * 1000) / 10)} %`;
   const body = document.getElementById("race-prediction-body");

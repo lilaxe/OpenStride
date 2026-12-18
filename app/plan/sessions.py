@@ -5,6 +5,8 @@ import math
 import re
 
 from app.fitness.vdot import fmt_pace_s, race_time_s
+from app.plan.goal_profile import table_goal
+from app.plan.trail_goals import is_trail_goal
 from app.plan import dosing
 from app.plan.bike import bike_alternative
 from app.plan.road_goals import road_goal
@@ -42,9 +44,13 @@ def pool(categories: list[str], goal: str, level: str, phase: str | None = None,
     (`app.plan.dosing`, around the level `vdot`) which replace the fixed entries they cover
     (`REPLACED_IDS`) in the draw. `drawable_only=False`: all library workouts (manual choice in
     Organise mode)."""
+    # trail goal: the library workouts tagged "trail" first, then those of its road reference (trail structures:
+    # V2-3.5)
+    trail = is_trail_goal(goal)
+    goal = table_goal(goal)
     max_level = LEVELS.index(level)
     found: list[dict] = []
-    for g in [goal, *GOAL_FALLBACK.get(goal, [])]:
+    for g in [*(["trail"] if trail else []), goal, *GOAL_FALLBACK.get(goal, [])]:
         found += [
             w for c in categories for w in LIBRARY
             if w["category"] == c and g in w["goals"] and LEVELS.index(w["level"]) <= max_level
@@ -323,7 +329,7 @@ def test_interpretation(test: dict, race_km: float, target_s: float | None, goal
     marathon; as is up to the half, where it is well calibrated: Vickers & Vertosick 2016)."""
     d = test["distance_km"]
     if not target_s:
-        return ("Use this race time as the new pace reference (Goals tab): it "
+        return ("Use this race time as the new pace reference (Calendar tab): it "
                 "replaces the older race times.")
     road = road_goal(goal)
     if road:

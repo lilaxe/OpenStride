@@ -70,7 +70,8 @@ def shape(value):
 def compute() -> dict:
     from app.fitness.daily_load import daily_loads
     from app.fitness.form_curve import form_curve
-    from app.fitness.level import current_level
+    from app.fitness.cache import fitness_reference, level_series  # same heat correction as current_level
+    from app.fitness.level import current_level, level_history
     from app.fitness.race_prediction import predict_races
     from app.plan.training_week import training_week_facts
 
@@ -82,6 +83,11 @@ def compute() -> dict:
         out["hard_days"] = sorted(d.isoformat() for d in hard)
         out["form"] = form_curve(db, 12, TODAY)
         out["level"] = current_level(db, TODAY)
+        # weekly level curve (one pass) against the level computed day by day
+        ends = [TODAY - timedelta(weeks=w) for w in range(12, -1, -1)]
+        out["level_history"] = level_history(db, TODAY, ends)
+        out["level_series_raw"] = level_series(db, TODAY, tuple(ends))
+        out["level_by_day"] = [fitness_reference(db, d).get("vdot") for d in ends]
         out["prediction"] = predict_races(db, TODAY)
         out["training_week"] = training_week_facts(db, TODAY)
         return out

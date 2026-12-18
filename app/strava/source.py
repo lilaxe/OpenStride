@@ -31,7 +31,7 @@ def connect_hint() -> str:
 
 
 def fetch_streams(activity_id: int) -> dict:
-    """Time / HR / distance streams of an activity; {} if Strava has none (404)."""
+    """Time / HR / distance / altitude streams of an activity; {} if Strava has none (404)."""
     try:
         payload = get_activity_streams(activity_id)
     except requests.HTTPError as e:
@@ -40,7 +40,7 @@ def fetch_streams(activity_id: int) -> dict:
         raise
     return {
         key: (payload.get(key) or {}).get("data")
-        for key in ("time", "heartrate", "distance")
+        for key in ("time", "heartrate", "distance", "altitude")
     }
 
 

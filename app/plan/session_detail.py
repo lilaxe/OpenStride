@@ -36,6 +36,8 @@ def session_detail(db: Session, day: date, blocks: list[dict] | None) -> dict:
         runs.append({
             "id": a.id, "name": a.name, "distance_km": round((a.distance_m or 0) / 1000, 2),
             "moving_time_s": a.moving_time_s, "average_heartrate": a.average_heartrate,
+            "gain_m": round(a.total_elevation_gain) if a.total_elevation_gain else None,
+            "descent_m": round(a.elevation_loss_m) if a.elevation_loss_m is not None else None,
             "run_type": run_type_info(a), "laps": annotated, "summary": summary,
             "laps_available": laps is not None,
             "phases": phases(laps, blocks or []) if laps else None,  # planned step <-> laps

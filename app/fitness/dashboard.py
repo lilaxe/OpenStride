@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 
 from app.db.database import SessionLocal
 from app.db.models import Activity
+from app.fitness.elevation import apply_manual_vertical, manual_verticals
 from app.fitness.activity_types import (
     HIKE_TYPES,
     KNOWN_TYPES,
@@ -56,8 +57,10 @@ def get_dashboard(weeks: int = 12, sport: str = "all", start: date | None = None
             .order_by(Activity.start_date_local.asc())
             .all()
         )
+        verticals = manual_verticals(db, [a.id for a in rows])
     finally:
         db.close()
+    apply_manual_vertical(rows, verticals)  # D+ entered for indoor sessions (rows detached: in memory only)
 
     sport_rows = _filter_sport(rows, sport)
     current_rows = [a for a in sport_rows if a.start_date_local and a.start_date_local >= display_cutoff]

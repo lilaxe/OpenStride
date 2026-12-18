@@ -19,7 +19,7 @@ from app.workouts.fit_export import workout_fit
 
 RUN_KINDS = ("E", "Q", "L")  # running workouts exported as .fit
 KIND_LABELS = {"E": "Easy run", "Q": "Quality", "L": "Long run", "T": "Test race", "V": "Bike",
-               "S": "Strength"}
+               "S": "Strength", "X": "Cross-training"}
 
 
 def _slug(text: str, size: int = 40) -> str:
@@ -38,6 +38,24 @@ def _step_lines(session: dict) -> list[str]:
         text = (f"{st['label']} : " if st.get("label") else "") + st["text"]
         lines.append(text + (f" ({st['note']})" if st.get("note") else ""))
     return lines
+
+
+def _vertical_text(session: dict) -> str:
+    """Trail session: its time and D+ / D- targets ("≈ 4 h 30 · D+ 1200 m · D- 1500 m"), else ""."""
+    parts = []
+    if session.get("trail_hours"):
+        h, m = divmod(round(session["trail_hours"] * 60), 60)
+        parts.append(f"≈ {h} h {m:02d}" if h else f"≈ {m} min")
+    if session.get("gain_m"):
+        parts.append(f"D+ {round(session['gain_m'])} m")
+    if session.get("descent_m"):
+        parts.append(f"D- {round(session['descent_m'])} m")
+    return " · ".join(parts)
+
+
+def _trail_notes(session: dict) -> str:
+    """Instructions of a trail long effort (big descent, gut training, night run, gear test), else ""."""
+    return (session.get("description") or "") if session.get("trail_hours") else ""
 
 
 def _sessions(plan: dict, start: date):
@@ -73,7 +91,8 @@ def _ics(plan_name: str, items: list[tuple[date, dict]]) -> str:
              f"X-WR-CALNAME:{_ics_escape(plan_name)}"]
     for n, (day, s) in enumerate(items):
         summary = f"{KIND_LABELS.get(s.get('kind'), 'Workout')}: {s.get('name', '')}"
-        desc = "\n".join([s.get("total_text") or "", *_step_lines(s)]).strip()
+        desc = "\n".join([s.get("total_text") or "", _vertical_text(s), *_step_lines(s), _trail_notes(s)])
+        desc = "\n".join(line for line in desc.split("\n") if line).strip()
         lines += ["BEGIN:VEVENT", f"UID:{day:%Y%m%d}-{n}@dashboard", f"DTSTAMP:{stamp}",
                   f"DTSTART;VALUE=DATE:{day:%Y%m%d}", f"DTEND;VALUE=DATE:{day + timedelta(days=1):%Y%m%d}",
                   f"SUMMARY:{_ics_escape(summary)}", f"DESCRIPTION:{_ics_escape(desc)}", "END:VEVENT"]
@@ -92,12 +111,14 @@ def _text(plan_name: str, plan: dict, items: list[tuple[date, dict]]) -> str:
         if not rows:
             continue
         km = week.get("planned_km")
+        gain = (week.get("vertical") or {}).get("gain_m")
         out.append(f"W{week['index'] + 1} · week of {date.fromisoformat(week['monday']):%d %b} · "
-                   f"{week.get('phase', '')}" + (f" · {km} km" if km else ""))
+                   f"{week.get('phase', '')}" + (f" · {km} km" if km else "") + (f" · D+ {gain} m" if gain else ""))
         for day, s in rows:
             out.append(f"  {_DAYS[day.weekday()]} {day:%d %b} — {KIND_LABELS.get(s.get('kind'), 'Workout')}: "
                        f"{s.get('name', '')}"
-                       + (f" ({s['total_text']})" if s.get("total_text") else ""))
+                       + (f" ({s['total_text']})" if s.get("total_text") else "")
+                       + (f" · {v}" if (v := _vertical_text(s)) else ""))
             out.extend(f"      {line}" for line in _step_lines(s))
         out.append("")
     return "\n".join(out)
@@ -108,7 +129,8 @@ _DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 README = """Workouts exported from OpenStride
 ======================================
 
-workouts/*.fit One structured running workout per file (steps, repetitions, target paces).
+workouts/*.fit One structured running workout per file (steps, repetitions, target paces;
+               trail climbs and hikes: a heart-rate zone of the watch, stairs and descents by feel).
                Garmin watch connected via USB: copy the files into the GARMIN/NewFiles folder,
                unplug; they appear under Training > Workouts.
                Garmin Connect (website) in principle only imports activities and courses,

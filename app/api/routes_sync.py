@@ -2,7 +2,8 @@
 
 import logging
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Literal
 
 import requests
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -15,6 +16,8 @@ from app.api.deps import DbSession
 from app.config import ATHLETE_NAME, ATHLETE_PHOTO_URL
 from app.db.models import Activity, ActivityFeedback, SavedPlan
 from app.fitness import cache as fitness_cache
+from app.fitness.elevation import backfill_losses
+from app.fitness.activity_category import category_of, set_category
 from app.fitness.activity_detail import activity_detail
 from app.fitness.activity_types import RUN_TYPES
 from app.fitness.run_type import run_type_info
@@ -50,10 +53,11 @@ AUTH_SETTINGS = {"garmin": "GARMIN_API_KEY"}
 
 def _athlete(source) -> dict:
     """Source profile, name / photo replaced by ATHLETE_NAME / ATHLETE_PHOTO_URL if they
-    are set in private/.env."""
+    are set in private/.env. A name set without a photo drops the source photo (initials shown): the profile
+    is replaced as a whole, e.g. "Demo Runner" on the demo database never shows the account owner's photo."""
     athlete = source.athlete() or {"athlete_id": None, "firstname": None, "lastname": None, "profile_picture": None}
     if ATHLETE_NAME:
-        athlete.update(firstname=ATHLETE_NAME, lastname=None)
+        athlete.update(firstname=ATHLETE_NAME, lastname=None, profile_picture=None)
     if ATHLETE_PHOTO_URL:
         athlete["profile_picture"] = ATHLETE_PHOTO_URL
     return athlete
@@ -124,6 +128,7 @@ async def import_activities(request: Request, db: DbSession, filename: str = Que
         _sync_lock.release()
     imported = sum(r["status"] == "imported" for r in results)
     if imported:
+        backfill_losses(db)  # D- of files without an altitude profile (estimated)
         fitness_cache.invalidate()
     return {
         "imported": imported,
@@ -156,6 +161,7 @@ def _sync(db, weeks: int | None) -> dict:
         except RuntimeError as e:  # API quota reached or sync too long
             raise HTTPException(429, str(e)) from e
         finally:
+            backfill_losses(db)  # D- of the new activities (device total, else D+ flagged estimated)
             fitness_cache.invalidate()  # race times, level and history recomputed on next access
         # Health data as a complement: a failure must not fail the activity sync
         try:
@@ -171,23 +177,48 @@ def _sync(db, weeks: int | None) -> dict:
 class FeedbackBody(BaseModel):
     rpe: int | None = Field(default=None, ge=1, le=10)  # session perceived effort (Foster 2001)
     pain: bool = False  # pain during or after the workout
+    vertical_m: int | None = Field(default=None, ge=0, le=10000)  # D+ of an indoor session (stairs, treadmill)
 
 
 @router.put("/activities/{activity_id}/feedback")
 def set_activity_feedback(activity_id: int, body: FeedbackBody, db: DbSession):
-    """Feedback on a completed workout (RPE 1-10, pain); without RPE nor pain: removed."""
+    """Feedback on a completed workout (RPE 1-10, pain, D+ of an indoor session). Only the fields sent are
+    changed; a row left without RPE, pain nor D+ is removed."""
     if not db.get(Activity, activity_id):
         raise HTTPException(404, "activity not found")
-    row = db.get(ActivityFeedback, activity_id)
-    if body.rpe is None and not body.pain:
-        if row:
+    row = db.get(ActivityFeedback, activity_id) or ActivityFeedback(activity_id=activity_id, pain=False)
+    for field in body.model_fields_set:
+        setattr(row, field, getattr(body, field))
+    if row.rpe is None and not row.pain and not row.vertical_m:
+        if row in db:
             db.delete(row)
     else:
-        row = row or ActivityFeedback(activity_id=activity_id)
-        row.rpe, row.pain, row.updated_at = body.rpe, body.pain, datetime.now()
+        row.updated_at = datetime.now()
         db.add(row)
     db.commit()
-    return {"activity_id": activity_id, "rpe": body.rpe, "pain": body.pain}
+    fitness_cache.invalidate()  # weekly D+ of the Overview reads the entered vertical
+    return {"activity_id": activity_id, "rpe": row.rpe, "pain": bool(row.pain), "vertical_m": row.vertical_m}
+
+
+class CategoryBody(BaseModel):
+    category: Literal["run", "trail", "hike", "other"] | None = None  # None: back to the type of the source
+
+
+@router.put("/activities/{activity_id}/category")
+def set_activity_category(activity_id: int, body: CategoryBody, db: DbSession):
+    """Category of a run, hike or other session (treadmill, stairs) chosen by the athlete; kept across syncs
+    (app.fitness.activity_category). Rides, swims and the other sports are not re-categorised."""
+    a = db.get(Activity, activity_id)
+    if a is None:
+        raise HTTPException(404, "activity not found")
+    if category_of(a) is None:
+        raise HTTPException(422, "only a run, a hike or an other session can change category")
+    set_category(a, body.category)
+    a.synced_at = datetime.now(timezone.utc)  # changes the data marker: cached computations follow the new type
+    db.commit()
+    fitness_cache.invalidate()
+    return {"activity_id": activity_id, "category": category_of(a), "category_chosen": bool(a.category_override),
+            "type": a.type}
 
 
 @router.get("/activities/{activity_id}/detail")
@@ -200,9 +231,16 @@ def get_activity_detail(activity_id: int, db: DbSession):
 
 
 @router.get("/activities")
-def get_activities(db: DbSession, limit: int = 50, offset: int = 0):
-    """Most recent activities first, all sports (Database tab), paginated; `origin`: "sync" or "import"."""
-    rows = db.query(Activity).order_by(Activity.start_date_local.desc()).offset(max(offset, 0)).limit(limit).all()
+def get_activities(db: DbSession, limit: int = 50, offset: int = 0, q: str = "", type: str = ""):
+    """Most recent activities first, all sports (Database tab), paginated; `origin`: "sync" or "import".
+    `q`: name contains (case ignored); `type`: activity type (Run, Ride…), all when empty."""
+    query = db.query(Activity)
+    if q.strip():
+        # literal text: "%" and "_" typed in the search are not wildcards
+        query = query.filter(Activity.name.icontains(q.strip(), autoescape=True))
+    if type:
+        query = query.filter(Activity.type == type)
+    rows = query.order_by(Activity.start_date_local.desc()).offset(max(offset, 0)).limit(limit).all()
     return [
         {
             "id": a.id,
@@ -213,7 +251,10 @@ def get_activities(db: DbSession, limit: int = 50, offset: int = 0):
             "moving_time_min": round((a.moving_time_s or 0) / 60, 1),
             "average_heartrate": a.average_heartrate,
             "total_elevation_gain": a.total_elevation_gain,
+            "elevation_loss_m": a.elevation_loss_m,
+            "elevation_loss_source": a.elevation_loss_source,
             "run_type": run_type_info(a)["label"] if a.type in RUN_TYPES else None,
+            "category": category_of(a),
             "source": a.source or "strava",  # NULL = Strava (synced before Garmin was added)
             "origin": "import" if a.source == IMPORT_SOURCE else "sync",
         }

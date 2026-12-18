@@ -4,10 +4,7 @@
 // recomputes the level: VO2max tile, prediction, plan.
 
 function racesFmtTime(s) {
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = String(Math.round(s % 60)).padStart(2, "0");
-  return h ? `${h}h${String(m).padStart(2, "0")}'${sec}` : `${m}'${sec}`;
+  return fmtClock(s); // "35:49", "1:21:33" (format.js)
 }
 
 function racesDistance(km) {

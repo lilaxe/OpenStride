@@ -31,6 +31,14 @@ def test_gpx_import_is_stored_with_streams_and_track(out):
     assert g["polyline"] and g["stream_hr"]
 
 
+def test_imported_file_keeps_its_altitude_profile_and_descent(out):
+    """The altitude of a GPX is stored with the HR stream (same length) and gives the D- (source "profile"):
+    the test track climbs steadily, so its D- is 0."""
+    g = out["gpx"]
+    assert g["altitude_points"] == g["time_points"] > 0
+    assert g["loss_source"] == "profile" and g["loss"] == 0
+
+
 def test_missing_data_stays_empty_instead_of_failing(out):
     """A GPX without HR is imported; its stream row exists but is empty (the source is never asked for it)."""
     assert out["gpx_without_hr"] == {"status": "imported", "stream_row": True, "stream_hr": None}

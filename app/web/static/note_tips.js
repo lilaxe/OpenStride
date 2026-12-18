@@ -7,7 +7,7 @@ const NOTE_TIPS = [
   ["plan-setup-hint", "#plan-setup .plan-setup-head .section-label", "New plan"],
   ["vo2-sources", "#vo2-title-bubble", "Sources"],
   ["wk-basis-note", "#wk-basis", "Pace basis in use"],
-  ["records-note", "#tab-performance .section-label", "Best times"],
+  ["records-note", "#records-card .section-label", "Best times"],
 ];
 
 function noteTipInit([noteId, anchorSel, title]) {

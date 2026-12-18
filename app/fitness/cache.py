@@ -85,6 +85,15 @@ def fitness_reference(db: Session, today: date) -> dict:
     return cached(db, ("fitness_reference", today), compute)
 
 
+def level_series(db: Session, today: date, ends: tuple[date, ...]) -> list[float | None]:
+    """app.fitness.aerobic_fitness.level_series (VDOT before calibration at each date of `ends`), cached;
+    same heat correction as fitness_reference."""
+    def compute() -> list[float | None]:
+        heat_env = footing_heat.footing_heat(db, today, fetch_weather=False)
+        return aerobic_fitness.level_series(db, list(ends), heat_env)
+    return cached(db, ("level_series", today, ends), compute)
+
+
 def training_history(db: Session, today: date) -> dict:
     """app.fitness.history.training_history, cached."""
     return cached(db, ("training_history", today), lambda: history.training_history(db, today))

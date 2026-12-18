@@ -23,92 +23,64 @@ rules are the same.
 """
 
 import math
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import replace
+from datetime import date, timedelta
 
 from app.plan import tuning
-from app.plan.road_goals import road_goal
+from app.plan.trail_goals import TRAIL_GOALS
+from app.plan.goal_profile import (  # noqa: F401  marathon tables re-exported (overrides, tests)
+    PHASE_QUALITY,
+    SPECIFIC_SHARE,
+    SPECIFIC_WEEKS,
+    TEST_RACES,
+    goal_profile,
+)
+from app.season.frames import (  # noqa: F401  WeekFrame re-exported
+    WeekFrame,
+    governing_race,
+    macrocycles,
+    season_races_in_week,
+    with_calendar,
+)
 
 BASE, DEVELOPMENT, SPECIFIC, TAPER = "base", "build", "specific", "taper"
 MAINTENANCE = "maintenance"
 
 TAPER_WEEKS = {"marathon": 3}
+TAPER_WEEKS.update({key: g.taper_weeks for key, g in TRAIL_GOALS.items()})  # trail: from the category taper
 DEFAULT_TAPER_WEEKS = 2
 # Volume of the taper weeks as a fraction of peak volume, the last being race
 # week (race not counted). Marathon: -18 %, -39 %, -65 % (proposal of the report, within the
 # range of Bosquet and Positive Nation).
 TAPER_FACTORS = {3: (0.82, 0.61, 0.35), 2: (0.8, 0.5), 1: (0.5,)}
+# race prepared with priority B or C: no full peak, only its week is lightened (share of the peak volume)
+# [assumption]: B like a mini-taper (-30 %), C a workout among others (-10 %)
+PRIORITY_RACE_FACTORS = {"B": 0.7, "C": 0.9}
 
-# Specific block: (min, max) weeks when the prep is long enough
-SPECIFIC_WEEKS = {"5k": (3, 4), "10k": (3, 5), "half": (4, 6), "marathon": (8, 10)}
-SPECIFIC_SHARE = 0.55  # share of the weeks outside the taper
 SPECIFIC_MAX_SHARE = 0.6  # short prep: at least 40 % remains for base + build
-
-# Quality workouts per phase: library categories, filtered by the `phases` field
-# of the workouts (e.g. no race pace nor continuous threshold in base). No VO2max during
-# the taper (specific intensity kept).
-# Marathon, base: short MAS reps (long reps afterwards, see library.SHORT_MAS), the 2nd workout as hill sprints / strides (easy run
-# with accelerations, outside the budget of the 1st). French scheme "short then long MAS at the start of the prep"
-# (Arphysio 3h00: 8-10 × 400 m then 5-8 × 1000 m; L'Équipe 3h00 plan: hills + MAS), Hansons
-# (speed 400 → 1600 m in the 1st half), Daniels (R in phase II, I in phase III).
-PHASE_QUALITY = {
-    "base": (["VO2max / MAS"], ["Hills", "Speed"]),
-    "build": (["Threshold"], ["VO2max / MAS"]),
-    # Q2 of the specific block: threshold, VO2max / MAS 1 in SPECIFIC_SPEED_EVERY (speed kept until the taper)
-    "specific": (["Race pace"], ["VO2max / MAS", "Threshold"]),
-    "taper": (["Race pace"], ["Threshold"]),
-}
 
 RECOVERY_MIN_LOAD, RECOVERY_MAX_LOAD = 3, 4  # load weeks between two recovery weeks
 MAINTENANCE_RECOVERY_EVERY = 4
-
-# Test races (marathon): distance, placement window and ideal week.
-# "from_start": in weeks since the start of the plan; "to_race": in weeks before the race.
-TEST_RACES = {
-    "marathon": (
-        {"key": "10k", "distance_km": 10.0, "name": "10 km test race",
-         "anchor": "from_start", "window": (5, 9), "ideal": 7, "min_weeks_to_race": 11},
-        {"key": "half", "distance_km": 21.0975, "name": "Half marathon test race",
-         "anchor": "to_race", "window": (7, 10), "ideal": 9},
-    ),
-}
-
-
-@dataclass(frozen=True)
-class WeekFrame:
-    """One week of the skeleton."""
-
-    index: int  # global index (0 = first week of the plan)
-    phase: str
-    weeks_to_race: int | None  # 0 = race week; None in maintenance
-    recovery: bool = False
-    taper_step: int | None = None  # 0 = 1st taper week; None outside the taper
-    race_week: bool = False
-    test: dict | None = None  # test race of the week (see TEST_RACES)
-    # volume of the taper week as a fraction of the peak, specific to the goal (road_goals);
-    # None: TAPER_FACTORS according to the number of taper weeks
-    taper_factor: float | None = None
-
 
 def taper_weeks(goal: str, n_weeks: int) -> int:
     """Number of taper weeks (race week included)."""
     return max(1, min(int(tuning.get("taper_weeks", goal)), n_weeks))
 
 
-def phase_layout(goal: str, n_weeks: int) -> list[str]:
-    """Phase of each week of a prep of `n_weeks` weeks (race week included)."""
-    taper = taper_weeks(goal, n_weeks)
+def phase_layout(goal: str, n_weeks: int, taper: int | None = None) -> list[str]:
+    """Phase of each week of a prep of `n_weeks` weeks (race week included); `taper`: imposed taper weeks."""
+    taper = taper or taper_weeks(goal, n_weeks)
     build = n_weeks - taper
     if build <= 0:
         return [TAPER] * n_weeks
-    road = road_goal(goal)
     lo, hi = int(tuning.get("specific_weeks_min", goal)), int(tuning.get("specific_weeks_max", goal))
     hi = max(lo, hi)
     share = tuning.get("specific_share", goal)
     specific = min(max(round(build * share), lo), hi, math.ceil(build * SPECIFIC_MAX_SHARE))
     rest = build - specific
     # short road race: build capped, the extra weeks go to the base (general block)
-    development = min(rest // 2, road.development_max_weeks) if road else rest // 2
+    cap = goal_profile(goal).development_max_weeks
+    development = rest // 2 if cap is None else min(rest // 2, cap)
     base = rest - development
     return [BASE] * base + [DEVELOPMENT] * development + [SPECIFIC] * specific + [TAPER] * taper
 
@@ -159,9 +131,8 @@ def _place_tests(goal: str, frames: list[WeekFrame]) -> dict[int, dict]:
     """Week of each test race: the recovery week of the window closest to the
     ideal week; failing that, a load week if the test allows it (`load_weeks`, short
     road race: test race mid specific block), otherwise no test."""
-    road = road_goal(goal)
     placed: dict[int, dict] = {}
-    for test in road.tests if road else TEST_RACES.get(goal, ()):
+    for test in goal_profile(goal).tests:
         def position(f: WeekFrame, test: dict = test) -> int:
             return f.index if test["anchor"] == "from_start" else f.weeks_to_race
 
@@ -182,25 +153,46 @@ def _place_tests(goal: str, frames: list[WeekFrame]) -> dict[int, dict]:
     return placed
 
 
-def race_frames(goal: str, n_weeks: int, with_tests: bool = True) -> list[WeekFrame]:
-    """Skeleton of a prep towards a race, race week included."""
-    phases = phase_layout(goal, n_weeks)
+def race_frames(goal: str, n_weeks: int, with_tests: bool = True, first_monday: date | None = None,
+                race_date: date | str | None = None, priority: str = "A") -> list[WeekFrame]:
+    """Skeleton of a prep towards a race, race week included; dated and governed by `goal` / `race_date` when
+    `first_monday` (Monday of week 0) is given."""
+    light = PRIORITY_RACE_FACTORS.get(priority)  # B / C race prepared: the race week only
+    taper = 1 if light else taper_weeks(goal, n_weeks)
+    phases = phase_layout(goal, n_weeks, taper)
     flags = recovery_flags(phases)
-    taper = taper_weeks(goal, n_weeks)
-    road = road_goal(goal)
+    profile = goal_profile(goal)
     factors = ((tuning.get("taper_factor_w1", goal), tuning.get("taper_factor_race", goal))
-               if road and len(road.taper_factors) == taper else None)
+               if profile.short_race and len(profile.taper_factors) == taper and not light else None)
     frames = [
         WeekFrame(index=i, phase=phases[i], weeks_to_race=n_weeks - 1 - i, recovery=flags[i],
                   taper_step=(i - (n_weeks - taper)) if i >= n_weeks - taper else None,
                   race_week=i == n_weeks - 1,
-                  taper_factor=factors[i - (n_weeks - taper)] if factors and i >= n_weeks - taper else None)
+                  taper_factor=(light or (factors[i - (n_weeks - taper)] if factors else None))
+                  if i >= n_weeks - taper else None)
         for i in range(n_weeks)
     ]
     if with_tests:
         tests = _place_tests(goal, frames)
         frames = [WeekFrame(**{**f.__dict__, "test": tests.get(f.index)}) for f in frames]
-    return frames
+    return with_calendar(frames, first_monday, goal, race_date) if first_monday else frames
+
+
+def season_frames(season, first_monday: date, n_weeks: int, with_tests: bool = True) -> list[WeekFrame]:
+    """Skeleton of a season (app.season): one race skeleton per macrocycle, placed end to end; each week is
+    governed by its race (a B race takes its own race week) and lists the season races falling in it. A season
+    of one A race gives race_frames of that race."""
+    frames: list[WeekFrame] = []
+    for block in macrocycles(season, first_monday, n_weeks):
+        start_monday = first_monday + timedelta(weeks=block.start)
+        part = race_frames(block.race.goal, block.n_weeks, with_tests, start_monday, block.race.date)
+        frames += [replace(f, index=f.index + block.start) for f in part]
+    out = []
+    for f in frames:
+        gov = governing_race(season, f.monday)
+        out.append(replace(f, goal=gov.goal, race_date=gov.date, races=season_races_in_week(season, f.monday))
+                   if gov is not None else f)
+    return out
 
 
 def maintenance_frames(first_monday: date, n_weeks: int, align_iso: bool = True) -> list[WeekFrame]:
@@ -209,11 +201,11 @@ def maintenance_frames(first_monday: date, n_weeks: int, align_iso: bool = True)
     indefinitely). `align_iso` False (saved cycle, fixed start): recovery week every 4
     weeks from the start of the cycle (W4, W8...)."""
     cycle = first_monday.isocalendar().week - 1 if align_iso else 0
-    return [
+    return with_calendar([
         WeekFrame(index=i, phase=MAINTENANCE, weeks_to_race=None,
                   recovery=i + cycle > 0 and (i + cycle + 1) % MAINTENANCE_RECOVERY_EVERY == 0)
         for i in range(n_weeks)
-    ]
+    ], first_monday, None, None)
 
 
 def specific_start(frames: list[WeekFrame]) -> int:
@@ -235,9 +227,8 @@ def phase_ranges(frames: list[WeekFrame]) -> list[dict]:
 
 
 def default_quality(goal: str, phase: str) -> tuple[list[str], list[str]]:
-    """Categories (Q1, Q2) of a phase: the table of the short road race, else PHASE_QUALITY."""
-    road = road_goal(goal)
-    q1, q2 = (road.quality if road else PHASE_QUALITY)[phase]
+    """Categories (Q1, Q2) of a phase: the table of the goal's profile."""
+    q1, q2 = goal_profile(goal).quality[phase]
     return list(q1), list(q2)
 
 
@@ -247,13 +238,12 @@ def quality_table(goal: str, phase: str) -> tuple[list[str], list[str]]:
 
 
 def _specific_weeks(goal: str | None) -> tuple[int, int]:
-    road = road_goal(goal)
-    return road.specific_weeks if road else SPECIFIC_WEEKS.get(goal, (4, 6))
+    """Tuning default; without a goal (Tuning tab, all goals): the generic (4, 6)."""
+    return goal_profile(goal).specific_weeks if goal else (4, 6)
 
 
 def _specific_share(goal: str | None = None) -> float:
-    road = road_goal(goal)
-    return road.specific_share if road else SPECIFIC_SHARE
+    return goal_profile(goal).specific_share if goal else SPECIFIC_SHARE
 
 
 tuning.provide({

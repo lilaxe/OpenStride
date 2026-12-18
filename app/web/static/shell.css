@@ -799,6 +799,29 @@ button.accent-swatch[aria-checked="true"] {
   color: var(--text-faint);
 }
 
+/* D+ entered for an indoor session (activity window) */
+.ad-vertical {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: -4px 0 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.ad-vertical label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ad-vertical input {
+  width: 80px;
+  box-sizing: border-box;
+  height: 30px;
+}
+
 /* syncing: ". .. ..." after "Sync", out of the flow so that the button and the panel do not move */
 .sync-label {
   position: relative;

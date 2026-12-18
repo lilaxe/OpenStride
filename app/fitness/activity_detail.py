@@ -3,7 +3,8 @@ effort laps identified as in the detail of a plan workout (app.fitness.laps)."""
 
 from sqlalchemy.orm import Session
 
-from app.db.models import Activity
+from app.db.models import Activity, ActivityFeedback
+from app.fitness.activity_category import category_of
 from app.fitness.activity_types import RUN_TYPES
 from app.fitness.run_type import run_type_info
 from app.fitness.laps import compare
@@ -28,6 +29,13 @@ def activity_detail(db: Session, activity_id: int) -> dict | None:
         "moving_time_s": a.moving_time_s,
         "elapsed_time_s": a.elapsed_time_s,
         "elevation_m": a.total_elevation_gain,
+        "elevation_loss_m": a.elevation_loss_m,
+        "elevation_loss_source": a.elevation_loss_source,
+        "vertical_m": (fb.vertical_m if (fb := db.get(ActivityFeedback, a.id)) else None),
+        # category (run / trail / hike / other) the athlete can change, None for the other sports
+        "category": category_of(a),
+        "category_chosen": bool(a.category_override),
+        "indoor": a.start_lat is None and not a.summary_polyline,  # no GPS track: treadmill, stairs, gym
         "average_speed": a.average_speed,
         "max_speed": a.max_speed,
         "average_heartrate": a.average_heartrate,

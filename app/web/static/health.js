@@ -18,7 +18,7 @@ let healthRequestId = 0;
 // Short date (Monday of the week in weekly view, the title states the granularity);
 // the current, incomplete day is marked.
 function healthLabel(iso, today) {
-  if (iso === today) return "auj.";
+  if (iso === today) return "today";
   return new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" });
 }
 
@@ -75,11 +75,11 @@ function healthChart(id, config) {
   healthCharts[id] = new Chart(document.getElementById(id), config);
 }
 
-// Courbe au style commun (chart_style.js) ; style = { fill, lastPoint, width }
+// Line in the shared style (chart_style.js); style = { fill, lastPoint, width }
 const healthLine = (label, data, color, extra = {}, style = {}) => ({
   ...chartLineStyle(color, data, style), label, spanGaps: false, ...extra,
 });
-const HEALTH_MAIN = { fill: true, lastPoint: true }; // courbe principale d'un graphique
+const HEALTH_MAIN = { fill: true, lastPoint: true }; // main curve of a chart
 
 function renderHealthCharts(data) {
   const s = data.series;
@@ -95,7 +95,14 @@ function renderHealthCharts(data) {
         healthLine("Goal", s.map((p) => p.steps_goal), HEALTH_GOAL_COLOR, { borderDash: [4, 4], borderWidth: 1.5 }),
       ],
     },
-    options: healthOptions("steps", { legend: true }),
+    options: (() => {
+      const o = healthOptions("steps", { legend: true });
+      // legend swatch drawn as the series: a bar for the steps, a line for the goal (not two same dots)
+      o.plugins.legend.labels.generateLabels = (chart) => Chart.defaults.plugins.legend.labels.generateLabels(chart)
+        .map((l) => (l.datasetIndex === 1 ? { ...l, pointStyle: "line", lineDash: [4, 4], lineWidth: 2, strokeStyle: HEALTH_GOAL_COLOR } : { ...l, pointStyle: "rect" }));
+      o.plugins.legend.labels.usePointStyle = true;
+      return o;
+    })(),
   });
 
   const sleepOptions = healthOptions("h", { legend: true, stacked: true });
@@ -118,7 +125,17 @@ function renderHealthCharts(data) {
   healthChart("health-rhr-chart", {
     type: "line",
     data: { labels, datasets: [healthLine("Resting HR", s.map((p) => p.resting_hr), HEALTH.blue, {}, HEALTH_MAIN)] },
-    options: healthOptions("bpm", { ticks: 6 }),
+    options: (() => {
+      // at least 8 bpm shown: a 1 bpm day-to-day variation does not look like a large swing
+      const o = healthOptions("bpm", { ticks: 6 });
+      const v = s.map((p) => p.resting_hr).filter((x) => x != null);
+      if (v.length) {
+        const mid = (Math.min(...v) + Math.max(...v)) / 2, half = Math.max(4, (Math.max(...v) - Math.min(...v)) / 2 + 1);
+        o.scales.y.min = Math.floor(mid - half);
+        o.scales.y.max = Math.ceil(mid + half);
+      }
+      return o;
+    })(),
   });
 
   // Garmin "balanced" zone: band between its lower and upper bounds, overnight HRV on top

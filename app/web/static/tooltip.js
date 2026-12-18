@@ -108,14 +108,27 @@ document.addEventListener("mouseout", (e) => {
 });
 
 // ⓘ bubbles (.info): opened to the left when they would overflow the right edge of the
-// window, upwards when they would overflow the bottom and there is more room above.
+// window, upwards when they would overflow the bottom and there is more room above. Their width follows
+// the content (style.css): when neither side has room for it, the bubble opens on the wider side,
+// narrowed to it.
 function tipPlaceInfo(info) {
   const bubble = info.querySelector(".info-bubble");
-  if (!bubble) return;
+  if (!bubble || info.classList.contains("psd-ib-wide")) return; // placed by its own code (plan_session.js)
   info.classList.remove("info-flip", "info-up");
-  const r = bubble.getBoundingClientRect();
-  if (r.right > window.innerWidth - 8) info.classList.add("info-flip");
+  bubble.style.maxWidth = "";
   const anchor = info.getBoundingClientRect();
+  let r = bubble.getBoundingClientRect();
+  if (r.right > window.innerWidth - 8) {
+    info.classList.add("info-flip");
+    r = bubble.getBoundingClientRect();
+    if (r.left < 8) {
+      const right = window.innerWidth - 8 - anchor.left;
+      const left = anchor.right - 8;
+      if (right >= left) info.classList.remove("info-flip");
+      bubble.style.maxWidth = `${Math.max(right, left)}px`;
+      r = bubble.getBoundingClientRect();
+    }
+  }
   if (r.bottom > window.innerHeight - 8 && anchor.top > window.innerHeight - anchor.bottom) info.classList.add("info-up");
 }
 

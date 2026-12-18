@@ -4,10 +4,14 @@
 // created with. Server text always via textContent. `el()` is defined in performance.js (loaded before).
 
 const TN_GOAL_LABELS = { "5k": "5 km", "10k": "10 km", half: "Half", marathon: "Marathon" };
+// trail categories (V2-3.10): "trail-l" -> "Trail L"; all of them together -> "Trail"
+const TN_TRAIL_GOALS = ["trail-xxs", "trail-xs", "trail-s", "trail-m", "trail-l", "trail-xl", "trail-xxl"];
+TN_TRAIL_GOALS.forEach((g) => { TN_GOAL_LABELS[g] = `Trail ${g.slice(6).toUpperCase()}`; });
 const TN_PHASE_LABELS = { base: "Base", build: "Build", specific: "Specific", taper: "Taper" };
 const TN_CATEGORIES_TITLE = "Workout categories per phase";
 const TN_ZONES_TITLE = "Pace zones";
 const TN_SAVE_DELAY_MS = 600;
+const TN_TERRAIN_WORDS = "terrain stairs treadmill stair machine climb hills trails means";
 
 let tnState = null; // { groups, goals, params: [...], matrix, outside_advised }
 let tnTimer = null;
@@ -173,6 +177,7 @@ function tnGauge(min, max, advised, fmt) {
 }
 
 function tnRaces(goals) {
+  if (goals.length && TN_TRAIL_GOALS.every((g) => goals.includes(g)) && goals.length === TN_TRAIL_GOALS.length) return "Trail";
   return goals.length ? goals.map((g) => TN_GOAL_LABELS[g] || g).join(", ") : "All";
 }
 
@@ -586,36 +591,88 @@ function tnGroup(title, content, info = null) {
   return wrap;
 }
 
+// Families of the page: parameters that apply only to road goals, only to trail goals, or to both
+const TN_ROAD_GOALS = ["5k", "10k", "half", "marathon"];
+const TN_FAMILIES = [
+  ["road", "Road", "Parameters of the 5 km to marathon plans only."],
+  ["trail", "Trail", "Parameters of the trail plans only (XXS to XXL)."],
+  ["general", "General (road and trail)", "Parameters shared by every plan."],
+];
+const TN_TERRAIN = document.getElementById("terrain-card"); // static card (terrain.js), placed in the Trail family
+
+function tnFamily(param) {
+  const goals = param.applies || [];
+  if (goals.length && goals.every((g) => TN_TRAIL_GOALS.includes(g))) return "trail";
+  if (goals.length && goals.every((g) => TN_ROAD_GOALS.includes(g))) return "road";
+  return "general";
+}
+
 function tnRender() {
   const search = document.getElementById("tn-search").value.trim().toLowerCase();
   const filter = document.getElementById("tn-filter").value;
+  const only = document.getElementById("tn-family").value; // "", road, trail, general
   const host = document.getElementById("tn-groups");
   host.replaceChildren();
+  const matches = (text) => !search || text.toLowerCase().includes(search);
+  // sections of each family, in order: parameter groups, then the family's own tables and options
+  const sections = { road: [], trail: [], general: [] };
   tnState.groups.forEach((group) => {
-    const params = tnState.params.filter((p) => p.group === group
-      && (!search || `${p.label} ${p.definition} ${p.higher} ${p.lower}`.toLowerCase().includes(search))
-      && (filter !== "modified" || tnIsModified(p)) && (filter !== "outside" || tnOutsideAdvised(p)));
-    // parameters set per race at the end of their group (one row and one slider per race)
-    params.sort((a, b) => (a.goals.length > 1) - (b.goals.length > 1));
-    if (params.length) host.append(tnGroup(group, tnTable(params)));
+    TN_FAMILIES.forEach(([family]) => {
+      const params = tnState.params.filter((p) => p.group === group && tnFamily(p) === family
+        && matches(`${p.label} ${p.definition} ${p.higher} ${p.lower}`)
+        && (filter !== "modified" || tnIsModified(p)) && (filter !== "outside" || tnOutsideAdvised(p)));
+      // parameters set per race at the end of their group (one row and one slider per race)
+      params.sort((a, b) => (a.goals.length > 1) - (b.goals.length > 1));
+      if (params.length) sections[family].push(tnGroup(group, tnTable(params)));
+    });
   });
-  const showMatrix = (!search || TN_CATEGORIES_TITLE.toLowerCase().includes(search)) && filter !== "outside"
-    && (filter !== "modified" || tnMatrixModified());
-  if (showMatrix) host.append(tnGroup(TN_CATEGORIES_TITLE, tnMatrix(), tnState.matrix));
-  const zones = tnState.zones.zones.filter((z) => (!search || `${TN_ZONES_TITLE} ${z.label}`.toLowerCase().includes(search))
+  const showMatrix = matches(TN_CATEGORIES_TITLE) && filter !== "outside" && (filter !== "modified" || tnMatrixModified());
+  if (showMatrix) sections.road.push(tnGroup(TN_CATEGORIES_TITLE, tnMatrix(), tnState.matrix));
+  if ((!search || TN_DOUBLE_TITLE.toLowerCase().includes(search) || "norwegian".includes(search))
+      && (filter === "all" || (filter === "modified" && tnDouble.enabled))) sections.road.push(tnGroup(TN_DOUBLE_TITLE, tnDoubleBody(), TN_DOUBLE_INFO));
+  const zones = tnState.zones.zones.filter((z) => matches(`${TN_ZONES_TITLE} ${z.label}`)
     && (filter !== "modified" || tnZoneModified(z)) && (filter !== "outside" || tnZoneOutside(z)));
-  if (zones.length) host.append(tnGroup(TN_ZONES_TITLE, tnZones(zones), tnState.zones));
-  if (!search || TN_DOUBLE_TITLE.toLowerCase().includes(search) || "norwegian".includes(search)) {
-    if (filter === "all" || (filter === "modified" && tnDouble.enabled)) host.append(tnGroup(TN_DOUBLE_TITLE, tnDoubleBody(), TN_DOUBLE_INFO));
+  if (zones.length) sections.general.push(tnGroup(TN_ZONES_TITLE, tnZones(zones), tnState.zones));
+  if (matches(`${TN_BIKE_TITLE} cycling`) && (filter === "all" || (filter === "modified" && !tnBike.enabled))) {
+    sections.general.push(tnGroup(TN_BIKE_TITLE, tnBikeBody(), TN_BIKE_INFO));
   }
-  if (!search || `${TN_BIKE_TITLE} cycling`.toLowerCase().includes(search)) {
-    if (filter === "all" || (filter === "modified" && !tnBike.enabled)) host.append(tnGroup(TN_BIKE_TITLE, tnBikeBody(), TN_BIKE_INFO));
-  }
+  // Terrain (terrain.js): last section of the Trail family, shown by the search on its name, hidden by the filters
+  TN_TERRAIN.hidden = filter !== "all" || (search !== "" && !TN_TERRAIN_WORDS.includes(search));
+  if (!TN_TERRAIN.hidden) sections.trail.push(TN_TERRAIN);
+  TN_FAMILIES.forEach(([family, title, lead]) => {
+    if ((only && only !== family) || !sections[family].length) return;
+    const head = el("div", `tn-family tn-family-${family}`);
+    head.dataset.family = family;
+    head.append(el("h3", "section-label tn-family-title", title), el("span", "tn-family-lead", lead));
+    host.append(head, ...sections[family].map((s) => { s.dataset.family = family; return s; }));
+  });
   if (!host.children.length) host.append(el("p", "help-text", "No parameter matches."));
+  tnRenderNav(host);
   tnRenderMatrixRows(tnGoal);
   tnState.params.forEach(tnRefreshRow);
   tnState.zones.zones.forEach(tnZoneRefresh);
   tnRefreshCount();
+}
+
+// Section links under the toolbar (sticky), one row per family so that the road and trail sections of the same
+// kind (macro phases, week budget...) sit one above the other; a click scrolls to the section
+function tnRenderNav(host) {
+  const nav = document.getElementById("tn-nav");
+  nav.replaceChildren();
+  TN_FAMILIES.forEach(([family, title]) => {
+    const groups = [...host.querySelectorAll(`:scope > .tn-group[data-family="${family}"], :scope > #terrain-card`)]
+      .filter((g) => g.dataset.family === family && !g.hidden);
+    if (!groups.length) return;
+    const row = el("div", `tn-nav-row tn-nav-${family}`);
+    row.appendChild(el("span", "tn-nav-family", title.replace(/ \(.*\)$/, "")));
+    groups.forEach((g) => {
+      const b = el("button", "tn-nav-link", g.querySelector(".tn-title, .section-label").firstChild.textContent);
+      b.type = "button";
+      b.addEventListener("click", () => g.scrollIntoView({ behavior: "smooth", block: "start" }));
+      row.appendChild(b);
+    });
+    nav.appendChild(row);
+  });
 }
 
 // Presets (Cautious / Default / Ambitious): the whole tuning replaced, after confirmation
@@ -734,10 +791,12 @@ async function loadTuning() {
   tnRender();
   tnFillPresets();
   tnSetStatus("");
+  if (typeof loadTerrain === "function") loadTerrain(); // terrain.js
 }
 
 document.getElementById("tn-search").addEventListener("input", () => { if (tnLoaded) tnRender(); });
 document.getElementById("tn-filter").addEventListener("change", () => { if (tnLoaded) tnRender(); });
+document.getElementById("tn-family").addEventListener("change", () => { if (tnLoaded) tnRender(); });
 const tnConfirm = document.getElementById("tn-confirm");
 document.getElementById("tn-reset-all").addEventListener("click", () => tnConfirm.showModal());
 tnConfirm.addEventListener("close", async () => {

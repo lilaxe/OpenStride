@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from fitparse import FitFile
 
+from app.fitness.elevation import gain_loss
 from app.garmin.fit import SEMICIRCLE_TO_DEG, _haversine_m, parse_laps
 
 # Altitude change ignored below this value (m): GPS / barometer noise would otherwise inflate the gain.
@@ -28,7 +29,7 @@ class ImportFileError(ValueError):
 
 
 def _empty_streams() -> dict:
-    return {"time": None, "heartrate": None, "distance": None}
+    return {"time": None, "heartrate": None, "distance": None, "altitude": None}
 
 
 def _strip_tz(value: datetime) -> datetime:
@@ -72,6 +73,8 @@ def _fit_points_and_summary(data: bytes) -> tuple[list[dict], dict, dict]:
             "moving_time_s": sum(s.get("total_timer_time") or 0 for s in sessions) or None,
             "elapsed_time_s": sum(s.get("total_elapsed_time") or 0 for s in sessions) or None,
             "elevation_gain": sum(s.get("total_ascent") or 0 for s in sessions) or None,
+            "elevation_loss": (sum(s.get("total_descent") or 0 for s in sessions) or None
+                               if any(s.get("total_descent") is not None for s in sessions) else None),
             "avg_hr": first.get("avg_heart_rate") if len(sessions) == 1 else None,
             "max_hr": max((s.get("max_heart_rate") or 0 for s in sessions), default=0) or None,
             "avg_cadence": first.get("avg_cadence") if len(sessions) == 1 else None,
@@ -232,10 +235,12 @@ def _streams(points: list[dict]) -> dict:
     kept = [p for p in points if p["hr"]]
     if not kept or any(p["dist"] is None for p in kept):
         return _empty_streams()
+    altitude = [p["alt"] for p in kept]
     return {
         "time": [int((p["t"] - start).total_seconds()) for p in kept],
         "heartrate": [p["hr"] for p in kept],
         "distance": [p["dist"] for p in kept],
+        "altitude": altitude if any(a is not None for a in altitude) else None,
     }
 
 
@@ -254,7 +259,8 @@ def parse_file(name: str, data: bytes) -> dict:
     {"start": naive UTC datetime, "start_local": naive local datetime, "name": str | None,
      "sport": str | None, "sub_sport": str | None, "distance_m", "moving_time_s", "elapsed_time_s",
      "elevation_gain", "avg_hr", "max_hr", "avg_cadence", "max_speed", "start_lat", "start_lng",
-     "latlng": [(lat, lng)], "streams": {"time", "heartrate", "distance"}, "laps": [dict]}
+     "elevation_loss", "elevation_loss_source", "latlng": [(lat, lng)],
+     "streams": {"time", "heartrate", "distance", "altitude"}, "laps": [dict]}
 
     Values the file does not hold are None. Raise ImportFileError when no activity can be read.
     """
@@ -298,6 +304,14 @@ def parse_file(name: str, data: bytes) -> dict:
     if not sport or str(sport).lower() in ("generic", "other", "all", "0"):
         sport = _guess_sport(avg_speed) or sport
 
+    # D-: session total of a FIT, else the altitude profile of the file, else left to the estimate (D+)
+    profile = gain_loss(altitudes)
+    if summary.get("elevation_loss") is not None:
+        loss, loss_source = summary["elevation_loss"], "device"
+    elif profile is not None:
+        loss, loss_source = profile[1], "profile"
+    else:
+        loss, loss_source = None, None
     offset = extra.get("local_offset")
     if offset is None:  # no local time in the file: the computer's time zone (personal, local application)
         offset = start.replace(tzinfo=timezone.utc).astimezone().utcoffset() or timedelta(0)
@@ -311,6 +325,8 @@ def parse_file(name: str, data: bytes) -> dict:
         "moving_time_s": round(moving) if moving else None,
         "elapsed_time_s": round(elapsed) if elapsed else None,
         "elevation_gain": summary.get("elevation_gain") or _elevation_gain(altitudes),
+        "elevation_loss": loss,
+        "elevation_loss_source": loss_source,
         "avg_hr": summary.get("avg_hr") or _average(hrs),
         "max_hr": summary.get("max_hr") or (max(hrs) if hrs else None),
         "avg_cadence": summary.get("avg_cadence") or _average(cadences),

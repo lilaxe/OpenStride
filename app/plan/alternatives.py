@@ -21,6 +21,7 @@ work volume, never on the category clock of the plan's own draw (app.plan.sessio
 
 from app.plan import long_runs as lr
 from app.plan import sessions as ss
+from app.plan import terrain as pt
 from app.workouts.library import MIX_SESSIONS
 from app.workouts.render import RacePace, render_workout
 
@@ -66,6 +67,8 @@ class Alternatives:
         self.mix_rotation = ss.Rotation(alternate_categories=False)
         self.variant_rotation = ss.Rotation(alternate_categories=False)
         self._km: dict[tuple, float] = {}  # (workout id, vdot, race pace) -> rendered km of work
+        self.day_means = None  # means of the day of the workout (app.plan.terrain); None: no constraint
+        self.terrain_profile = None  # terrain profile of the plan (local climbs)
 
     def quality(self, view: dict, phase: str, vdot: float, race_pace: RacePace | None) -> list[dict]:
         """Fartlek / mixed workout, then other structures of the category, for a quality workout."""
@@ -74,7 +77,7 @@ class Alternatives:
         goal_km = view.get("work_km", 0.0) / ss.work_share(view) or view["total_km"]
         category = view.get("category", "")
         mixes = ss.mix_pool(self.goal, category) or ss.mix_pool_goal(self.goal)
-        mixes = [w for w in mixes if w["id"] != view["id"]]
+        mixes = pt.keep_allowed([w for w in mixes if w["id"] != view["id"]], self.day_means, self.terrain_profile)
         mix = self.mix_rotation.pick(mixes, vdot, goal_km, race_pace=race_pace)
         if mix:
             out.append(entry("Q", mix, "Fartlek / mixed", {"kind": "Q", "workout_id": mix["id"]},
@@ -101,7 +104,8 @@ class Alternatives:
         if not category:
             return []
         for p in (phase, None):
-            cands = [w for w in ss.pool([category], self.goal, self.level, p, vdot=vdot) if w["id"] not in MIX_SESSIONS]
+            cands = pt.keep_allowed([w for w in ss.pool([category], self.goal, self.level, p, vdot=vdot)
+                                     if w["id"] not in MIX_SESSIONS], self.day_means, self.terrain_profile)
             if len({ss.Rotation.key(w) for w in cands}) > 2:
                 break
         return cands

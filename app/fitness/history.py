@@ -111,6 +111,13 @@ def _load_activities(db: Session, today: date) -> list[_Act]:
     return acts
 
 
+def longest_run_before(db: Session, day: date) -> float:
+    """Longest run of the LONGEST_RECENT_DAYS days before `day` (excluded): the long-run starting point of
+    a plan that starts on `day`, without the runs done within the plan."""
+    runs = [a for a in _load_activities(db, day - timedelta(days=1)) if a.sport == "run"]
+    return _longest(runs, day - timedelta(days=LONGEST_RECENT_DAYS))
+
+
 def training_history(db: Session, today: date) -> dict:
     """Full history: weeks, periods, recent volume, prior capacity, long runs."""
     return history_from_activities(_load_activities(db, today), today)
@@ -139,6 +146,7 @@ def history_from_activities(acts: list[_Act], today: date) -> dict:
     runs = [a for a in acts if a.sport == "run"]
     return {
         "recent_km": recent_km,
+        **recent_effort(runs, today),
         "prior_capacity_km": capacity,
         "prior_block": block,
         "longest_run_30d_km": _longest(runs, today - timedelta(days=LONGEST_RECENT_DAYS)),
@@ -186,6 +194,18 @@ def weekly_table(acts: list[_Act], today: date) -> list[dict]:
         for key in ("ride_h", "hike_h"):
             w[key] = round(w[key], 2)
     return list(weeks.values())
+
+
+def recent_effort(runs: list[_Act], today: date) -> dict:
+    """Trail starting point (2.0.0, V2-1.7): effort-km per week of the runs over the last RECENT_WEEKS full
+    weeks (km + D+/100 on every run, ITRA convention) and longest run in time over the last
+    LONGEST_RECENT_DAYS days (hours). Road plans keep their km (`recent_km`, `recent_running`)."""
+    monday = _monday(today)
+    start = monday - timedelta(weeks=RECENT_WEEKS)
+    effort = sum(a.km + a.climb_m / 100 * KM_EFFORT_PER_100M for a in runs if start <= a.day < monday)
+    since = today - timedelta(days=LONGEST_RECENT_DAYS)
+    longest_s = max((a.moving_s for a in runs if a.day >= since), default=0)
+    return {"recent_effort_km": round(effort / RECENT_WEEKS, 1), "longest_effort_30d_h": round(longest_s / 3600, 2)}
 
 
 def _recent_km(complete: list[dict]) -> float:

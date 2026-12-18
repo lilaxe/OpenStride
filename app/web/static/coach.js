@@ -74,24 +74,33 @@ function renderTrainingLoad(history, explainerText) {
           yAxisID: "yRatio",
           spanGaps: true,
         },
+        // optimal ACWR zone 0.8-1.3: shaded band on the ACWR axis (right), drawn behind the bars, so it
+        // does not read as a km threshold of the left axis
         {
           type: "line",
-          label: "ACWR optimal zone",
+          label: "ACWR optimal zone (0.8-1.3)",
           data: history.map(() => 0.8),
-          borderColor: THEME.green,
-          borderDash: [4, 4],
+          borderColor: chartAlpha(THEME.green, 0.35),
+          backgroundColor: chartAlpha(THEME.green, 0.4), // not filled: colour of the legend swatch only
+          borderWidth: 1,
           pointRadius: 0,
+          pointHoverRadius: 0,
           yAxisID: "yRatio",
+          order: 10,
         },
         {
           type: "line",
           label: "_zone_haut",
           partOf: 2, // upper limit of the optimal zone: follows its legend item (theme.js)
           data: history.map(() => 1.3),
-          borderColor: THEME.green,
-          borderDash: [4, 4],
+          borderColor: chartAlpha(THEME.green, 0.35),
+          backgroundColor: chartAlpha(THEME.green, 0.14),
+          borderWidth: 1,
+          fill: "-1",
           pointRadius: 0,
+          pointHoverRadius: 0,
           yAxisID: "yRatio",
+          order: 10,
         },
       ],
     },
@@ -109,6 +118,59 @@ function renderTrainingLoad(history, explainerText) {
           labels: { color: CHART_TEXT_COLOR, filter: (item) => item.text !== "_zone_haut" },
         },
         tooltip: weekTooltip(history),
+      },
+    }),
+  });
+}
+
+// Running tolerance (app/fitness/running_tolerance.py): weekly impact load (bars, orange when it reaches
+// the tolerance), tolerance (line), run distance (dashed, hidden until its legend item is clicked).
+let toleranceChart = null;
+
+function renderRunningTolerance(tol) {
+  const chips = document.getElementById("tolerance-today");
+  if (toleranceChart) toleranceChart.destroy();
+  toleranceChart = null;
+  chips.innerHTML = "";
+  const weeks = (tol && tol.weeks) || [];
+  if (!weeks.length) {
+    chips.innerHTML = '<p class="load-note">No run yet.</p>';
+    return;
+  }
+  const last = weeks[weeks.length - 1];
+  const margin = Math.round((last.tolerance_km - last.impact_km) * 10) / 10;
+  chips.append(
+    heatChip(`${last.tolerance_km} km`, "Tolerance", "Impact load the legs are used to, for this week"),
+    heatChip(`${last.impact_km} km`, last.current ? "Impact this week" : "Impact", `Run distance: ${last.distance_km} km`),
+    heatChip(`${margin > 0 ? "+" : ""}${margin} km`, "Margin", "Tolerance − impact load of the week"),
+  );
+  if (last.over) chips.lastChild.classList.add("form-productive");
+
+  const over = THEME.amber;
+  toleranceChart = new Chart(document.getElementById("chart-running-tolerance"), {
+    data: {
+      labels: weekAxisLabels(weeks),
+      datasets: [
+        { type: "bar", label: "Impact load", data: weeks.map((w) => w.impact_km),
+          backgroundColor: weeks.map((w) => (w.over ? over : THEME.blue)), order: 2 },
+        { ...chartLineStyle(THEME.text, weeks.map((w) => w.tolerance_km), { lastPoint: true }), label: "Tolerance", order: 1 },
+        { type: "line", label: "Run distance", data: weeks.map((w) => w.distance_km), borderColor: THEME.grey,
+          borderDash: [4, 4], borderWidth: 1.5, pointRadius: 0, hidden: true, order: 0 },
+      ],
+    },
+    options: chartStyleScales({
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        y: { beginAtZero: true, title: { display: true, text: "km / week", color: CHART_TEXT_COLOR }, ticks: { color: CHART_TEXT_COLOR }, grid: { color: CHART_GRID_COLOR } },
+        x: { ticks: { color: CHART_TEXT_COLOR }, grid: { display: false } },
+      },
+      plugins: {
+        legend: { position: "bottom", labels: { color: CHART_TEXT_COLOR } },
+        tooltip: { callbacks: {
+          ...weekTooltip(weeks).callbacks,
+          afterBody: (items) => (items.length && weeks[items[0].dataIndex].over ? "Impact ≥ tolerance: proceed with care" : ""),
+        } },
       },
     }),
   });
@@ -153,9 +215,11 @@ async function loadFormCurve(vo2) {
       labels: s.map((p) => new Date(`${p.date}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" })),
       datasets: [
         { type: "bar", label: "Form (TSB)", data: s.map((p) => p.tsb), backgroundColor: s.map((p) => tsbColor(p.tsb, p.ctl) + "99"), yAxisID: "y", order: 3, maxBarThickness: 6 },
-        { ...chartLineStyle(THEME.white, s.map((p) => p.ctl), { width: 1.5 }), label: "Fitness (CTL)", borderDash: [4, 4], yAxisID: "y", order: 0 },
+        // Fitness: the reference line (solid, thick); Fatigue thinner; VO2max on demand (legend click), its
+        // own curve being in Analysis: four series by default made CTL / ATL hard to read
+        { ...chartLineStyle(THEME.white, s.map((p) => p.ctl), { width: 2.5, lastPoint: true }), label: "Fitness (CTL)", yAxisID: "y", order: 0 },
         { ...chartLineStyle(THEME.amber, s.map((p) => p.atl), { lastPoint: true, width: 1.5 }), label: "Fatigue (ATL)", yAxisID: "y", order: 2 },
-        { ...chartLineStyle(THEME.blue, s.map((p) => vo2ByDate[p.date] ?? null), { fill: true, lastPoint: true }), label: "VO2max Daniels", spanGaps: true, yAxisID: "yVo2", order: 1 },
+        { ...chartLineStyle(THEME.blue, s.map((p) => vo2ByDate[p.date] ?? null), { lastPoint: true, width: 1.5 }), label: "VO2max Daniels", borderDash: [4, 4], spanGaps: true, yAxisID: "yVo2", order: 1, hidden: true },
       ],
     },
     options: chartStyleScales({
@@ -165,7 +229,7 @@ async function loadFormCurve(vo2) {
       scales: {
         x: { ticks: { color: CHART_TEXT_COLOR, maxTicksLimit: 10, maxRotation: 0 }, grid: { display: false } },
         y: { title: { display: true, text: "load / day (smoothed)", color: CHART_TEXT_COLOR }, ticks: { color: CHART_TEXT_COLOR }, grid: { color: CHART_GRID_COLOR } },
-        yVo2: { position: "right", title: { display: true, text: "VO2max", color: CHART_TEXT_COLOR }, ticks: { color: CHART_TEXT_COLOR }, grid: { display: false } },
+        yVo2: { display: "auto", position: "right", title: { display: true, text: "VO2max", color: CHART_TEXT_COLOR }, ticks: { color: CHART_TEXT_COLOR }, grid: { display: false } },
       },
       plugins: { legend: { position: "bottom", labels: { color: CHART_TEXT_COLOR, boxWidth: 12 } } },
     }),
@@ -362,18 +426,48 @@ function renderVo2Tile(vo2, hrGap) {
     meta.textContent = vo2 && vo2.reason === "hr_max_unknown" ? "Max HR unknown (set HR_MAX in private/.env)." : "Not enough usable recent endurance runs.";
   }
 
+  if (hrGap !== undefined) setHrGapNote("vo2-note", hrGap); // refresh alone: note kept
+  lastVo2 = vo2;
+  drawVo2Chart();
+}
+
+// Curve of the MAS / VO2max tile: one of the four figures, chosen by clicking it (kept, localStorage
+// "vo2-curve"). Daniels: 28-d median of the HR / pace estimate; MAS, VDOT, Léger: reference level of each
+// week (app.fitness.level.level_history), today's calibration applied to the whole curve.
+const VO2_CURVES = {
+  mas: { key: "mas", name: "MAS", unit: " km/h", title: "MAS (reference level)", color: () => THEME.green, pad: 0.2 },
+  vdot: { key: "vdot", name: "VDOT", unit: "", title: "VDOT (reference level)", color: () => THEME.violet, pad: 1 },
+  daniels: { key: "vo2max", name: "Daniels VO2max", unit: "", title: "Daniels VO2max (28-d median)", color: () => THEME.blue, pad: 2 },
+  leger: { key: "leger", name: "Léger VO2max", unit: "", title: "Léger VO2max (3.5 × MAS)", color: () => THEME.teal, pad: 1 },
+};
+let lastVo2 = null;
+
+function vo2CurveKey() {
+  const k = localStorage.getItem("vo2-curve");
+  return VO2_CURVES[k] ? k : "daniels";
+}
+
+function drawVo2Chart() {
   if (vo2Chart) vo2Chart.destroy();
   vo2Chart = null;
-  if (hrGap !== undefined) setHrGapNote("vo2-note", hrGap); // refresh alone: note kept
-  if (!vo2 || !vo2.series || !vo2.series.some((p) => p.vo2max != null)) return;
-  // Y axis: min / max of the curve ± 2, rounded to a regular step (chart_style.js)
-  const vo2Data = vo2.series.map((p) => p.vo2max);
-  const yr = chartNiceRange(vo2Data);
+  const vo2 = lastVo2;
+  const has = (k) => vo2 && vo2.series && vo2.series.some((p) => p[VO2_CURVES[k].key] != null);
+  let key = vo2CurveKey();
+  if (!has(key)) key = "daniels"; // no reference level: the HR / pace curve
+  document.querySelectorAll(".status-tile-vo2 .vo2-fig[data-curve]").forEach((f) => {
+    f.classList.toggle("is-curve", f.dataset.curve === key);
+    f.setAttribute("aria-pressed", String(f.dataset.curve === key));
+  });
+  if (!has(key)) return;
+  const curve = VO2_CURVES[key];
+  const data = vo2.series.map((p) => p[curve.key]);
+  // Y axis: min / max of the curve ± pad, rounded to a regular step (chart_style.js)
+  const yr = chartNiceRange(data, curve.pad);
   vo2Chart = new Chart(document.getElementById("chart-vo2"), {
     data: {
       // beyond 6 months, the year removes the ambiguity of a day/month date
       labels: vo2.series.map((p) => new Date(p.week_ending).toLocaleDateString("en-GB", vo2.series.length > 26 ? { month: "2-digit", year: "2-digit" } : { day: "2-digit", month: "2-digit" })),
-      datasets: [{ ...chartLineStyle(THEME.blue, vo2Data, { fill: true, lastPoint: true }), spanGaps: true }],
+      datasets: [{ ...chartLineStyle(curve.color(), data, { fill: true, lastPoint: true }), spanGaps: true }],
     },
     options: chartStyleScales({
       responsive: true,
@@ -385,12 +479,24 @@ function renderVo2Tile(vo2, hrGap) {
       },
       plugins: {
         legend: { display: false },
-        title: { display: true, text: "Daniels VO2max (28-d median)", align: "start", color: CHART_TEXT_COLOR, font: { size: 11, weight: "500" }, padding: { top: 0, bottom: 6 } },
-        tooltip: { callbacks: { label: (c) => `Daniels VO2max ${c.raw} (28-d median)` } },
+        title: { display: true, text: `${curve.title} · click a figure to switch`, align: "start", color: CHART_TEXT_COLOR, font: { size: 11, weight: "500" }, padding: { top: 0, bottom: 6 } },
+        tooltip: { callbacks: { label: (c) => `${curve.name} ${c.raw}${curve.unit}` } },
       },
     }),
   });
 }
+
+// click (or Enter / Space) on a figure of the tile: its curve; not on its ⓘ (help bubble)
+document.querySelectorAll(".status-tile-vo2 .vo2-fig[data-curve]").forEach((fig) => {
+  fig.tabIndex = 0;
+  fig.setAttribute("role", "button");
+  fig.title = "Show this curve";
+  const pick = () => { localStorage.setItem("vo2-curve", fig.dataset.curve); drawVo2Chart(); };
+  fig.addEventListener("click", (e) => { if (!e.target.closest(".info")) pick(); });
+  fig.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target === fig) { e.preventDefault(); pick(); }
+  });
+});
 
 // Dynamic detail of an info bubble: section title then one line per item.
 function infoRows(box, title, rows) {
@@ -522,6 +628,8 @@ function renderEnvironment(env) {
   const ys = env.runs.map((r) => r[view.key]).sort((a, b) => a - b);
   const q = (p) => ys[Math.min(ys.length - 1, Math.floor(p * ys.length))];
   const span = Math.max(Math.abs(q(0.05)), Math.abs(q(0.95)), heatView === "pace" ? 10 : 3) * 1.5;
+  const yStep = [1, 2, 5, 10, 15, 20, 25, 50].find((st) => span / st <= 3) || 100; // 3 ticks each side at most
+  const yMax = Math.ceil(span / yStep) * yStep;
   envScatterChart = new Chart(canvas, {
     type: "scatter",
     data: {
@@ -554,8 +662,9 @@ function renderEnvironment(env) {
       scales: {
         x: { type: "linear", title: { display: true, text: "Temperature at start (°C)", color: CHART_TEXT_COLOR },
           ticks: { color: CHART_TEXT_COLOR }, grid: { color: CHART_GRID_COLOR } },
-        y: { min: -Math.ceil(span), max: Math.ceil(span), title: { display: true, text: view.axis, color: CHART_TEXT_COLOR },
-          ticks: { color: CHART_TEXT_COLOR }, grid: { color: CHART_GRID_COLOR } },
+        // symmetric bounds rounded to a regular step (±60, not ±61)
+        y: { min: -yMax, max: yMax, title: { display: true, text: view.axis, color: CHART_TEXT_COLOR },
+          ticks: { color: CHART_TEXT_COLOR, stepSize: yStep }, grid: { color: CHART_GRID_COLOR } },
       },
       plugins: {
         legend: { display: false },
@@ -940,6 +1049,7 @@ async function loadCoach() {
   renderStatusTimeline(data.training_status_history);
   renderDistribution(data.distribution);
   renderTrainingLoad(data.training_load_history, data.acwr_explainer);
+  renderRunningTolerance(data.running_tolerance);
   renderCombinedLoad(data.combined_load_history, data.hr_gap);
   loadFormCurve(data.vo2max);
   renderReadiness(data.readiness);
