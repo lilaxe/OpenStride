@@ -166,3 +166,26 @@ def test_update_option_switches_the_other_races():
     before, after = saved.options_state(params, plan, TODAY), saved.options_state(new, plan, TODAY)
     assert before["other_races"] and not after["other_races"]
     assert "other races ignored" in saved._options_label(before, after)
+
+
+def test_update_option_switches_strength():
+    """Strength in Update with new options: stored in the settings, named in the version summary; on by default."""
+    from app.plan import saved
+    plan = {"goal": "marathon", "runs_per_week": 4, "weeks": []}
+    params = {"runs_per_week": 4}
+    new = saved._with_options(params, plan, {"strength": False}, TODAY)
+    assert new["strength"] is False
+    before, after = saved.options_state(params, plan, TODAY), saved.options_state(new, plan, TODAY)
+    assert before["strength"] and not after["strength"]
+    assert "strength off" in saved._options_label(before, after)
+
+
+def test_strength_warning_links_to_the_option():
+    """The "strength is switched off" warning of a marathon carries the action opening the Strength option."""
+    from datetime import date
+    from app.plan import season_advice
+    race = {"name": "Annecy", "date": "2027-04-25", "priority": "A", "goal": "marathon", "prep_start": "2026-12-07",
+            "prep_weeks": 20, "coverage": None, "suggestions": []}
+    out = season_advice.advise([race], merged=[], warnings=[], profile=None, strength=False, today=date(2026, 12, 21))
+    item = next(a for a in out if a["topic"] == "strength")
+    assert item["action"] == {"label": "Switch strength on", "option": "strength"}

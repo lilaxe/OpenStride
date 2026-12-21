@@ -212,9 +212,10 @@ LONG_RUN_DONE_RATIO = 0.9  # long run credited as planned if run at least 90 %
 
 def _credited_long_run(week: dict) -> float | None:
     """Long run of a past week for the +10 % rule: the planned one if it was
-    run at least LONG_RUN_DONE_RATIO, otherwise the longest run actually completed."""
+    run at least LONG_RUN_DONE_RATIO, otherwise the longest run actually completed (km-effort in a road week,
+    app.plan.tracking.run_km)."""
     planned = week.get("long_km") or 0
-    done = max((r["distance_km"] for d in week["days"] for r in d.get("done", []) if r["sport"] == "run"), default=0.0)
+    done = max((tracking.run_km(r) for d in week["days"] for r in d.get("done", []) if r["sport"] == "run"), default=0.0)
     return planned if planned and done >= LONG_RUN_DONE_RATIO * planned else done
 
 
@@ -228,7 +229,7 @@ def _adapted_trajectory(db: Session, stored_plan: dict, offset: int, today: date
     trajectory = copy.deepcopy(trajectory)
     past_weeks = copy.deepcopy([w for w in stored_plan["weeks"] if w["index"] <= offset])
     if past_weeks:
-        attach_done(db, {"weeks": past_weeks}, today)
+        attach_done(db, {"weeks": past_weeks, "goal": stored_plan.get("goal")}, today)
     season = trajectory.get("season")
     if not season:
         return _adapt(trajectory, past_weeks, offset, today)
@@ -607,7 +608,7 @@ def options_state(params: dict, plan: dict, today: date) -> dict:
     profile = PROFILES.get(plan.get("goal"), MAINTENANCE)  # plan without a race: maintenance rules
     return {"quality_delta": int(params.get("quality_delta") or 0), "max_week_km": params.get("max_week_km"),
             "runs": _runs_now(params, plan, _current_monday(today)), "max_runs": profile.max_runs,
-            "other_races": params.get("other_races") is not False}
+            "other_races": params.get("other_races") is not False, "strength": params.get("strength") is not False}
 
 
 def _with_options(params: dict, plan: dict, options: dict, today: date) -> dict:
@@ -616,6 +617,8 @@ def _with_options(params: dict, plan: dict, options: dict, today: date) -> dict:
     p = copy.deepcopy(params)
     if "other_races" in options:  # the races of the preparation period placed (or ignored: the race alone)
         p["other_races"] = bool(options["other_races"])
+    if "strength" in options:  # strength sessions of the upcoming weeks (past weeks keep theirs)
+        p["strength"] = bool(options["strength"])
     if "quality_delta" in options:
         delta = max(-2, min(1, int(options["quality_delta"] or 0)))
         if delta:
@@ -651,6 +654,8 @@ def _options_label(before: dict, after: dict) -> str:
         parts.append(f"runs per week {before['runs']} → {after['runs']}")
     if before["other_races"] != after["other_races"]:
         parts.append("other races " + ("taken into account" if after["other_races"] else "ignored"))
+    if before["strength"] != after["strength"]:
+        parts.append("strength " + ("on" if after["strength"] else "off"))
     return f"Generation options ({', '.join(parts)})" if parts else "Generation options"
 
 

@@ -21,6 +21,6 @@ def test_every_test_has_a_description(cases):
 
 
 def test_help_lists_every_test(cases):
-    """Help > Tests and the totals of Help > Plan > Test metrics match the tests; fix with scripts/test_catalog.py."""
+    """Help > Tests and the totals of its Plan crosscheck match the tests; fix with scripts/test_catalog.py."""
     current = test_catalog.INDEX.read_text(encoding="utf-8").replace("\r\n", "\n")
     assert test_catalog.apply(current, cases) == current, "Help out of date: run .venv/Scripts/python scripts/test_catalog.py"

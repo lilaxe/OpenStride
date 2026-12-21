@@ -714,11 +714,17 @@ def attach_done(db: Session, plan: dict, today: date) -> None:
     done = _done_by_day(db, first, today)
     strength = journal.by_dates(db, first, today)  # strength ticked as done
     for week in plan["weeks"]:
+        # road week (the goal of its own preparation in a season plan): runs with D+ count in km-effort
+        road = not is_trail_goal(week.get("part_goal") or plan.get("goal") or "")
         for day in week["days"]:
             day["done"] = done.get(day["date"], [])
             day["strength_done"] = strength.get(day["date"], [])
             day["past"] = day["date"] < today.isoformat()
-        week["done_km"] = round(sum(r["distance_km"] for d in week["days"] for r in d["done"] if r["sport"] == "run"))
+            if road:  # app.plan.tracking.effort_km
+                for r in day["done"]:
+                    if r["sport"] == "run" and r["distance_km"] and tracking.effort_km(r) != r["distance_km"]:
+                        r["effort_km"] = tracking.effort_km(r)
+        week["done_km"] = round(sum(tracking.run_km(r) for d in week["days"] for r in d["done"] if r["sport"] == "run"))
         if week.get("vertical"):  # trail week: D+ / D- done against its targets (V2-3.8)
             runs = [r for d in week["days"] for r in d["done"] if r["sport"] == "run"]
             week["vertical_done"] = tracking.week_vertical(runs, week["vertical"])

@@ -1,6 +1,9 @@
 """Vertical coverage (2.0.0, V2-4.5, proposal § 4.4): D+ placed with the terrain against the demand, per week and per
 block; Paris profile, L race: about 70 % in the peak week, and the substitutes listed in order."""
 
+from datetime import date
+
+from app.plan import season_advice
 from app.plan import terrain as pt
 from app.terrain.profile import clean, default_profile
 from tests.plan.test_terrain_selection import PARIS, _plan
@@ -45,10 +48,26 @@ def test_substitutes_without_weekday_means():
 def test_trip_advice_skips_weekends_already_taken():
     """The trip advice names a free weekend 5-6 weeks out, not one already taken by a trip; with both taken it asks
     for another one earlier."""
-    from datetime import date
-
     race = date(2027, 5, 29)
     one = clean({**PARIS, "trips": [{"start": "2027-04-17", "days": 2}]})[0]
     assert "24 Apr" in pt.substitutes(one, race)[0]
     both = clean({**PARIS, "trips": [{"start": "2027-04-17", "days": 2}, {"start": "2027-04-24", "days": 2}]})[0]
     assert "earlier in the specific block" in pt.substitutes(both, race)[0]
+
+
+def test_trail_plan_asks_to_fill_the_terrain_while_it_is_the_default():
+    """A trail preparation on the default terrain profile opens the plan warnings with a red alert asking to fill
+    Tuning › Terrain, with a link to it (once, whatever the number of trail races, sorted before the other
+    warnings); a filled profile or a road race gets none."""
+    race = {"name": "Trail", "date": "2027-06-12", "priority": "A", "goal": "trail-m", "prep_start": "2027-02-01",
+            "prep_weeks": 18, "coverage": None, "suggestions": []}
+    def advise(races, profile):
+        return season_advice.advise(races, merged=[], warnings=["Races too close"], profile=profile, strength=True,
+                                    today=date(2027, 1, 4))
+
+    out = advise([race, {**race, "name": "Trail 2"}], default_profile())
+    assert out[0]["level"] == "alert" and "Tuning › Terrain" in out[0]["text"]
+    assert out[0]["action"] == {"label": "Open Terrain", "tab": "tuning", "anchor": "terrain-card"}
+    assert sum(a["topic"] == "terrain" for a in out) == 1
+    assert not any(a["topic"] == "terrain" for a in advise([race], PARIS_WEEKEND))
+    assert not any(a["topic"] == "terrain" for a in advise([{**race, "goal": "marathon"}], default_profile()))

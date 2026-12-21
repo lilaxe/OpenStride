@@ -1,6 +1,8 @@
 """Advice on the choices behind a plan or a season plan: warnings shown above the weeks, nothing is changed.
 
-Each item is {"level": "warn" | "info", "topic", "text"}. Checked, for every race with a preparation of its own:
+Each item is {"level": "alert" | "warn" | "info", "topic", "text"}, plus "action" (a link to the place where it is
+fixed: {"label", "tab", "anchor"} for a card of another tab, {"label", "option"} for a plan option) when there is
+one; items come sorted by level. Checked, for every race with a preparation of its own:
 - season: more than A_RACES_ADVISED A races within 12 months; an A race merged into the next preparation (double
   peak); a race too soon after the previous one (spacing table); a preparation shorter than advised;
 - trail: shock weekends planned against those the category advises, trips that cannot count as one (last 21 days,
@@ -21,8 +23,14 @@ MIN_PREP_WEEKS = {"5k": 6, "10k": 8, "half": 10, "marathon": 12}
 STRENGTH_GOALS = ("marathon",)  # road goals for which strength work is advised (all trail goals too)
 
 
-def _item(level: str, topic: str, text: str) -> dict:
-    return {"level": level, "topic": topic, "text": text}
+LEVEL_RANK = {"alert": 0, "warn": 1, "info": 2}  # alert: to act on (red), warn: a choice to check, info: a note
+
+
+def _item(level: str, topic: str, text: str, action: dict | None = None) -> dict:
+    item = {"level": level, "topic": topic, "text": text}
+    if action:
+        item["action"] = action
+    return item
 
 
 def _day(iso: str) -> str:
@@ -34,8 +42,12 @@ def advise(races: list[dict], *, merged: list[dict], warnings: list[str], profil
     """`races`: those with a preparation of their own, each {"name", "date", "priority", "goal", "prep_start"
     (Monday of its first week, ISO, None when run for the finish), "prep_weeks", "coverage" (vertical coverage of
     its plan or None), "suggestions" (shock weekends proposed)}. `merged`: A races run inside a later preparation.
-    `warnings`: spacing warnings of the season plan."""
+    `warnings`: spacing warnings of the season plan. Returned sorted by level (LEVEL_RANK)."""
     out = [_item("warn", "spacing", w) for w in warnings]
+    # trail preparation on the default terrain profile: once, in red, with a link to Tuning › Terrain
+    if (not profile or pt.is_default(profile)) and any(is_trail_goal(r["goal"]) and r["prep_start"] for r in races):
+        out.append(_item("alert", "terrain", pt.TERRAIN_NOTICE,
+                         {"label": "Open Terrain", "tab": "tuning", "anchor": "terrain-card"}))
     a_races = [r for r in races if r["priority"] == "A"] + merged
     if len(a_races) > A_RACES_ADVISED:
         out.append(_item("warn", "season", f"{len(a_races)} A races within 12 months: {A_RACES_ADVISED} advised, "
@@ -56,8 +68,9 @@ def advise(races: list[dict], *, merged: list[dict], warnings: list[str], profil
             out += _trail(r, profile, today)
         if not strength and (is_trail_goal(goal) or goal in STRENGTH_GOALS):
             out.append(_item("warn", "strength", f"{name}: strength is switched off. 1-2 short sessions a week are "
-                                                 "advised (descents, injury prevention); tick Strength in the plan form."))
-    return out
+                                                 "advised (descents, injury prevention).",
+                             {"label": "Switch strength on", "option": "strength"}))
+    return sorted(out, key=lambda a: LEVEL_RANK[a["level"]])  # stable: order kept within a level
 
 
 def _trail(r: dict, profile: dict | None, today: date) -> list[dict]:
@@ -93,9 +106,6 @@ def _trail(r: dict, profile: dict | None, today: date) -> list[dict]:
         out.append(_item("warn", "vertical", f"{name}: {round(spec['coverage'] * 100)} % of the D+ of the specific "
                                              "block can be placed with your terrain (80 % advised). "
                                              + ((cov.get("substitutes") or [""])[0])))
-    elif not profile:
-        out.append(_item("info", "vertical", f"{name}: no terrain profile, the D+ of the plan is not checked "
-                                             "against your means (Tuning › Terrain)."))
     return out
 
 

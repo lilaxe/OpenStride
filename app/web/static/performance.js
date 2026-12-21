@@ -53,7 +53,11 @@ function eventEstimateLines(e) {
       : "Today's level over this distance, as the prediction of the Analysis tab";
     lines.push(line);
   }
-  data.warnings.forEach((w) => lines.push(el("span", "event-warning", `⚠ ${w}`)));
+  if (data.warnings.length) { // bubbles as the Plan warnings (ui_states.js)
+    const box = el("span", "plan-advice-bubbles event-warnings");
+    data.warnings.forEach((w) => box.appendChild(adviceBubble(w)));
+    lines.push(box);
+  }
   return lines;
 }
 

@@ -70,7 +70,7 @@ function planIntensityDatasets(plan) {
     key, // family: the dates of its workouts are in mix.weeks[i].dates[key] (click on a bar, plan.js)
     label: g.label,
     data: mix.weeks.map((w) => w[key]),
-    backgroundColor: plan.weeks.map((w) => g.color + (w.recovery_week ? "88" : "")),
+    backgroundColor: plan.weeks.map((w) => planWeekBar(g.color, w, "88")), // plan.js
     borderColor: THEME.surface,
     borderWidth: { top: 1 },
     stack: "km",

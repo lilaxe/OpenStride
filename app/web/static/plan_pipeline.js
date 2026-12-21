@@ -1,14 +1,14 @@
 // Help › Plan: "How the plan is computed". This file renders the reference parts that are data-driven:
 //   - the horizontal flowchart of the 7 stages (Macro phases → Week budget → Week training needs → Workout
-//     structure selection → Workout dosing → Assembly → Plan check) and the Updates box: above each stage the data that feeds it (blue, as the "your data" bullets), below it its
-//     inputs / outputs (`in`, `out`), then the assumptions (amber, as the "assumption" bullets) and the sources (neutral, linked to plan_sources.js
-//     when listed). A stage opens its block in the page (index.html, #pp-stage-N), which holds the text;
+//     structure selection → Workout dosing → Assembly → Plan check; the same for road and trail, `trail` = what
+//     trail adds, green row) and the Updates loop. A stage opens its block in the page (index.html, #pp-stage-N),
+//     which holds the text; `in` / `out` also feed the Plan tab panel (plan_explain.js);
 //   - the Glossary (single place where every term of the Help › Plan is defined), the dosing table and the
 //     load index B (slots of the stage 5 block), the limits;
 //   - the term links: the first use of a defined term in each stage block is underlined and links to its
 //     row of the glossary.
 // The written reference is index.html (Help › Plan) and this file.
-// Uses el() (performance.js) and PLAN_SOURCES_* (plan_sources.js).
+// Uses el() (performance.js).
 
 // Chips of the flowchart (short labels; the full lists are in the stage blocks of index.html)
 const PLAN_PIPELINE_STAGES = [
@@ -16,57 +16,43 @@ const PLAN_PIPELINE_STAGES = [
     name: "Macro phases", sub: "phases, volume",
     in: ["recent volume, capacity", "race date, target time", "runs / wk"],
     out: ["phase per week", "recovery weeks", "km / wk trajectory"],
-    data: ["recent volume", "recoverable capacity", "race date", "target time", "runs per week"],
-    assume: ["phase proportions", "+12 % / +5 % per week", "recovery week −20 %", "peak set by target time", "ramp smoothing"],
-    sources: ["Pfitzinger & Douglas", "Daniels", "Hansons", "Mujika & Padilla 2000", "Bosquet 2007"],
+    trail: ["hours, not km", "length by ITRA category", "weekly D+ ramp"],
   },
   {
     name: "Week budget", sub: "capacity, budgets", back: "capacity of a week bounds the volume trajectory (stage 1)",
     in: ["week km, phase", "runs, qualities / wk", "longest run"],
     out: ["long run km", "quality slots + budget", "easy-run envelope"],
-    data: ["runs per week", "longest run", "quality workouts per week"],
-    assume: ["long run 30-40 % and ≤ 110 % of the longest of 4 weeks", "capacity = minimums + caps", "easy-run caps"],
-    sources: ["Garmin-RUNSAFE"],
+    trail: ["long effort in time", "back-to-back weekends", "D+ / D− per week"],
   },
   {
     name: "Week training needs", sub: "domain + dose per slot",
     in: ["quality slots", "goal × phase", "level, pace ramp"],
     out: ["per slot: domain", "role, target dose"],
-    data: ["goal", "level class", "pace ramp", "test races option"],
-    assume: ["emphasis per goal × phase", "dose ramp, level factors 0.7 / 0.85 / 1", "recovery × 0.65, taper: no dose window", "race-pace totals"],
-    sources: ["Daniels", "Pfitzinger", "Hansons", "McMillan", "Mujika & Padilla 2000"],
+    trail: ["climb, hike, descent needs", "big-descent weeks"],
   },
   {
     name: "Workout structure selection", sub: "valid for the domain",
     in: ["need: domain, dose", "budget → work target", "structures used"],
     out: ["structure per slot", "closest on work km"],
-    data: ["structures already used", "mix alternatives per week"],
-    assume: ["domain-valid rep lengths", "rotation, no repeat within 2 weeks", "short → long reps with the phase"],
-    sources: ["Daniels", "Billat 2001", "Norwegian method", "Casado 2021-2022"],
+    trail: ["climb / descent structures", "kept if your terrain allows"],
   },
   {
     name: "Workout dosing", sub: "reps, length, pace",
     in: ["structure, dose", "paces (VDOT / MAS)", "slot budget"],
     out: ["reps × length @ pace", "recovery, warm-up", "work / total km, load B"],
-    data: ["VDOT / MAS", "paces", "km budget", "target time"],
-    assume: ["dose ranges per domain", "usual rep values", "recovery rules", "10 % / 8 % of weekly volume caps", "load index B"],
-    sources: ["Daniels", "Hansons", "Norwegian method", "ranges are inferences"],
+    trail: ["D+ / D− of the session", "stairs, treadmill, slope rates"],
   },
   {
     name: "Assembly", sub: "placement, easy runs", back: "volume a week cannot carry lowers the trajectory (stage 1)",
     in: ["long run, workouts", "week layout", "RPE, recovery data"],
     out: ["days of the week", "long-run format", "easy runs (function, km)"],
-    data: ["week layout", "perceived effort (RPE)", "recent runs", "recovery data"],
-    assume: ["easy-run functions and caps", "long-run formats", "heavy-week softening", "last days"],
-    sources: ["Foster 2001", "Pfitzinger", "Hansons"],
+    trail: ["long run on a trail day", "trips, shock weekends", "weekend D+ cap"],
   },
   {
     name: "Plan check", sub: "invariants, estimate",
     in: ["generated plan", "current level"],
     out: ["warnings", "success estimate"],
-    data: ["generated plan", "current level"],
-    assume: ["thresholds of the invariants", "estimate factors"],
-    sources: ["internal quality control", "estimate factors are inferences"],
+    trail: ["vertical coverage", "time range, safety gates"],
   },
 ];
 
@@ -79,22 +65,6 @@ const PLAN_PIPELINE_LOOPS = [
   ["6 → 1", "volume a week cannot carry lowers the trajectory, neighbouring weeks re-smoothed"],
   ["Updates → 2", "sync and edits rebuild the upcoming weeks"],
 ];
-
-// Sources of the Help › Plan list: link when the name starts with the key
-function planPipelineSourceLink(label) {
-  const lists = [typeof PLAN_SOURCES_MARATHON !== "undefined" ? PLAN_SOURCES_MARATHON : [],
-    typeof PLAN_SOURCES_ROAD !== "undefined" ? PLAN_SOURCES_ROAD : [],
-    typeof PLAN_SOURCES_TRAIL !== "undefined" ? PLAN_SOURCES_TRAIL : []];
-  const key = label.replace(/ \d{4}.*$/, "").split(" & ")[0].toLowerCase();
-  const hit = lists.flat().find((s) => s.url && s.name.toLowerCase().includes(key));
-  if (!hit) return el("span", "pp-src-name", label);
-  const a = el("a", "pp-src-name", label);
-  a.href = hit.url;
-  a.target = "_blank";
-  a.rel = "noopener noreferrer";
-  a.title = hit.name;
-  return a;
-}
 
 // Glossary: [term, meaning, aliases]. The aliases are the spellings that get a hint at their first use in a
 // stage block (acronyms and spellings with a digit match with their case; others ignore it). No alias: the
@@ -311,7 +281,7 @@ function planPipelineBlock(title, ...content) {
 function planPipelineGoto(id) {
   const target = document.getElementById(id);
   if (!target) return;
-  if (target.tagName === "DETAILS") target.open = true;
+  for (let d = target.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
   target.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -343,42 +313,27 @@ function planPipelineIo(stage, className = "pp-io") {
   return box;
 }
 
-// Builds the flowchart, the glossary and the legend into `container`
+// Builds the flowchart into `container`: the 7 stages, what a trail plan adds to each (green), the Updates loop.
+// The data, assumptions and sources of a stage are in its block (index.html), not on the chart.
 function planRenderPipeline(container) {
   if (!container) return;
   container.replaceChildren();
-  const legend = el("p", "help-text pp-legend");
-  legend.append(el("span", "pp-key pp-key-data", "data"), " computed from your activities and settings · ",
-    el("span", "pp-key pp-key-assume", "assumption"), " rule of the application, not a validated standard · ",
-    el("span", "pp-key pp-key-io", "in / out"), " what the stage receives and hands on · ",
-    el("span", "pp-key", "source"), " underlined: opens in the browser.");
-  container.appendChild(legend);
-
   const scroll = el("div", "pp-scroll");
   const chart = el("div", "pp-chart");
   PLAN_PIPELINE_STAGES.forEach((s, i) => {
     const col = 1 + i * 2;
     const place = (node, row) => { node.style.gridColumn = String(col); node.style.gridRow = String(row); chart.appendChild(node); };
-    const data = el("div", "pp-cell pp-cell-data");
-    s.data.forEach((t) => data.appendChild(el("span", "pp-chip pp-data", t)));
-    place(data, 1);
-    place(planPipelineNode(s, i), 2);
+    place(planPipelineNode(s, i), 1);
     if (i < PLAN_PIPELINE_STAGES.length - 1) {
       const arrow = el("span", "pp-arrow", "→");
       arrow.style.gridColumn = String(col + 1);
-      arrow.style.gridRow = "2";
+      arrow.style.gridRow = "1";
       chart.appendChild(arrow);
     }
-    place(planPipelineIo(s), 3);
-    const assume = el("div", "pp-cell");
-    s.assume.forEach((t) => assume.appendChild(el("span", "pp-chip pp-assume", t)));
-    place(assume, 4);
-    const src = el("div", "pp-cell pp-cell-src");
-    s.sources.forEach((t) => {
-      const link = t.includes("inference") || t.includes("internal") ? el("span", "pp-src-name", t) : planPipelineSourceLink(t);
-      src.appendChild(el("span", "pp-chip pp-src", null)).appendChild(link);
-    });
-    place(src, 5);
+    const trail = el("div", "pp-cell");
+    trail.dataset.family = "trail";
+    s.trail.forEach((t) => trail.appendChild(el("span", "pp-chip pp-trail", t)));
+    place(trail, 2);
   });
   const arrow = el("div", "pp-return");
   arrow.style.setProperty("--a", "1");
@@ -395,7 +350,6 @@ function planRenderPipeline(container) {
   chart.appendChild(loops);
   scroll.appendChild(chart);
   container.appendChild(scroll);
-
 }
 
 // Glossary: top-level Help section (table Term | Meaning), built on first use like the pipeline
@@ -561,13 +515,46 @@ planGlossarySection.addEventListener("toggle", () => {
 });
 if (planGlossarySection.open) planRenderGlossary();
 
-// Links to the Season / Trail / Terrain / Interruption blocks of Help > Plan (from any Help section): open the section first
+// Links to the Season (Help > Calendar) / Trail / Terrain / Interruption blocks (from any Help section): open the section first
 document.addEventListener("click", (e) => {
-  const a = e.target.closest ? e.target.closest("a.pp-jump[href^='#help-plan-']") : null;
+  const a = e.target.closest ? e.target.closest("a.pp-jump[href^='#help-']") : null;
   if (!a) return;
   const target = document.getElementById(a.getAttribute("href").slice(1));
   if (!target) return;
   e.preventDefault();
+  // a road-only or trail-only target the Help > Plan selector hides (or will hide when the section opens and
+  // restores the kept choice): show both families, and keep them through that opening
+  const fam = target.closest("[data-family]");
+  if (fam && planPipelineSection.contains(fam) && planPipelineSection.dataset.show !== fam.dataset.family) {
+    helpPlanFamily.value = "";
+    helpPlanFamilyApply();
+    if (!planPipelineSection.open) helpPlanFamilyByJump = true;
+  }
   for (let d = target.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
   target.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+// Help > Plan family selector: road plans, trail plans or both. Blocks tagged data-family="road" / "trail" are hidden
+// when the other family is shown. The choice is kept; without one, it follows the race of the plan last displayed.
+const HELP_PLAN_FAMILY_KEY = "openstride.help.planFamily";
+const helpPlanFamily = document.getElementById("help-plan-family");
+let helpPlanFamilyByJump = false; // both families set by a jump link: not replaced by the kept choice at opening
+function helpPlanFamilyApply() {
+  planPipelineSection.dataset.show = helpPlanFamily.value;
+}
+helpPlanFamily.addEventListener("change", () => {
+  try { localStorage.setItem(HELP_PLAN_FAMILY_KEY, helpPlanFamily.value); } catch (err) { /* private mode: not kept */ }
+  helpPlanFamilyApply();
+});
+planPipelineSection.addEventListener("toggle", () => {
+  if (!planPipelineSection.open) return;
+  if (helpPlanFamilyByJump) {
+    helpPlanFamilyByJump = false;
+    return;
+  }
+  let kept = null;
+  try { kept = localStorage.getItem(HELP_PLAN_FAMILY_KEY); } catch (err) { /* private mode */ }
+  const goal = typeof planLastData !== "undefined" && planLastData ? planLastData.race_goal : null;
+  helpPlanFamily.value = kept !== null ? kept : goal ? (goal.startsWith("trail-") ? "trail" : "road") : "";
+  helpPlanFamilyApply();
 });

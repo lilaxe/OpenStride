@@ -63,3 +63,23 @@ function scrollCueInit() {
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scrollCueInit);
 else scrollCueInit();
+
+// Warning or note as a small bubble (Plan and Calendar warnings): "alert" red, "warn" amber, "info" muted
+const ADVICE_LEVELS = {
+  alert: { cls: "plan-advice-alert", ico: "⚠" },
+  warn: { cls: "plan-advice-warn", ico: "⚠" },
+  info: { cls: "plan-advice-info", ico: "ℹ" },
+};
+
+function adviceBubble(text, level = "warn") {
+  const lv = ADVICE_LEVELS[level] || ADVICE_LEVELS.info;
+  const chip = document.createElement("span");
+  chip.className = `plan-advice-bubble ${lv.cls}`;
+  const ico = document.createElement("span");
+  ico.className = "plan-advice-ico";
+  ico.textContent = lv.ico;
+  const body = document.createElement("span");
+  body.textContent = text;
+  chip.append(ico, body);
+  return chip;
+}

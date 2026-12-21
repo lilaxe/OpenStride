@@ -590,6 +590,7 @@ function planRenderCoverage(plan) {
   const box = document.getElementById("plan-coverage");
   const cov = plan.vertical_coverage;
   box.hidden = !cov;
+  box.replaceChildren();
   if (!cov) return;
   // per block: share of the D+ the race asks for that the days' terrain lets the sessions climb
   const blocks = cov.blocks.map((b) => `${b.phase} ${Math.round(b.coverage * 100)} %`).join(" · ");
@@ -600,7 +601,7 @@ function planRenderCoverage(plan) {
       + "enough; 80 %: a fifth of the D+ cannot be placed on your usual days. Recovery and taper weeks left out. Below "
       + "80 % in the specific block, ways to close the gap are listed (a mountain trip, a shock weekend...); the plan "
       + "does not count them as done."));
-  box.replaceChildren(head);
+  box.appendChild(head);
   if (cov.alert) {
     box.appendChild(el("p", "plan-coverage-alert", cov.alert));
     const ol = el("ol", "plan-coverage-list");
@@ -625,33 +626,56 @@ function planRenderSeason(season) {
     const what = r.finish_only ? "no preparation (run for the finish, inside the recovery)"
       : `preparation ${span(r.weeks)} (${r.kind === "trail" ? "trail" : "road"})`;
     const item = el("li", r.main ? "plan-season-main" : null, `${r.priority} · ${r.name} (${day(r.date)}): ${what}`);
-    list.appendChild(item);
+    // the recovery after the race on the same line (muted), wrapped below only when the card is too narrow
     const t = season.transitions.find((x) => x.after === r.name);
-    if (t && i < season.races.length - 1) list.appendChild(el("li", "plan-season-transition", `recovery ${span(t.weeks)}: easy running, ${t.shares.map((s) => Math.round(s * 100)).join(" → ")} % of the peak`));
+    if (t && i < season.races.length - 1) {
+      item.appendChild(el("span", "plan-season-transition",
+        ` · then recovery ${span(t.weeks)}: easy running, ${t.shares.map((s) => Math.round(s * 100)).join(" → ")} % of the peak`));
+    }
+    list.appendChild(item);
   });
   box.appendChild(list);
   season.warnings.forEach((w) => box.appendChild(el("p", "plan-coverage-alert", w)));
 }
 
-// Advice on the choices behind the plan (app/plan/season_advice.py): warnings first, then notes; nothing is applied.
+// A plan option named by a warning (strength...): Update › new options of a saved plan, else the plan form box
+function planShowOption(option) {
+  if (planLastData && planLastData.saved) {
+    planUpdateMenu("options"); // plan_edit.js
+    document.querySelector(`#plan-update-panel [data-option="${option}"]`)?.focus();
+    return;
+  }
+  const input = document.getElementById(`plan-${option}`);
+  input?.scrollIntoView({ block: "center" });
+  input?.focus();
+}
+
+// Advice on the choices behind the plan (app/plan/season_advice.py, sorted by level there); nothing is applied.
 function planRenderAdvice(advice) {
   const box = document.getElementById("plan-advice");
   box.replaceChildren();
-  const items = [...(advice || [])].sort((a, b) => (a.level === b.level ? 0 : a.level === "warn" ? -1 : 1));
+  const items = advice || [];
   box.hidden = !items.length;
   if (box.hidden) return;
-  const warns = items.filter((a) => a.level === "warn").length;
+  const warns = items.filter((a) => a.level !== "info").length;
   const head = el("h4", "plan-advice-head", "Warnings");
   head.appendChild(el("span", "plan-advice-count", warns ? `${warns} to check` + (items.length > warns ? ` · ${items.length - warns} note${items.length - warns === 1 ? "" : "s"}` : "")
     : `${items.length} note${items.length === 1 ? "" : "s"}`));
   box.appendChild(head);
-  // one bubble per item: amber for a choice to check, muted for a note
+  // one bubble per item, with a link to where it is fixed when the item carries an action
   const list = el("div", "plan-advice-bubbles");
   items.forEach((a) => {
-    const warn = a.level === "warn";
-    const chip = el("span", `plan-advice-bubble ${warn ? "plan-advice-warn" : "plan-advice-info"}`);
-    chip.appendChild(el("span", "plan-advice-ico", warn ? "⚠" : "ℹ"));
-    chip.appendChild(el("span", null, a.text));
+    const chip = adviceBubble(a.text, a.level); // ui_states.js (levels of app/plan/season_advice.py LEVEL_RANK)
+    if (a.action) {
+      const link = el("a", "plan-advice-link", a.action.label);
+      link.href = a.action.tab ? `#${a.action.tab}` : "#plan";
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (a.action.tab) openTab(a.action.tab, a.action.anchor);
+        else planShowOption(a.action.option);
+      });
+      chip.appendChild(link);
+    }
     list.appendChild(chip);
   });
   box.appendChild(list);
@@ -1073,7 +1097,30 @@ function planChartScale(plan, datasets) {
 // their previous height instead of growing again from zero, so that what changed can be seen.
 // A click on a bar goes to its week; on a family of a single workout (a threshold workout, the long
 // run...), the workout's detail opens too.
-// Trail plan: weekly D+ planned (bars) against done (line), under the volume chart; hidden without D+ targets
+// A week is over once all its days are past: its bars are lighter and its done figure is drawn
+function planWeekOver(w) {
+  return w.days.every((d) => d.past);
+}
+
+// Bar colour of a week (hex colour + alpha): dimmed in a recovery week (`recovery` alpha), lighter once the week
+// is over (recovery weeks lighter still)
+function planWeekBar(color, w, recovery = "66") {
+  if (planWeekOver(w)) return color + (w.recovery_week ? "38" : "73");
+  return color + (w.recovery_week ? recovery : "");
+}
+
+// Done figure of the weeks that are over: a dot on the value, dotted line from one week to the next (the current
+// week is not drawn: its figure so far would read as a shortfall)
+function planDoneLine(label, values, plan) {
+  return {
+    type: "line", label, data: plan.weeks.map((w, k) => (planWeekOver(w) ? values[k] : null)), spanGaps: false,
+    borderColor: THEME.white, backgroundColor: THEME.white, borderWidth: 1.5, borderDash: [4, 4],
+    pointRadius: 4, pointHoverRadius: 5, pointBorderColor: THEME.surface, pointBorderWidth: 1.5,
+    order: -1, // drawn over the bars (Chart.js draws higher orders first)
+  };
+}
+
+// Trail plan: weekly D+ planned (bars) against done (dots), under the volume chart; hidden without D+ targets
 let planVerticalChart = null;
 
 function planRenderVerticalChart(plan) {
@@ -1093,9 +1140,8 @@ function planRenderVerticalChart(plan) {
       labels: plan.weeks.map((w) => `W${w.index}`),
       datasets: [
         { type: "bar", label: "Planned D+", data: planned,
-          backgroundColor: plan.weeks.map((w) => planBarColor() + (w.recovery_week ? "66" : "")) },
-        { type: "line", label: "Done D+", data: done, borderColor: THEME.white, backgroundColor: THEME.white,
-          pointRadius: 4, pointHoverRadius: 5, pointBorderColor: THEME.surface, pointBorderWidth: 1.5, order: -1 },
+          backgroundColor: plan.weeks.map((w) => planWeekBar(planBarColor(), w)) },
+        planDoneLine("Done D+", done, plan),
       ],
     },
     options: chartStyleScales({
@@ -1114,7 +1160,7 @@ function planRenderVerticalChart(plan) {
     }),
   });
   document.getElementById("plan-vertical-legend").replaceChildren(
-    planLegendItem(planBarColor(), "planned D+"), planLegendItem(THEME.white, "line = D+ actually climbed", "plan-legend-line"));
+    planLegendItem(planBarColor(), "planned D+"), planLegendItem(THEME.white, "dots = D+ actually climbed (weeks over)", "plan-legend-dots"));
 }
 
 // km of the race(s) a week ends with (not in its planned volume), stacked on its bar
@@ -1133,26 +1179,13 @@ function planRenderChart(plan) {
       type: "bar",
       label: "Planned running (km)",
       data: plan.weeks.map((w) => w.planned_km),
-      backgroundColor: plan.weeks.map((w) => planBarColor() + (w.recovery_week ? "66" : "")),
+      backgroundColor: plan.weeks.map((w) => planWeekBar(planBarColor(), w)),
       stack: "km",
     }]),
     // the race on top of its week's bar (same stack), neutral grey: dark on a light theme, light on a dark one
-    { type: "bar", label: "Race", data: raceKm, backgroundColor: THEME.text, borderColor: THEME.surface,
+    { type: "bar", label: "Race", data: raceKm, backgroundColor: plan.weeks.map((w) => planWeekBar(THEME.text, w, "")), borderColor: THEME.surface,
       borderWidth: { top: 1 }, borderSkipped: "start", stack: "km" }, // drawn like the intensity segments
-    {
-      type: "line",
-      label: "Done (km)",
-      data: plan.weeks.map((w) => (w.days.some((d) => d.past) ? w.done_km : null)),
-      borderColor: THEME.white,
-      backgroundColor: THEME.white,
-      spanGaps: false,
-      pointRadius: 4,
-      pointHoverRadius: 5,
-      pointBorderColor: THEME.surface,
-      pointBorderWidth: 1.5,
-      stack: "done", // not stacked on the bars
-      order: -1, // drawn over the bars (Chart.js draws higher orders first)
-    },
+    { ...planDoneLine("Done (km)", plan.weeks.map((w) => w.done_km), plan), stack: "done" }, // not stacked on the bars
   ];
   const same = planChart && planChart.canvas === ctx && planChart.data.datasets.length === datasets.length
     && planChart.data.datasets.every((d, k) => d.label === datasets[k].label);
@@ -1227,25 +1260,44 @@ function planLegendItem(color, label, extraClass = "") {
   const item = el("span", `zone-legend-item ${extraClass}`);
   const swatch = el("i");
   swatch.style.background = color;
+  if (extraClass === "plan-legend-dots") { // dotted line with a dot, drawn like the series (style.css)
+    swatch.style.background = "";
+    swatch.style.color = color;
+  }
   item.appendChild(swatch);
   item.appendChild(document.createTextNode(label));
   return item;
 }
 
+// Phases of the plan in order with their weeks ("base W1-W4 → build W5-W8 → ..."): consecutive weeks of the same
+// phase make one block (a season plan lists the phases of each preparation)
+function planPhaseBlocks(plan) {
+  const blocks = [];
+  plan.weeks.forEach((w) => {
+    const last = blocks[blocks.length - 1];
+    if (last && last.phase === w.phase) last.to = w.index;
+    else blocks.push({ phase: w.phase, from: w.index, to: w.index });
+  });
+  return blocks.map((b) => `${b.phase} ${b.from === b.to ? `W${b.from}` : `W${b.from}-W${b.to}`}`).join(" → ");
+}
+
+// "Phases: base W1-W4 → ..." on a line of its own (the maintenance hint for a plan without a race)
+function planPhaseLine(plan) {
+  const line = el("span", "plan-phase-blocks");
+  line.append(el("span", "plan-legend-title", "Phases: "), plan.maintenance ? PLAN_MAINTENANCE_HINT : planPhaseBlocks(plan));
+  return line;
+}
+
 function planRenderLegends(plan) {
   const phases = document.getElementById("plan-phase-legend");
   phases.replaceChildren(
-    el("span", "plan-legend-title", "Phases:"),
-    ...(plan.maintenance
-      ? [el("span", null, PLAN_MAINTENANCE_HINT)]
-      : [Object.assign(el("span", null, Object.keys(PLAN_PHASE_HINTS).join(" → ")), {
-        title: Object.entries(PLAN_PHASE_HINTS).map(([p, h]) => `${p}: ${h}`).join("\n") })]),
+    Object.assign(planPhaseLine(plan), { title: plan.maintenance ? ""
+      : Object.entries(PLAN_PHASE_HINTS).map(([p, h]) => `${p}: ${h}`).join("\n") }),
     ...(planIntensityDatasets(plan)
       ? Object.values(PLAN_INTENSITY).map((g) => planLegendItem(g.color, g.label))
       : [planLegendItem(planBarColor(), "planned km")]),
     ...(plan.weeks.some((w) => planWeekRaceKm(w)) ? [planLegendItem(THEME.text, "race")] : []),
     el("span", null, "dimmed colours = recovery week"),
-    planLegendItem(THEME.white, "line = km actually run", "plan-legend-line"),
     ...(plan.bike_easy || plan.hours_per_week ? [el("span", null, "bars = running km (the week's time includes cycling and strength)")] : []),
   );
 }
@@ -1390,6 +1442,8 @@ function planTrackingParts(s, t) {
   const parts = p
     ? [`${mark} ${p.done_km}/${p.planned_km} km at pace`, `${t.done_km} km`]
     : [`${mark} ${t.done_km} / ${t.planned_km} km (${delta})`];
+  // road week: a run with more than 200 m of D+ counts in km-effort (distance + 1 km per 100 m of D+)
+  if (t.effort) parts.push(`${fmtKm(t.effort.distance_km)} + D+ ${fmtElevation(t.effort.gain_m)} as km-effort`);
   if (s.kind === "Q" && t.pace_delta_s != null) parts.push(`pace ${sign(t.pace_delta_s)}${Math.abs(t.pace_delta_s)} s/km`);
   // trail: D+ / D- of the run against the session target (V2-3.8); a gap of 20 % or more joins the summary
   const v = t.vertical || {};
@@ -1405,7 +1459,8 @@ function planTrackingParts(s, t) {
     : "of the planned distance";
   const more = parts.slice(1);
   if (p) more.push(`km at pace ${delta} vs plan`, `total ${t.done_km} / ${t.planned_km} km`);
-  const why = t.status === "done" ? `Done: at least 75 % ${what}.` : `Partial: between 25 % and 75 % ${what}.`;
+  const effort = t.effort && !p ? " Km-effort: the distance plus 1 km per 100 m of D+ beyond 200 m of D+." : "";
+  const why = (t.status === "done" ? `Done: at least 75 % ${what}.` : `Partial: between 25 % and 75 % ${what}.`) + effort;
   return { summary: parts[0], more, why };
 }
 
@@ -1606,5 +1661,5 @@ const PLAN_SLOTS = ["strength", "main", "second", "done"];
 // grey note of the plan header: link to the Tuning tab
 document.getElementById("plan-tuning-link").addEventListener("click", (e) => {
   e.preventDefault();
-  document.querySelector('.tab-btn[data-tab="tuning"]').click();
+  openTab("tuning");
 });

@@ -8,6 +8,8 @@ const HELP_TUNE_FORMATS = {
   over: (v) => `${Math.round((v - 1) * 1000) / 10} %`, // 1.12 -> 12 %
   weeks: (v) => `${v} weeks`,
   km: (v) => `${v} km`,
+  less: (v) => `−${Math.round((1 - v) * 1000) / 10} %`, // 0.8 -> −20 %
+  gh: (v) => `${v} g`,
 };
 
 function helpTuneValue(param, goal) {
@@ -20,6 +22,7 @@ function helpTuningApply(tuning) {
   document.querySelectorAll("[data-tune]").forEach((node) => {
     const param = byKey[node.dataset.tune];
     if (!param) return;
+    node.title = `Adjustable in Tuning: ${param.label}`;
     const [value, def] = helpTuneValue(param, node.dataset.goal);
     if (value === def) return;
     const format = HELP_TUNE_FORMATS[node.dataset.fmt] || String;

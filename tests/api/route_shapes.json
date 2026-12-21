@@ -4012,7 +4012,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -4929,7 +4930,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -5557,7 +5559,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -6165,7 +6168,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -6780,7 +6784,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -7575,7 +7580,8 @@
       "max_week_km": "null",
       "other_races": "bool",
       "quality_delta": "int",
-      "runs": "int"
+      "runs": "int",
+      "strength": "bool"
      },
      "tuning": {
       "changed": "bool",
@@ -8303,7 +8309,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -8871,7 +8878,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -9439,7 +9447,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -10073,7 +10082,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -10696,7 +10706,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -11322,7 +11333,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -11947,7 +11959,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -12534,7 +12547,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -13157,7 +13171,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -13786,7 +13801,8 @@
       "max_week_km": "null",
       "other_races": "bool",
       "quality_delta": "int",
-      "runs": "int"
+      "runs": "int",
+      "strength": "bool"
      },
      "tuning": {
       "changed": "bool",
@@ -14566,7 +14582,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -15191,7 +15208,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -15760,7 +15778,8 @@
       "max_week_km": "null",
       "other_races": "bool",
       "quality_delta": "int",
-      "runs": "int"
+      "runs": "int",
+      "strength": "bool"
      },
      "tuning": {
       "changed": "bool",
@@ -16437,7 +16456,8 @@
       "max_week_km": "null",
       "other_races": "bool",
       "quality_delta": "int",
-      "runs": "int"
+      "runs": "int",
+      "strength": "bool"
      },
      "tuning": {
       "changed": "bool",
@@ -17068,7 +17088,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",
@@ -18169,7 +18190,8 @@
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
-     "runs": "int"
+     "runs": "int",
+     "strength": "bool"
     },
     "tuning": {
      "changed": "bool",

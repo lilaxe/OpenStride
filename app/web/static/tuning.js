@@ -17,6 +17,7 @@ let tnState = null; // { groups, goals, params: [...], matrix, outside_advised }
 let tnTimer = null;
 let tnLoaded = false;
 let tnGoal = "marathon"; // goal shown in the table of categories
+let tnPendingAnchor = null; // card to scroll to once rendered (openTab from another tab)
 
 function tnFormat(value) {
   return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
@@ -652,6 +653,19 @@ function tnRender() {
   tnState.params.forEach(tnRefreshRow);
   tnState.zones.zones.forEach(tnZoneRefresh);
   tnRefreshCount();
+  if (tnPendingAnchor) {
+    document.getElementById(tnPendingAnchor)?.scrollIntoView({ block: "start" });
+    tnPendingAnchor = null;
+  }
+}
+
+// Shows a card of the tab (search and filters cleared) and scrolls to it, now or after the first loading
+function tnReveal(anchorId) {
+  document.getElementById("tn-search").value = "";
+  document.getElementById("tn-filter").value = "all";
+  document.getElementById("tn-family").value = "";
+  tnPendingAnchor = anchorId;
+  if (tnLoaded) tnRender();
 }
 
 // Section links under the toolbar (sticky), one row per family so that the road and trail sections of the same

@@ -11,6 +11,7 @@ from datetime import date, timedelta
 
 from app.terrain.profile import default_profile, is_default, means_of
 from app.workouts.library import LIBRARY_BY_ID
+from app.workouts.render import fmt_duration
 from app.workouts.structures import STRUCTURES_BY_ID
 
 SLOPE = ("nature", "road_hills", "treadmill")
@@ -238,23 +239,34 @@ def add_vertical(view: dict, means: frozenset | None, profile: dict | None) -> N
     view["description"] = " ".join([view.get("description", ""), means_text(chosen, vertical, profile)]).strip()
 
 
+# one line in the plan warnings (with its "Open Terrain" link); what to fill in is told in Help and in the card
+TERRAIN_NOTICE = "Terrain not filled in (Tuning › Terrain): the sessions assume trails every day and default climb rates."
 MEANS_PLACES = {"nature": "on a trail climb", "road_hills": "on a road hill", "treadmill": "on the treadmill",
                 "stairs": "on stairs", "stair_machine": "on a stair machine"}
 INDOOR = ("treadmill", "stair_machine")
 
 
 def means_text(means: str, vertical: tuple[int, int], profile: dict | None) -> str:
-    """Sentence added to the workout: where it is run and its D+ / D- (treadmill: by effort above 4 %)."""
+    """Sentence added to the workout: where it is run, its D+ / D- and which terrain values set them (treadmill: by
+    effort above 4 %). Without a terrain profile it says the D+ rests on default rates."""
     gain, descent = vertical
     text = f"Run {MEANS_PLACES.get(means, means)}: about {gain} m D+" + (f" and {descent} m D-." if descent else ".")
+    profile = profile_or_default(profile)
+    if is_default(profile):
+        return text + " Terrain not set: D+ from default rates (Tuning › Terrain)."
     if means == "treadmill":
-        tm = profile_or_default(profile).get("treadmill") or {}
-        incline = tm.get("incline_max_pct") or TREADMILL_INCLINE_PCT
+        incline = (profile.get("treadmill") or {}).get("incline_max_pct") or TREADMILL_INCLINE_PCT
+        text += f" Set at your max incline, {incline:g} %."
         if not flat_equivalent_allowed(incline / 100):
-            text += f" At {incline:g} % the pace means little: go by heart rate or effort."
-    elif means == "stairs" and profile_or_default(profile).get("stairs_height_m"):
-        flight = profile_or_default(profile)["stairs_height_m"]
-        text += f" About {max(1, round(gain / flight))} climbs of your {flight:g} m stairs."
+            text += " The pace means little: go by heart rate or effort."
+    elif means == "stairs":
+        flight = profile.get("stairs_height_m")
+        if flight:
+            text += f" About {max(1, round(gain / flight))} climbs of your {flight:g} m stairs."
+        else:
+            text += f" Stairs height not set: {STAIRS_HEIGHT_M:g} m assumed."
+    elif means in ("nature", "road_hills") and (climb := profile.get("longest_climb")):
+        text += f" Reps kept within your longest climb nearby ({fmt_duration(climb['duration_s'])})."
     return text
 
 

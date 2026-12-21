@@ -10,7 +10,25 @@ async function loadTerrain() {
   trRender();
 }
 
-async function trSend(method, profile, errorId = "terrain-error") {
+// Paired fields only count once complete (climb min + grade, weekend from + to, treadmill incline + decline once ticked).
+// A half-filled pair is not in the saved profile: its typed values are kept as drafts across the re-render.
+const TR_PAIRS = [
+  { ids: ["terrain-climb-min", "terrain-climb-grade"], saved: (p) => !!p.longest_climb },
+  { ids: ["terrain-weekend-lo", "terrain-weekend-hi"], saved: (p) => !!p.weekend_gain_m },
+  { ids: ["terrain-incline", "terrain-decline"], saved: (p) => !!p.treadmill },
+];
+
+// {input id: typed text} of the pairs missing from `profile`; `read(id)` gives the text of an input
+function trDrafts(profile, read) {
+  const drafts = {};
+  TR_PAIRS.filter((pair) => !pair.saved(profile)).forEach((pair) => pair.ids.forEach((id) => {
+    const text = read(id);
+    if (text) drafts[id] = text;
+  }));
+  return drafts;
+}
+
+async function trSend(method, profile, errorId = "terrain-error", keepDrafts = true) {
   const res = await fetch("/api/terrain", {
     method,
     headers: { "Content-Type": "application/json" },
@@ -25,7 +43,9 @@ async function trSend(method, profile, errorId = "terrain-error") {
   }
   msg.hidden = true;
   trState = await res.json();
+  const drafts = keepDrafts ? trDrafts(trState.profile, (id) => document.getElementById(id)?.value ?? "") : {};
   trRender();
+  Object.entries(drafts).forEach(([id, text]) => { document.getElementById(id).value = text; });
 }
 
 function trNum(id) {
@@ -151,10 +171,10 @@ document.getElementById("terrain-card").addEventListener("change", (e) => {
   trSend("PUT", trCollect());
 });
 // "Defaults": nature terrain every day; the dated trips are races-side objectives and stay
-document.getElementById("terrain-reset").addEventListener("click", () => trSend("PUT", { ...trState.default, trips: trState.profile.trips }));
+document.getElementById("terrain-reset").addEventListener("click", () => trSend("PUT", { ...trState.default, trips: trState.profile.trips }, "terrain-error", false));
 document.getElementById("trips-terrain-link").addEventListener("click", (e) => {
   e.preventDefault();
-  document.querySelector('.tab-btn[data-tab="tuning"]').click();
+  openTab("tuning");
 });
 document.getElementById("terrain-trip-form").addEventListener("submit", (e) => {
   e.preventDefault();

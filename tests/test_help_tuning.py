@@ -15,7 +15,7 @@ def test_tuned_values_of_the_help_name_known_parameters():
     assert len(found) >= 10
     for key, fmt, goal in found:
         assert key in tuning.BY_KEY, key
-        assert fmt in ("pct", "over", "weeks", "km"), fmt
+        assert fmt in ("pct", "over", "weeks", "km", "less", "gh"), fmt
         assert not goal or goal in tuning.BY_KEY[key].goals, (key, goal)
 
 

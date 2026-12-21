@@ -169,8 +169,8 @@ async function renderSeasonTimeline() {
   new ResizeObserver(() => seasonThinMonths(months)).observe(months);
   seasonDraw();
   if (data.conflicts.length) {
-    const list = el("ul", "season-conflicts");
-    data.conflicts.forEach((c) => list.appendChild(el("li", null, seasonConflictText(c))));
+    const list = el("div", "plan-advice-bubbles season-conflicts"); // bubbles as the Plan warnings (ui_states.js)
+    data.conflicts.forEach((c) => list.appendChild(adviceBubble(seasonConflictText(c))));
     box.appendChild(list);
   }
 }

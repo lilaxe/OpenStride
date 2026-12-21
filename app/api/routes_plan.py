@@ -72,6 +72,7 @@ class OptionsBody(BaseModel):
     max_week_km: float | None = Field(default=None, ge=0, le=250)  # 0: no cap
     runs: int | None = Field(default=None, ge=3, le=7)  # runs per week from the current week
     other_races: bool | None = None  # the other races of the Calendar tab placed in the plan (False: ignored)
+    strength: bool | None = None  # strength sessions in the plan (False: none)
     base_version: int | None = None  # apply: version seen in the preview
 
     def options(self) -> dict:

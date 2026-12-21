@@ -4,6 +4,40 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-21
+
+### Added
+
+- Plan › Update with new options: Strength on / off for the upcoming weeks of a saved plan; the "strength is switched off" warning links to it (to the plan form box before saving).
+- Road plans: a run with more than 200 m of D+ counts in km-effort (distance + 1 km per 100 m of D+) for the workout it stands for, the km done in the week and the credited long run; the workout analysis shows the split.
+- Trail plans: sessions with D+ state the terrain values behind them (treadmill max incline, stairs height or the assumed one, longest climb nearby); a trail plan built on the default terrain asks to fill Tuning › Terrain, as a red first item of the plan Warnings (link Open Terrain).
+- Help › Plan: the flowchart shows what trail adds to each of the 7 stages (green row), the rest being shared with road.
+
+### Changed
+
+- Calendar: the season spacing conflicts and the warnings of each race are amber bubbles, as the Plan warnings; the Plan chart legend gives the phases a line of their own.
+- Plan chart legend: the phases come with their weeks (base W1-W4 → build W5-W8 → ...).
+- Plan: the season plan shows the recovery after each race on the race line; the terrain warning holds on one line.
+- Plan charts (volume, D+): the weeks that are over have lighter bars and their done figure is a dot, joined by a dotted line; the current week is no longer drawn as a shortfall (km done: named in the tooltip, no legend entry).
+- Help: shorter Trail plans, Terrain and Tuning › Terrain texts; the climb grade and the treadmill decline are noted as saved but not used yet.
+- Help › Plan: selector Road and trail / Road plans / Trail plans (kept; by default the kind of the displayed plan's race); Interruption moved to the bottom.
+- Help: running text kept within about 80 characters a line, slightly larger line spacing.
+- Help: sections grouped under Start (Get started, Paces, Glossary), Your data (Overview, Analysis, Load, Health, Calendar), Training (Plan, Workouts, Strength, Tuning) and Reference (Database, Sources, Tests, Language).
+- Help: Test metrics moved from Plan to Help › Tests (Plan crosscheck); a single Sources section gathers the sources of Plan, Workouts and Strength.
+- Help › Plan flowchart: only the 7 stages, the trail row and the Updates loop; the data, assumptions and sources of each stage are in its block.
+- Help: no assumption / user / optional chips nor coloured dots in the text; one sentence says that rules without a cited study are choices of the application. Values adjustable in Tuning are underlined with dots (tooltip: the Tuning parameter); 11 more of them marked (recovery week, quality size and cap, easy-run length, threshold cap, trail long effort, back-to-back, D+ ramp and start, long-run D+, descent spacing, gut training).
+- Help › Plan: the Trail plans fold is gone; its rules sit in the 7 stages, labelled Road / Trail when both families are shown and hidden by the selector otherwise. Help › Calendar: Season and priorities is a sub-heading, no longer a fold. Planned items are called workouts throughout.
+- Help: Season and priorities moved from Plan to Calendar, opened by its link with the plan (Target race, B / C races, season plan); Plan links to it.
+- Help: full text review for readability (every section but Tests): short sentences with a verb instead of fragments, no abbreviations or code paths, one idea per bullet, implementation details dropped.
+- Help › Plan: each block opens on one lead sentence, then a single list (amber dot: rule of the application, blue dot: data read; no inner fold, no repeated summary); road-only parts (paces, emphasis table, long-run formats, intensity distribution) hidden with "Trail plans"; source file names removed from the text (kept in Test metrics and Help › Tests).
+
+### Fixed
+
+- Open Terrain (plan Warnings) clears the Tuning search and filters and scrolls to the Terrain card once Tuning is laid out.
+- Help: links to a road-only or trail-only block of Help › Plan keep both families shown when they open the section.
+- Help › Workouts: urban sessions pointed to Calendar › Terrain instead of Tuning › Terrain.
+- Tuning › Terrain: a number typed in a paired field (longest climb, weekend D+, treadmill incline / decline) is no longer erased when the other value of the pair is still empty.
+
 ## [2.0.0] - 2026-12-18
 
 Season planning and trail preparation. Road plans of 1.x are unchanged (golden plans of the test suite).
@@ -142,6 +176,9 @@ Season planning and trail preparation. Road plans of 1.x are unchanged (golden p
 
 - Initial release.
 
+[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/lilaxe/OpenStride/compare/v2.0.0...v2.0.1
+[2.0.0]: https://github.com/lilaxe/OpenStride/compare/v1.1.1...v2.0.0
 [1.1.1]: https://github.com/lilaxe/OpenStride/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/lilaxe/OpenStride/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/lilaxe/OpenStride/compare/v1.0.1...v1.0.2

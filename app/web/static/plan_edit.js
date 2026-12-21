@@ -221,7 +221,7 @@ function planUpdateMenu(kind = null) {
   const state = data.update_state || {};
   const advice = planUpdateAdvice(data.saved, data.calibration); // plan_status.js
   const tn = state.tuning || { changed: false, changes: [] };
-  const opts = state.options || { quality_delta: 0, max_week_km: null, runs: 4, max_runs: 6, other_races: true };
+  const opts = state.options || { quality_delta: 0, max_week_km: null, runs: 4, max_runs: 6, other_races: true, strength: true };
   const kinds = [
     { key: "runs", title: "Update from performed workouts", attention: advice.worth, detail: () => planUpdateRunsDetail() },
     { key: "options", title: "Update with new options", detail: () => planUpdateOptionsDetail(opts) },
@@ -304,9 +304,17 @@ function planUpdateOptionsDetail(opts) {
   othersBox.title = "Take the other races of the Calendar tab before the plan's race into account (B / C races placed, an earlier A race prepared first). Off: the plan prepares its race alone.";
   othersBox.append(others, el("span", null, "Other races"));
   form.appendChild(othersBox);
+  // strength sessions of the upcoming weeks (1-2 a week; past weeks keep theirs)
+  const strength = el("input");
+  Object.assign(strength, { type: "checkbox", checked: opts.strength !== false });
+  strength.dataset.option = "strength";
+  const strengthBox = el("label", "pu-field pu-check");
+  strengthBox.title = "Strength sessions in the upcoming weeks (1-2 a week, advised for a marathon or a trail race). Off: none; the weeks already run keep theirs.";
+  strengthBox.append(strength, el("span", null, "Strength"));
+  form.appendChild(strengthBox);
   box.appendChild(form);
   const options = () => ({ quality_delta: Number(quality.value), max_week_km: cap.value ? Number(cap.value) : 0, runs: Number(runs.value),
-    other_races: others.checked });
+    other_races: others.checked, strength: strength.checked });
   const { actions, buttons } = planUpdateActions(() => {
     const body = options();
     return {
@@ -317,10 +325,10 @@ function planUpdateOptionsDetail(opts) {
   const sync = () => {
     const o = options();
     const same = o.quality_delta === opts.quality_delta && (o.max_week_km || null) === (opts.max_week_km || null) && o.runs === opts.runs
-      && o.other_races === (opts.other_races !== false);
+      && o.other_races === (opts.other_races !== false) && o.strength === (opts.strength !== false);
     buttons.forEach((b) => (b.disabled = same));
   };
-  [quality, cap, runs, others].forEach((i) => i.addEventListener("input", sync));
+  [quality, cap, runs, others, strength].forEach((i) => i.addEventListener("input", sync));
   sync();
   box.appendChild(actions);
   return box;

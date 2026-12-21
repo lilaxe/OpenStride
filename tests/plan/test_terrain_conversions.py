@@ -64,3 +64,20 @@ def test_indoor_zero_is_not_a_short_vertical():
     session = {"means": "treadmill", "gain_m": 740, "descent_m": 0}
     assert tracking.session_vertical(session, {"gain_m": 0}) is None
     assert tracking.session_vertical({"means": "nature", "gain_m": 500}, {"gain_m": 0})["gain"]["short"]
+
+
+def test_session_text_names_the_terrain_values_behind_it():
+    """The D+ sentence says which terrain values set it: treadmill incline, stairs height (or the assumed one), longest
+    climb on trails; a default profile says the D+ rests on default rates."""
+    tm = _workout("power_hike", 3600)
+    pt.add_vertical(tm, frozenset({"treadmill"}), PARIS)
+    assert "Set at your max incline, 15 %." in tm["description"]
+    stairs = _workout("stairs", 90, 12, "stair-reps")
+    pt.add_vertical(stairs, frozenset({"stairs"}), clean({**PARIS, "stairs_height_m": None})[0])
+    assert "Stairs height not set: 20 m assumed." in stairs["description"]
+    hill = _workout("uphill_z4", 60, 10, "uphill-short")
+    pt.add_vertical(hill, frozenset({"nature"}), clean({**PARIS, "longest_climb": {"duration_s": 180, "grade_pct": 8}})[0])
+    assert "within your longest climb nearby (3 min)" in hill["description"]
+    unset = _workout("uphill_z4", 60, 10, "uphill-short")
+    pt.add_vertical(unset, None, None)
+    assert "Terrain not set" in unset["description"]

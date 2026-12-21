@@ -26,6 +26,15 @@ function renderPageSubtitle(tab) {
   note.hidden = !TAB_HEADER_NOTES[tab];
 }
 
+// Opens a tab and, when given, scrolls to a card of it (links from other tabs: "Open Terrain"...). Tuning lays
+// its cards out once its data is read and may hide them by a search or filter: it reveals the card itself.
+function openTab(tab, anchorId) {
+  document.querySelector(`.tab-btn[data-tab="${tab}"]`).click();
+  if (!anchorId) return;
+  if (tab === "tuning" && typeof tnReveal === "function") tnReveal(anchorId);
+  else document.getElementById(anchorId)?.scrollIntoView({ block: "start" });
+}
+
 function showTabHeader(btn) {
   const name = btn.textContent.trim();
   document.getElementById("app-title").textContent = name;

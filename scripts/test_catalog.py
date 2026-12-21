@@ -99,7 +99,7 @@ def render(cases: Counter) -> str:
 
 
 def apply(text: str, cases: Counter) -> str:
-    """The Help text with its catalogue and the totals of Help > Plan > Test metrics refreshed."""
+    """The Help text with its catalogue and the totals of Help > Tests > Plan crosscheck refreshed."""
     total, crosscheck = sum(cases.values()), sum(v for (f, _), v in cases.items() if f == CROSSCHECK)
     text, n = re.subn(r"(<!-- tests-catalog:start -->\n      ).*?(<!-- tests-catalog:end -->)",
                       lambda m: m.group(1) + render(cases) + "\n      " + m.group(2), text, flags=re.S)
