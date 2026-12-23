@@ -535,14 +535,14 @@ function planDayByDate(date) {
 }
 
 function planHasSettings(value) {
-  return Boolean(value && (value.workout_id || value.km || value.minutes));
+  return Boolean(value && (value.workout_id || value.km || value.minutes || value.long_variant)); // as has_settings (server)
 }
 
-// Value to set on another day to put the workout displayed on this day there.
+// Value to set on another day to put the workout displayed on this day there. `from` frees its original day:
+// without it the planned workout comes back there and the moved one is a duplicate.
 function planMoveValue(edit) {
   if (edit.override && planHasSettings(edit.override)) {
-    const { from, ...rest } = edit.override; // built workout: its settings follow
-    return rest;
+    return edit.origin ? { ...edit.override, from: edit.origin } : { ...edit.override }; // its settings follow
   }
   return edit.origin ? { kind: edit.kind, from: edit.origin } : { kind: edit.kind };
 }
@@ -734,7 +734,8 @@ function planDecorateMovableDay(day, sessionEls, cell) {
   });
 }
 
-// Drop of a strength or extra workout: it joins the extra workouts of the target day.
+// Drop of a strength or extra workout: it joins the extra workouts of the target day; an extra run dropped on a
+// day without a run becomes the workout of that day.
 function planDropAside(drag, toDate) {
   const target = planExtras(toDate);
   if (target.length >= PLAN_MAX_EXTRA) {
@@ -748,12 +749,19 @@ function planDropAside(drag, toDate) {
   const source = planExtras(drag.date);
   const value = source[drag.index];
   if (!value) return;
-  if (value.from === toDate) { // back to its original day: the plan workout returns there alone
-    planSendExtras(drag.date, source.filter((_, k) => k !== drag.index));
+  const left = source.filter((_, k) => k !== drag.index);
+  const dst = planDayByDate(toDate);
+  if (value.kind !== "S" && dst && planMainIndex(dst) < 0) {
+    planSendExtras(drag.date, left, { [toDate]: value });
+    return;
+  }
+  if (value.from === toDate) { // back to its original day
+    if (value.kind === "S") planSendExtras(drag.date, left); // the planned strength returns there alone
+    else planEditMessage("Another workout took its place on that day: move that one first.");
     return;
   }
   planSend("POST", "/overrides", {
-    extra: { [drag.date]: source.filter((_, k) => k !== drag.index), [toDate]: [...target, value] },
+    extra: { [drag.date]: left, [toDate]: [...target, value] },
   });
 }
 

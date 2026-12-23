@@ -36,7 +36,7 @@ FAMILIES = [
     ("Plan: maintenance and interruption", "plan without a race, break and return",
      ("maintenance", "interruption")),
     ("Plan: saved plans", "updates, versions, planned and done",
-     ("saved", "regeneration", "update_stability", "version", "plan_settings", "tracking", "run_ahead", "follow")),
+     ("saved", "regeneration", "update_stability", "version", "plan_settings", "tracking", "run_ahead", "moved_workouts", "follow")),
     ("Tuning", "each parameter changes the plans it says, and only those", ("tuning",)),
     ("Random plans and reference plans", "360 random plans checked rule by rule, reference plans that must not move",
      ("crosscheck", "golden", "warnings")),

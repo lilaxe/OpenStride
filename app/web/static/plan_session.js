@@ -362,7 +362,10 @@ function psdAlternativeTile(a, date, swappable) {
       e.preventDefault(); // the click does not fold / unfold the tile
       e.stopPropagation();
       document.getElementById("plan-session-dialog").close();
-      const body = { set: { [date]: a.original ? null : a.swap } };
+      // workout moved here from another day: "Restore" gives back the planned workout, still on this day
+      const now = (planDayByDate(date)?.edit || {}).override; // plan_edit.js
+      const planned = now && now.from ? { kind: now.kind, from: now.from } : null;
+      const body = { set: { [date]: a.original ? planned : a.swap } };
       planRun("Swapping the workout…", () => planApi("POST", "/overrides", body)) // plan_edit.js
         .catch((err) => appAlert(`Swap refused: ${err.message}`));
     });

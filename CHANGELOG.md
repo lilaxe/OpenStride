@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-23
+
+Upgrading from 2.1.0: nothing to do. A workout already duplicated stays: move or remove it once.
+
+### Fixed
+
+- Saved plan: a workout with its own settings (long run format, distance, chosen workout) moved to another day is no longer duplicated; an extra run left alone on its day becomes the workout of that day.
+
 ## [2.1.0] - 2026-12-23
 
 Upgrading from 2.0.x: nothing to do. A saved plan is updated from your last runs when it is opened (this can be undone).
@@ -110,7 +118,8 @@ Season planning and trail preparation. Road plans of 1.x are unchanged.
 
 - Initial release.
 
-[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/lilaxe/OpenStride/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/lilaxe/OpenStride/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/lilaxe/OpenStride/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/lilaxe/OpenStride/compare/v1.1.1...v2.0.0

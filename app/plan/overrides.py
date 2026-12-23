@@ -18,7 +18,8 @@ E easy run, Q quality, L long run, T test race, V bike, S strength only, rest re
   (easy run, long run), `long_variant` (long run format, app.plan.long_runs.alternative_variants),
   `minutes` (bike): the workout is built with these settings. A workout swapped for one of its
   alternatives (app.plan.alternatives) is such a change on its own day: it keeps the alternatives of
-  the planned workout, the planned one among them;
+  the planned workout, the planned one among them; with `from` too, it is a moved workout with settings: its
+  original day is freed all the same;
 - or nothing: the day takes a copy of the workout of this type planned in the week, which also stays
   on its own day (failing that, a template workout built for the week).
 
@@ -47,7 +48,8 @@ workout (double, easy run + strength...). Same format as a day change, without `
 test race (EXTRA_KINDS). With `from`, the workout planned on that date is moved here (it leaves
 its day, like a drag and drop; strength: that of the original day is removed from that day); otherwise explicit settings, or a copy of the workout of this type
 from the week, failing that a template workout. Same drops as a day change. They
-are displayed after the main workout, marked `extra` (index in the list) for editing.
+are displayed after the main workout, marked `extra` (index in the list) for editing. An extra run left alone on its
+day (the main workout went elsewhere) becomes the main workout of the day.
 An extra workout whose `from` is its own day makes no sense (the workout is already there): ignored.
 
 Double threshold (app.plan.double_threshold): its day changes and extra workout carry `double: <date of
@@ -522,6 +524,7 @@ class _Edits:
         self.explicit: dict[str, dict] = {}  # valid changes, by day
         self.added: dict[str, list[dict]] = {}  # extra workouts, by day
         self.claimed: set[str] = set()
+        self.replaced: dict[str, str | None] = {}  # changed day -> origin of the workout it showed before the change
         self.strength_taken: set[str] = set()  # days whose strength is moved elsewhere (extra workout `from`)
         self.notes: list[str] = []
 
@@ -551,6 +554,8 @@ class _Edits:
             return (0 if src == day else 1 if src else 2, day)
 
         default = dict(self.final)
+        self.replaced = {day: default[day][1] if default[day][0] == "base" and self.base_main.get(default[day][1]) else None
+                         for day in self.explicit}
         for day in sorted(self.explicit, key=priority):
             self.final[day] = self._resolve(day, self.explicit[day], default[day])
 
@@ -571,6 +576,8 @@ class _Edits:
                 if found in (src, here):  # moved workout or workout of the day: it is taken
                     self.claimed.add(found)
                 return ("base", found)  # otherwise a copy: it also stays on its day
+        elif value.get("from"):  # moved with its settings: it leaves its original day
+            self.claimed.add(value["from"])
         return ("new", self._build(day, value))
 
     def _free(self, day: str, kind: str) -> bool:
@@ -579,8 +586,14 @@ class _Edits:
         return bool(main) and day not in self.claimed and main["kind"] == kind
 
     def _build(self, day: str, value: dict) -> dict:
-        w = self.day_week[day]
-        return build_session(value["kind"], value, w, self.week_mains[w["monday"]], self.ctx, day, self.base_main.get(day))
+        src = self._source(day, value)  # moved workout: week and target of its original day
+        w = self.day_week[src]
+        return build_session(value["kind"], value, w, self.week_mains[w["monday"]], self.ctx, day, self.base_main.get(src))
+
+    def _source(self, day: str, value: dict) -> str:
+        """Day whose planned workout a change stands for: the original day of a moved workout, otherwise its own."""
+        src = value.get("from")
+        return src if src in self.day_week else day
 
     def add_extras(self) -> None:
         """Extra workouts: a moved workout (`from`) is taken if it is still free."""
@@ -604,6 +617,8 @@ class _Edits:
                 return fast_copy(self.base_strength[src])
             return _strength_for(w)
         if has_settings(value):
+            if src:
+                self.claimed.add(src)
             return self._build(day, value)
         if src and self._free(src, kind):
             self.claimed.add(src)
@@ -640,14 +655,15 @@ class _Edits:
         elif ref[0] == "new":
             main = ref[1]
             if change and (change.get("workout_id") or change.get("long_variant")):
-                after_swap(own, main)  # swapped for an alternative: the planned workout among them
+                after_swap(self.base_main.get(self._source(day, change)), main)  # swapped for an alternative: the planned workout among them
         elif ref[0] == "base" and self.base_main.get(ref[1]):
             main = fast_copy(self.base_main[ref[1]])
         if main and main["kind"] == "V":
             extras = [s for s in extras if s["kind"] != "V"]
         d["sessions"] = ([main] if main else []) + extras
         d["edit"] = {"kind": "S" if ref[0] == "strength" else main["kind"] if main else "rest",
-                     "origin": ref[1] if ref[0] == "base" and main else None,
+                     "origin": (ref[1] if ref[0] == "base" else change.get("from") or self.replaced.get(day)
+                                if ref[0] == "new" and change else None) if main else None,
                      "override": change, "pattern": day in self.patterned and day not in self.explicit}
         return True
 
@@ -796,8 +812,14 @@ def merged(data: dict | None, changes: dict[str, dict | None], plan: dict, ctx: 
     for day, value in changes.items():
         if value is None:
             days.pop(day, None)
-        else:
-            days[day] = clean_value(value)
+            continue
+        value, before = clean_value(value), days.get(day) or {}
+        if has_settings(value):
+            if not value.get("from") and before.get("from") and before["kind"] == value["kind"]:
+                value["from"] = before["from"]  # settings of a workout moved here: it stays a moved workout
+            if value.get("from") == day:
+                del value["from"]
+        days[day] = value
     result = {"days": days, "pattern": data["pattern"], "extra": extras, "removed": gone}
     for day in list(changes):
         if day not in days or has_settings(days[day]):
@@ -806,7 +828,34 @@ def merged(data: dict | None, changes: dict[str, dict | None], plan: dict, ctx: 
         if _shown(plan, without, ctx, day) == _shown(plan, result, ctx, day):
             days.pop(day)
             result = {**result, "days": days}
-    return result
+    return _lone_extras_promoted(result, plan, ctx, data)
+
+
+def _lone_extras_promoted(result: dict, plan: dict, ctx: dict, before: dict) -> dict:
+    """The extra run of a day left without a main workout becomes its main workout."""
+    def candidates(day: str) -> list[int]:
+        change = result["days"].get(day) or {}
+        if change.get("kind") == "S" or is_moved_away(change):
+            return []
+        return [i for i, v in enumerate(result["extra"][day]) if v["kind"] != "S" and not v.get("double")]
+
+    touched = [d for d in result["extra"] if candidates(d)]
+    if not touched or result == before:
+        return result
+    shown = fast_copy(plan)
+    apply(shown, result, ctx, date.min)
+    by_date = {d["date"]: d for w in shown["weeks"] for d in w["days"]}
+    days, extra = dict(result["days"]), dict(result["extra"])
+    for day in touched:
+        sessions = by_date[day]["sessions"] if day in by_date else []
+        runs = [s for s in sessions if s["kind"] != "S"]
+        first = candidates(day)[0]
+        if not runs or any(s.get("extra") is None for s in runs):
+            continue
+        days[day] = extra[day][first]
+        left = [v for i, v in enumerate(extra[day]) if i != first]
+        extra = {**extra, day: left} if left else {d: v for d, v in extra.items() if d != day}
+    return {**result, "days": days, "extra": extra}
 
 
 def _shown(plan: dict, data: dict, ctx: dict, day: str) -> list | None:
