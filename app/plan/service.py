@@ -4,7 +4,6 @@ completed, for the Plan tab."""
 import logging
 import math
 import re
-import threading
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -17,6 +16,7 @@ from app.fitness.cache import fitness_reference, training_history
 from app.fitness.coach_analysis import intensity_needs
 from app.fitness.history import longest_run_before, recent_running
 from app.fitness.laps_cache import get_or_fetch_laps
+from app.fitness.race_prediction import share_today
 from app.fitness.run_type import run_type_info
 from app.fitness.trail_estimate import estimate as trail_estimate
 from app.fitness.trail_history import trail_history
@@ -40,7 +40,9 @@ from app.plan.generator import (
     PLAN_GOALS,
     build_plan,
 )
+from app.plan.placement import strength_count, strength_layout
 from app.plan.maintenance_focus import NEEDS_WEEKS, maintenance_focus
+from app.plan import urban
 from app.plan.overrides import warn_plan
 from app.plan.week_layout import parse_days
 from app.strength import journal
@@ -326,12 +328,12 @@ def _levels(db: Session, ref: dict, fitness: dict | None, mas: float | None, tod
     # race level: VDOT of the race times (includes running economy) rather than the
     # estimated VO2max, which often overestimates possible times
     race_vdot = (ref.get("records_vdot") or {}).get("value") or ref["value"]
-    # current level: recent aerobic efficiency + race time discounted with age (easy runs, MP,
-    # estimate). Quality workouts start from the more cautious of the two as long as no
-    # recent fast effort measures top speed.
+    # current level: that of the last runs, for all paces. Without enough heart rate data, race time discounted with
+    # age: quality workouts then start from the more cautious of the two as long as no recent fast effort measures
+    # top speed.
     fitness = fitness if fitness is not None else fitness_reference(db, today)
     easy_vdot = fitness.get("vdot") or ref["value"]
-    quality_vdot = fitness.get("speed_vdot") or min(easy_vdot, race_vdot)
+    quality_vdot = fitness.get("speed_vdot") or (easy_vdot if fitness.get("runs") else min(easy_vdot, race_vdot))
     current_vdot = fitness.get("vdot") or race_vdot
     # VO2max calibration from the Analysis tab (%): applied to all levels, as to VO2max,
     # MAS and today's prediction (a single setting for the whole app)
@@ -362,12 +364,13 @@ def _plan_start(db: Session, race: dict | None, start_date: date | None, week_of
     return plan_start, start_km
 
 
-def _endurance(race: dict | None, goal: str, start_km: float, longest_recent_run_km: float | None,
-               race_end: float | None, endurance_pct: float | None) -> dict | None:
-    """Share of MAS sustainable today over the distance: predicted, or set (slider); None for maintenance."""
+def _endurance(db: Session, race: dict | None, goal: str, today: date, race_end: float | None,
+               endurance_pct: float | None) -> dict | None:
+    """Share of MAS sustainable today over the distance: that of the Analysis tab, or set (slider); None for maintenance."""
     endurance = None
     if race is not None:
-        endurance = en.predict(goal, start_km, longest_recent_run_km, race_end)
+        endurance = share_today(db, goal, today, race_end)
+        endurance["factors"] = endurance["factors"] + endurance.pop("drift")
         endurance.update(value=en.clamp(goal, endurance_pct / 100, race_end) if endurance_pct else endurance["predicted"],
                          source="set" if endurance_pct else "predicted")
     return endurance
@@ -397,12 +400,42 @@ def _success_estimate(plan: dict, *, goal: str, distance: float | None, target_s
     return estimate
 
 
+def _requested_race(events: list[dict], event_id: int | None, manual: dict | None, maintenance: bool, today: date) -> dict | None:
+    """Race of the plan: entered by hand (`manual`), chosen in the calendar, or the next A race; None: maintenance."""
+    if maintenance or (not manual and event_id is None and not events):
+        return None
+    if manual:
+        day = manual["event_date"]
+        # trail race of a saved plan: its D+ / D- and kind travel with the date and distance
+        extra = {k: manual[k] for k in ("elevation_gain_m", "elevation_loss_m", "kind", "cutoff_h", "priority") if manual[k] is not None}
+        return {"id": None, "name": manual["name"] or f"Race on {day:%d %b %Y}", "event_date": day.isoformat(),
+                "distance_km": manual["distance_km"], "target": manual["target"], "days_left": (day - today).days, **extra}
+    # no race chosen: the next A race (a B / C race is placed inside the season of its A race)
+    return next((e for e in events if e["id"] == event_id),
+                next((e for e in events if e.get("priority") == "A"), events[0]))
+
+
+def _season_plan(db: Session, build_args: dict, anchors: list[dict], race: dict) -> dict:
+    """Season plan: each race of the season with its own preparation (app.plan.chain)."""
+    parts = season_parts(db, anchors, race)
+    main = next((i for i, a in enumerate(anchors) if a["event_date"] >= race["event_date"]), len(anchors) - 1)
+    if _same(anchors[main], race):  # the race asked for: the settings of the request
+        # its side races: those after the previous preparation, or after the race itself
+        since = None if main == 0 else min(anchors[main - 1]["event_date"], race["event_date"])
+        parts[main].update({k: build_args[k] for k in ("goal", "target_s", "target_vdot", "endurance_now", "race_fraction")})
+        parts[main]["season_races"] = [e for e in build_args["season_races"] if not any(_same(e, x) for x in anchors)
+                                       and (since is None or e["event_date"] > since)]
+    return build_season(build_plan, build_args, parts, main, MAINTENANCE_GOAL)
+
+
 def _plan_payload(
     db: Session,
     event_id: int | None = None,
     goal: str | None = None,
     runs_per_week: int | None = None,
     strength: bool = True,
+    strength_per_week: int | None = None,
+    strength_days: str | list[int] | None = None,
     target_s: int | None = None,
     bike_easy: bool = False,
     test_races: bool = True,
@@ -435,6 +468,8 @@ def _plan_payload(
     shift_weeks: list[str] | None = None,
     maintenance_weeks: int | None = None,
     maintenance_km: float | None = None,
+    maintenance_from: dict | None = None,
+    long_run: bool | None = None,
     long_day: int | None = None,
     quality_days: str | list[int] | None = None,
     easy_days: str | list[int] | None = None,
@@ -478,23 +513,12 @@ def _plan_payload(
     race_end = race_pct / 100 if race_pct else None
     base = base_payload(db, today)
     events, recent = base["events"], base["recent"]
-    # default (neither race chosen nor date): maintenance without a race
-    default_maintenance = not race_date and event_id is None and not events
-    if maintenance or default_maintenance:
-        race = None
-    elif race_date:
-        if race_date <= today:
-            return {**base, "plan": None, "reason": "past_date"}
-        race = {"id": None, "name": race_name or f"Race on {race_date:%d %b %Y}", "event_date": race_date.isoformat(),
-                "distance_km": race_km, "target": race_target, "days_left": (race_date - today).days,
-                # trail race of a saved plan (V2-3.9): its D+ / D- and kind travel with the date and distance
-                **{k: v for k, v in (("elevation_gain_m", race_gain_m), ("elevation_loss_m", race_loss_m),
-                                     ("kind", race_kind), ("cutoff_h", race_cutoff_h), ("priority", race_priority))
-                   if v is not None}}
-    else:
-        # no race chosen: the next A race (a B / C race is placed inside the season of its A race)
-        race = next((e for e in events if e["id"] == event_id),
-                    next((e for e in events if e.get("priority") == "A"), events[0]))
+    if race_date and race_date <= today and not maintenance:
+        return {**base, "plan": None, "reason": "past_date"}
+    manual = race_date and {"event_date": race_date, "name": race_name, "distance_km": race_km, "target": race_target,
+                            "elevation_gain_m": race_gain_m, "elevation_loss_m": race_loss_m, "kind": race_kind,
+                            "cutoff_h": race_cutoff_h, "priority": race_priority}
+    race = _requested_race(events, event_id, manual, maintenance, today)
 
     ref = reference_vo2(db)
     if ref["value"] is None and mas:  # entered MAS: it is enough, even without race time nor estimated VO2max
@@ -510,7 +534,8 @@ def _plan_payload(
         if problem:  # beyond 170 km / 10,000 m D+
             return {**base, "race": race, "plan": None, "reason": "limit", "reason_text": problem}
     level = LEVELS[-1]  # the whole workout library (advanced level)
-    runs = runs_per_week or recent["runs_per_week"] or 4
+    # Auto: the recent number, 3 at least towards a race and 2 in maintenance
+    runs = runs_per_week or max(recent["runs_per_week"] or 4, 2 if race is None else 3)
 
     distance = race.get("distance_km") if race else None
     target_s, target_source, target_vdot = _target_time(race, goal, target_s, race_end)
@@ -536,11 +561,12 @@ def _plan_payload(
         return {**base, "race": None, "plan": None, "reason": "finished"}
     focus = recent_focus(db, today) if race is None else None
     # share of MAS sustainable today over the distance: predicted, or set (slider)
-    endurance = _endurance(race, goal, start_km, longest_recent_run_km, race_end, endurance_pct)
+    endurance = _endurance(db, race, goal, today, race_end, endurance_pct)
     broken = interruption.load(db) if race is not None else None
     build_args = dict(
         today=plan_start, race=race, goal=goal, level=level, runs_per_week=runs,
         start_km=start_km, vdot=easy_vdot, strength=strength,
+        strength_per_week=strength_per_week, strength_days=_day_list(strength_days),
         target_vdot=target_vdot, bike_easy=bike_easy, test_races=test_races, quality_start_vdot=quality_vdot,
         hours_per_week=hours_per_week, week_offset=week_offset,
         prior_km=prior_km, longest_recent_run_km=longest_recent_run_km, trajectory=trajectory,
@@ -548,6 +574,7 @@ def _plan_payload(
         maintenance_focus=focus, adjust=adjust, runs_changes=runs_changes,
         week_adjust=week_adjust, recovery_weeks=recovery_weeks, quality_delta=quality_delta, shift_weeks=shift_weeks,
         maintenance_weeks=maintenance_weeks, maintenance_km=maintenance_km,
+        maintenance_from=maintenance_from, long_run=long_run,
         long_day=long_day,
         quality_days=_day_list(quality_days),
         easy_days=_day_list(easy_days),
@@ -559,23 +586,16 @@ def _plan_payload(
         previous_quality=previous_quality,
         season_races=season_side_races(db, race) if other_races else [],
         terrain_profile=terrain_store.load(db),
+        recent_gain_per_km=urban.recent_gain_per_km(db, today),
         interruption=broken,
         prior_training=(interruption.prior_training(db, broken, today, goal, race.get("elevation_gain_m"))
                         if broken else None),
     )
-    if len(anchors) > 1:  # season plan: each race of the season with its own preparation (app.plan.chain)
-        parts = season_parts(db, anchors, race)
-        main = next((i for i, a in enumerate(anchors) if a["event_date"] >= race["event_date"]), len(anchors) - 1)
-        if _same(anchors[main], race):  # the race asked for: the settings of the request
-            parts[main].update(goal=goal, target_s=build_args["target_s"], target_vdot=target_vdot,
-                               season_races=[e for e in build_args["season_races"]
-                                             if not any(_same(e, x) for x in anchors)
-                                             and (main == 0 or e["event_date"] > anchors[main - 1]["event_date"]
-                                                  or e["event_date"] > race["event_date"])],
-                               endurance_now=build_args["endurance_now"], race_fraction=build_args["race_fraction"])
-        plan = build_season(build_plan, build_args, parts, main, MAINTENANCE_GOAL)
-    else:
-        plan = build_plan(**build_args)
+    plan = _season_plan(db, build_args, anchors, race) if len(anchors) > 1 else build_plan(**build_args)
+    chosen = _day_list(strength_days)
+    if plan.get("layout"):
+        plan["layout"]["strength"] = (strength_layout(plan["layout"]["template"], strength_count(strength_per_week, chosen),
+                                                      is_trail_goal(goal), chosen) if strength else [])
     plan["advice"] = _advice(db, plan, race, goal, anchors, strength, today)
     estimate = _success_estimate(plan, goal=goal, distance=distance, target_s=target_s, current_vdot=current_vdot,
                                  recent=recent, history=history, adjust=adjust, endurance=endurance, race_end=race_end,
@@ -620,7 +640,8 @@ def _advice(db: Session, plan: dict, race: dict | None, goal: str, anchors: list
                   if e.get("priority") == "A" and first <= e["event_date"] <= last and race_goal(e)
                   and (e.get("status") or "planned") == "planned" and not any(_same(e, a) for a in anchors)]
     return season_advice.advise(races, merged=merged, warnings=warnings, profile=terrain_store.load(db),
-                                strength=strength, today=today)
+                                strength=strength, today=today, long_run=plan.get("long_run") is not False,
+                                runs=plan.get("runs_per_week") or 3)
 
 
 def race_trail_estimate(db: Session, race: dict | None, goal: str | None, today: date) -> dict | None:
@@ -700,10 +721,6 @@ def warm_cache() -> None:
         log.exception("Plan cache preloading failed")
     finally:
         db.close()
-
-
-def warm_cache_in_background() -> None:
-    threading.Thread(target=warm_cache, name="plan-cache-warmup", daemon=True).start()
 
 
 def attach_done(db: Session, plan: dict, today: date) -> None:

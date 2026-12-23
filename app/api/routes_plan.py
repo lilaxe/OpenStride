@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.api.deps import DbSession
@@ -25,8 +26,10 @@ class PlanParams(BaseModel):
 
     event_id: int | None = None
     goal: str | None = None  # "5k", "10k", "half", "marathon"; deduced from the distance otherwise
-    runs_per_week: int | None = Field(default=None, ge=3, le=7)  # 7: 5 km / 10 km / half (6 at most otherwise)
+    runs_per_week: int | None = Field(default=None, ge=2, le=7)  # 7: 5 km / 10 km / half (6 at most otherwise)
     strength: bool = True
+    strength_per_week: int | None = Field(default=None, ge=1, le=3)  # None: 2
+    strength_days: str | None = Field(default=None, pattern=r"^[0-6](,[0-6]){0,2}$")  # strength days: "0,3"
     target_s: int | None = Field(default=None, ge=60, le=48 * 3600)
     bike_easy: bool = False  # easy runs done by bike
     test_races: bool = True  # test races of the prep (marathon, half, 10 km), instead of the long run of a recovery week
@@ -41,6 +44,7 @@ class PlanParams(BaseModel):
     other_races: bool = True  # False: the plan ignores the other races of the Calendar tab
     maintenance: bool = False  # fitness maintenance plan, without a race
     maintenance_weeks: int | None = Field(default=None, ge=2, le=52)  # duration of the maintenance cycle
+    long_run: bool | None = None  # False: no long run (road, maintenance); None: automatic
     start_date: date | None = None  # start of the plan if it starts later than today
     mas: float | None = Field(default=None, ge=8, le=26)  # imposed MAS (km/h): level of the paces
     adjust: int = Field(default=0, ge=-2, le=2)  # intensity slider (perceived effort), app.plan.feedback
@@ -70,9 +74,11 @@ class OptionsBody(BaseModel):
     """Generation options of the upcoming weeks; missing field: unchanged."""
     quality_delta: int | None = Field(default=None, ge=-2, le=1)  # -2: 0, -1: 1, 0: 2, +1: 3 quality workouts
     max_week_km: float | None = Field(default=None, ge=0, le=250)  # 0: no cap
-    runs: int | None = Field(default=None, ge=3, le=7)  # runs per week from the current week
+    runs: int | None = Field(default=None, ge=2, le=7)  # runs per week from the current week
     other_races: bool | None = None  # the other races of the Calendar tab placed in the plan (False: ignored)
     strength: bool | None = None  # strength sessions in the plan (False: none)
+    strength_per_week: int | None = Field(default=None, ge=1, le=3)
+    long_run: bool | None = None  # False: no long run in the upcoming weeks
     base_version: int | None = None  # apply: version seen in the preview
 
     def options(self) -> dict:
@@ -142,11 +148,17 @@ class PatternBody(BaseModel):
     days: dict[Literal["0", "1", "2", "3", "4", "5", "6"], DayKind]
 
 
+def _saved_plan(db, plan_id: int) -> JSONResponse:
+    """Saved plan as displayed. Plain data sent as is: the walk of FastAPI through every value takes as long as the
+    computation of the plan."""
+    return JSONResponse(saved.load_plan(db, plan_id))
+
+
 @router.get("")
 def get_plan(params: Annotated[PlanParams, Query()], db: DbSession):
     """Preparation plan towards a calendar race or an entered date,
     recomputed from recent volume."""
-    return plan_payload(db, **params.model_dump())
+    return JSONResponse(plan_payload(db, **params.model_dump()))
 
 
 def _zip_response(payload: dict | None, all_weeks: bool) -> Response:
@@ -177,6 +189,7 @@ def export_plan(params: Annotated[ExportParams, Query()], db: DbSession):
 @router.get("/saved/{plan_id}/export")
 def export_saved_plan(plan_id: int, db: DbSession, all_weeks: bool = False):
     """Workouts of the saved plan as displayed (changes included): .fit, .ics, .txt."""
+    saved.follow(db, plan_id)
     payload = saved.load_plan(db, plan_id)
     if payload is None:
         raise HTTPException(404, "plan not found")
@@ -199,11 +212,12 @@ def save_plan(body: SavePlanBody, db: DbSession):
 
 @router.get("/saved/{plan_id}")
 def get_saved_plan(plan_id: int, db: DbSession):
-    """Saved plan, with the completed runs re-read live."""
+    """Saved plan, first brought in step with the recorded runs and the Analysis tab (saved.follow)."""
+    saved.follow(db, plan_id)
     payload = saved.load_plan(db, plan_id)
     if payload is None:
         raise HTTPException(404, "plan not found")
-    return payload
+    return JSONResponse(payload)
 
 
 @router.post("/saved/{plan_id}/refresh")
@@ -211,7 +225,7 @@ def refresh_saved_plan(plan_id: int, db: DbSession):
     """Update without preview (new version if the plan changes)."""
     if not saved.refresh_plan(db, plan_id):
         raise HTTPException(404, "plan not found")
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 @router.get("/saved/{plan_id}/update")
@@ -233,7 +247,7 @@ def update_saved_plan(plan_id: int, body: UpdateBody, db: DbSession):
         raise HTTPException(409, "the plan has changed since the preview: run the update again") from e
     if result is None:
         raise HTTPException(404, "plan not found")
-    return {"update": result, "plan": saved.load_plan(db, plan_id)}
+    return JSONResponse({"update": result, "plan": saved.load_plan(db, plan_id)})
 
 
 def _applied(plan_id: int, db, run) -> dict:
@@ -243,7 +257,7 @@ def _applied(plan_id: int, db, run) -> dict:
         raise HTTPException(409, "the plan has changed since the preview: run the update again") from e
     if result is None:
         raise HTTPException(404, "plan not found")
-    return {"update": result, "plan": saved.load_plan(db, plan_id)}
+    return JSONResponse({"update": result, "plan": saved.load_plan(db, plan_id)})
 
 
 @router.post("/saved/{plan_id}/update/options/preview")
@@ -298,7 +312,7 @@ def restore_saved_plan_version(plan_id: int, version_id: int, db: DbSession):
     """Restore a version (creates a new version, a copy of it)."""
     if not saved.restore_version(db, plan_id, version_id):
         raise HTTPException(404, "plan or version not found")
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 @router.delete("/saved/{plan_id}/versions")
@@ -342,7 +356,7 @@ def set_saved_plan_overrides(plan_id: int, body: OverridesBody, db: DbSession):
         raise HTTPException(404, "plan not found") from e
     if problem:
         raise HTTPException(400, problem)
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 class DoubleThresholdBody(BaseModel):
@@ -359,7 +373,7 @@ def set_saved_plan_double_threshold(plan_id: int, body: DoubleThresholdBody, db:
         raise HTTPException(404, "plan not found") from e
     if problem:
         raise HTTPException(400, problem)
-    return {**saved.load_plan(db, plan_id), "double_notes": notes}
+    return JSONResponse({**saved.load_plan(db, plan_id), "double_notes": notes})
 
 
 class DoubleThresholdSetting(BaseModel):  # also the body of the other on/off plan settings
@@ -393,7 +407,7 @@ def reset_saved_plan_overrides(plan_id: int, db: DbSession):
     """Remove the upcoming schedule changes (and the template layout)."""
     if not saved.reset_overrides(db, plan_id):
         raise HTTPException(404, "plan not found")
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 @router.put("/saved/{plan_id}/adjust")
@@ -401,7 +415,7 @@ def set_saved_plan_adjust(plan_id: int, body: AdjustBody, db: DbSession):
     """Intensity slider of the plan: upcoming weeks are recomputed."""
     if saved.set_adjust(db, plan_id, body.level) is None:
         raise HTTPException(404, "plan not found")
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 @router.put("/saved/{plan_id}/week")
@@ -418,7 +432,7 @@ def set_saved_plan_week(plan_id: int, body: WeekSettingsBody, db: DbSession):
         raise HTTPException(404, "plan not found")
     if isinstance(result, str):
         raise HTTPException(400, result)
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 @router.put("/saved/{plan_id}/realign")
@@ -426,7 +440,7 @@ def realign_saved_plan(plan_id: int, body: RealignBody, db: DbSession):
     """Return after missed workouts: skip, shift by one week, or resume gently."""
     if saved.realign(db, plan_id, body.action) is None:
         raise HTTPException(404, "plan not found")
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 @router.put("/saved/{plan_id}/unwell")
@@ -434,7 +448,7 @@ def set_saved_plan_unwell(plan_id: int, body: UnwellBody, db: DbSession):
     """"Unwell" mode: slider -1 / -2 for a few days, automatic return afterwards."""
     if saved.set_unwell(db, plan_id, body.level, body.days) is None:
         raise HTTPException(404, "plan not found")
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 @router.put("/saved/{plan_id}/quality")
@@ -442,7 +456,7 @@ def set_saved_plan_quality(plan_id: int, body: QualityBody, db: DbSession):
     """Number of quality workouts of the upcoming weeks (-2: 0, -1: 1, 0: 2, +1: 3)."""
     if saved.set_quality_delta(db, plan_id, body.delta) is None:
         raise HTTPException(404, "plan not found")
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 @router.put("/saved/{plan_id}/runs")
@@ -454,7 +468,7 @@ def set_saved_plan_runs(plan_id: int, body: RunsFromBody, db: DbSession):
         raise HTTPException(404, "plan not found")
     if isinstance(result, str):
         raise HTTPException(400, result)
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 @router.put("/saved/{plan_id}/pattern")
@@ -467,7 +481,7 @@ def set_saved_plan_pattern(plan_id: int, body: PatternBody, db: DbSession):
         raise HTTPException(404, "plan not found") from e
     if problem:
         raise HTTPException(400, problem)
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 @router.delete("/saved/{plan_id}/pattern")
@@ -476,7 +490,7 @@ def delete_saved_plan_pattern(plan_id: int, db: DbSession):
         saved.set_pattern(db, plan_id, None)
     except KeyError as e:
         raise HTTPException(404, "plan not found") from e
-    return saved.load_plan(db, plan_id)
+    return _saved_plan(db, plan_id)
 
 
 class SessionDetailBody(BaseModel):

@@ -3,15 +3,18 @@
 from datetime import date, datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, model_validator
 
 from app.api.deps import DbSession
 from app.db.models import Activity
 from app.fitness.activity_types import sport_of
 from app.season.race_estimates import race_estimates
-from app.goals import races, service
+from app.goals import courses, races, service
 from app.goals.modes import MODES, SELECTABLE_MODE_KEYS
+from app.imports import course_file
+from app.imports.parse import ImportFileError
 from app.season import spacing
 from app.season.model import Season
 
@@ -105,6 +108,42 @@ def put_event(event_id: int, req: EventRequest, db: DbSession):
 def remove_event(event_id: int, db: DbSession):
     if not service.delete_event(db, event_id):
         raise HTTPException(status_code=404, detail="race not found")
+    return {"deleted": event_id}
+
+
+@router.post("/course/read")
+async def read_course(request: Request, filename: str = Query(min_length=1, max_length=255)):
+    """Distance, D+ and D- of a course file (raw request body), to fill the form of a new race; nothing is stored."""
+    try:
+        course = await run_in_threadpool(course_file.read_file, filename, await request.body())
+    except ImportFileError as e:
+        raise HTTPException(400, str(e)) from e
+    return {k: course[k] for k in ("distance_km", "elevation_gain_m", "elevation_loss_m")}
+
+
+@router.get("/events/{event_id}/course")
+def get_course(event_id: int, db: DbSession):
+    """Course of a race: its file, else the track of the run of that race, else `source` null."""
+    return courses.get(db, event_id)
+
+
+@router.put("/events/{event_id}/course")
+async def put_course(event_id: int, request: Request, db: DbSession, filename: str = Query(min_length=1, max_length=255)):
+    """Attach a course file (.gpx, .tcx, .fit, .kml; raw request body) to a race; replaces the previous one."""
+    try:
+        read = await run_in_threadpool(course_file.read_file, filename, await request.body())
+    except ImportFileError as e:
+        raise HTTPException(400, str(e)) from e
+    course = await run_in_threadpool(courses.save, db, event_id, filename, read)
+    if course is None:
+        raise HTTPException(404, "race not found")
+    return course
+
+
+@router.delete("/events/{event_id}/course")
+def remove_course(event_id: int, db: DbSession):
+    if not courses.delete(db, event_id):
+        raise HTTPException(404, "no course file")
     return {"deleted": event_id}
 
 

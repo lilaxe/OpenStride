@@ -29,6 +29,7 @@ GROUPS = ("Macro phases", "Week budget", "Week training needs", "Long efforts", 
 PHASES = ("base", "build", "specific", "taper")
 QUALITY_CATEGORIES = ("VO2max / MAS", "Threshold", "Race pace", "Hills", "Speed", "Mixed")  # categories of the workout library
 MATRIX_KEY = "quality_phases"  # override: {goal: {phase: [[categories of Q1], [categories of Q2]]}}
+TYPES_KEY = "maintenance_types"  # override: quality workout types of a maintenance plan (app.plan.maintenance.TYPES)
 
 
 @dataclass(frozen=True)
@@ -436,6 +437,11 @@ def using(overrides: dict | None) -> Iterator[None]:
         yield
     finally:
         tuning_context.ACTIVE.reset(token)
+
+
+def maintenance_types() -> list[str] | None:
+    """Quality workout types of a maintenance plan set in the Tuning table, None if not set."""
+    return (tuning_context.ACTIVE.get() or {}).get(TYPES_KEY)
 
 
 def matrix_cell(goal: str, phase: str) -> tuple[list[str], list[str]] | None:

@@ -42,7 +42,7 @@ skeletons(document.getElementById("recent-list"), 5, "skeleton-row");
 // Scroll cue of lists that scroll inside their card (latest activities, reference races, workout
 // library, strength templates, races, database): edge faded while content is hidden above / below,
 // so a row cut at the bottom reads as "more below" rather than as a layout fault (style.css .scroll-cue).
-const SCROLL_CUE_LISTS = [".recent-list", ".detected-races", ".wk-list", ".st-templates", "#event-list", ".table-scroll"];
+const SCROLL_CUE_LISTS = [".recent-list", ".detected-races", ".wk-list", ".st-templates", ".table-scroll"];
 
 function scrollCueUpdate(box) {
   const below = box.scrollHeight - box.clientHeight - box.scrollTop > 2;
@@ -64,22 +64,39 @@ function scrollCueInit() {
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scrollCueInit);
 else scrollCueInit();
 
-// Warning or note as a small bubble (Plan and Calendar warnings): "alert" red, "warn" amber, "info" muted
+// Warning or note (Plan and Calendar): neutral text, only the mark carries the level: "alert" red, "warn" amber,
+// "info" muted
 const ADVICE_LEVELS = {
-  alert: { cls: "plan-advice-alert", ico: "⚠" },
-  warn: { cls: "plan-advice-warn", ico: "⚠" },
-  info: { cls: "plan-advice-info", ico: "ℹ" },
+  alert: { cls: "advice-alert", ico: "!", label: "To act on" },
+  warn: { cls: "advice-warn", ico: "!", label: "To check" },
+  info: { cls: "advice-info", ico: "i", label: "Note" },
 };
 
-function adviceBubble(text, level = "warn") {
+// One row: mark, title and why; `action` (a link or button, optional) at the right; `options`: ways to fix it, folded
+function adviceRow({ title, text, level = "warn", action = null, options = [] }) {
   const lv = ADVICE_LEVELS[level] || ADVICE_LEVELS.info;
-  const chip = document.createElement("span");
-  chip.className = `plan-advice-bubble ${lv.cls}`;
-  const ico = document.createElement("span");
-  ico.className = "plan-advice-ico";
-  ico.textContent = lv.ico;
-  const body = document.createElement("span");
-  body.textContent = text;
-  chip.append(ico, body);
-  return chip;
+  const make = (tag, cls, content) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (content) node.textContent = content;
+    return node;
+  };
+  const row = make("div", `advice-row ${lv.cls}`);
+  const mark = make("span", "advice-mark", lv.ico);
+  mark.setAttribute("role", "img");
+  mark.setAttribute("aria-label", lv.label);
+  mark.title = lv.label;
+  const body = make("div", "advice-body");
+  if (title) body.appendChild(make("strong", "advice-title", title));
+  if (text) body.appendChild(make("span", "advice-text", text));
+  if (options.length) {
+    const more = make("details", "advice-options");
+    const list = make("ol");
+    options.forEach((o) => list.appendChild(make("li", null, o)));
+    more.append(make("summary", null, `${options.length} way${options.length === 1 ? "" : "s"} to fix it`), list);
+    body.appendChild(more);
+  }
+  row.append(mark, body);
+  if (action) row.appendChild(action);
+  return row;
 }

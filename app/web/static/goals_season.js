@@ -8,12 +8,10 @@ const SEASON_RULES = {
   C: "Run as a workout at controlled effort: no taper, easy days after",
 };
 
-const SEASON_CLOSE_PCT = 3.5; // badges closer than this share of the window: second row
+const SEASON_MARK_PX = 44; // width of a badge and its margin: closer ones go to the second row
 const SEASON_WEEKS = 52; // width of the window
 const SEASON_PAN_LIMIT = 520; // weeks the window may move from today, either way
 const SEASON_WHEEL_WEEKS = 2; // weeks per wheel notch
-const DAY_MS = 86400000;
-
 let seasonShift = 0; // weeks between the default window and the shown one (kept between renders)
 let seasonData = null; // { events, conflicted } of the last render
 
@@ -41,6 +39,7 @@ function seasonPan(weeks) {
 // a narrow band: month names that would touch the previous one are hidden (their graduation stays)
 function seasonThinMonths(months) {
   let right = -Infinity;
+  for (const label of months.children) label.hidden = false; // a hidden label has no position to measure
   for (const label of months.children) {
     const left = label.offsetLeft;
     label.hidden = left < right + 4;
@@ -82,18 +81,20 @@ function seasonDraw() {
     now.title = "Today";
     track.appendChild(now);
   }
+  const close = (SEASON_MARK_PX / (track.clientWidth || 600)) * 100;
   let last = -100;
   let row = 0;
   seasonData.events.forEach((r) => {
     const day = seasonDay(r.event_date);
     if (day < start || day >= end) return;
     const at = pos(day);
-    row = at - last < SEASON_CLOSE_PCT ? 1 - row : 0; // close badges alternate between two rows
+    row = at - last < close ? 1 - row : 0; // close badges alternate between two rows
     last = at;
     const priority = r.priority || "A";
     const mark = el("span", `season-mark event-badge prio-${priority} row-${row}`
       + (seasonData.conflicted.has(r.id) ? " conflict" : "") + (day < today ? " past" : ""), priority);
     mark.style.left = `${at}%`;
+    mark.prepend(raceIcon(r)); // performance.js: runner on a flat line or on a ridge
     const kind = r.kind === "trail" && r.km_effort ? `trail, ${Math.round(r.km_effort)} km-effort` : r.kind || "road";
     mark.title = `${r.name} · ${day.toLocaleDateString("en-GB")} · ${kind}\n${priority}: ${SEASON_RULES[priority]}`;
     track.appendChild(mark);
@@ -169,8 +170,8 @@ async function renderSeasonTimeline() {
   new ResizeObserver(() => seasonThinMonths(months)).observe(months);
   seasonDraw();
   if (data.conflicts.length) {
-    const list = el("div", "plan-advice-bubbles season-conflicts"); // bubbles as the Plan warnings (ui_states.js)
-    data.conflicts.forEach((c) => list.appendChild(adviceBubble(seasonConflictText(c))));
+    const list = el("div", "advice-list season-conflicts"); // rows as the Plan warnings (ui_states.js)
+    data.conflicts.forEach((c) => list.appendChild(adviceRow({ text: seasonConflictText(c) })));
     box.appendChild(list);
   }
 }

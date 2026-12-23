@@ -55,7 +55,7 @@ function planExplainFlow(data) {
   const levelFlow = el("div", "help-flow");
   levelFlow.setAttribute("aria-label", "From level to paces");
   levelFlow.append(
-    node(lvl.source === "entered MAS" ? "Entered MAS" : "Race time + fitness", lvl.race_label || "recent efficiency"), arrow(),
+    node(lvl.source === "entered MAS" ? "Entered MAS" : lvl.race_label ? "Race time + fitness" : "Your runs", lvl.source === "entered MAS" ? "by you" : lvl.race_label || lvl.source), arrow(),
     node(`VDOT ${n(lvl.vdot ?? plan.vdot)}`, "level"), arrow(),
     node(`MAS ${n(lvl.mas ?? plan.mas)} km/h`, "maximal aerobic speed"), arrow(),
     node("Paces", data.target && data.target.seconds ? `→ goal ${planFmtTime(data.target.seconds)}` : "% of MAS"),
@@ -128,7 +128,7 @@ function planExplainInputs(data) {
   const lvl = data.level;
   if (lvl) {
     items.push(["Level", `VDOT ${n(lvl.vdot)} = MAS ${n(lvl.mas)} km/h ` +
-      `(${lvl.source === "entered MAS" ? "entered by you" : "from your race times and recent efficiency"})`, "user"]);
+      `(${lvl.source === "entered MAS" ? "entered by you" : lvl.race_label ? "from your race times and recent efficiency" : `read on your ${lvl.source}: pace and heart rate`})`, "user"]);
     if (lvl.race_share_pct != null) {
       items.push(["Level confidence", `${lvl.race_share_pct} % race time, ${100 - lvl.race_share_pct} % corrected by ${lvl.n_runs || 0} recent ` +
         "easy runs. A race time counts in full for 12 wk, ~1/3 at 6 months, ~1/10 at 1 year", "assume"]);
@@ -137,7 +137,7 @@ function planExplainInputs(data) {
     items.push(["Easy run level", `VDOT ${n(plan.vdot)} (MAS ${n(plan.mas)} km/h)`, "user"]);
   }
   if (fitness && fitness.vdot) {
-    items.push(["Recent speed", fitness.speed_vdot
+    items.push(["Recent speed", fitness.runs ? "included in the level: quality starts from it" : fitness.speed_vdot
       ? `VDOT ${n(fitness.speed_vdot)}: starting point of the quality workouts`
       : "no recent fast effort: quality starts at the most cautious level", "user"]);
   }
@@ -173,25 +173,10 @@ function planExplainSteps() {
     const head = el("span", "pe-step-head");
     head.append(el("span", "pp-num", String(i + 1)), el("strong", null, stage.name));
     box.append(head, planPipelineIo(stage));
-    box.addEventListener("click", () => planExplainOpenHelp(`pp-stage-${i + 1}`));
+    box.addEventListener("click", () => helpOpen(`pp-stage-${i + 1}`));
     flow.appendChild(box);
   });
   return flow;
-}
-
-// Help tab, Plan section open, scrolled to `id` (a stage block, or the title of the section)
-function planExplainOpenHelp(id) {
-  const btn = document.querySelector('.tab-btn[data-tab="info"]');
-  if (btn) btn.click();
-  const title = document.getElementById("help-plan-pipeline-title");
-  const section = title && title.closest("details.help-section");
-  if (section) section.open = true; // builds the flowchart (plan_pipeline.js, on toggle)
-  if (id && typeof planPipelineInit === "function") {
-    planPipelineInit();
-    planPipelineGoto(id);
-  } else if (title) {
-    title.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
 }
 
 // "See help" button (top right of the tile): opens the Help tab on Plan › How the plan is computed
@@ -203,7 +188,7 @@ function planExplainHelpLink() {
   a.addEventListener("click", (e) => {
     e.preventDefault(); // inside the <summary>: does not fold / unfold the tile
     e.stopPropagation();
-    planExplainOpenHelp(null);
+    helpOpen("help-plan-pipeline-title");
   });
   return a;
 }

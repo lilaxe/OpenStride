@@ -21,6 +21,8 @@ Thresholds and windows chosen by the application: orders of magnitude, not a val
 
 import json
 import statistics
+from bisect import bisect_left, bisect_right
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -28,14 +30,13 @@ from sqlalchemy.orm import Session
 from app.config import HR_REST
 from app.db.models import Activity, ActivityStream
 from app.fitness.activity_types import RUN_TYPES, is_trail
-from app.fitness.aerobic_fitness import _gap_speed, _hr_max, ref_speed
+from app.fitness.aerobic_fitness import _hr_max, flat_factor, ref_speed
 from app.fitness.run_type import classify_run
 from app.weather.cache import get_or_fetch_weather
 
 HISTORY_WEEKS = 104
 MIN_DURATION_S = 20 * 60
-MAX_CLIMB_M_PER_KM = 15  # without grade-adjusted pace
-MAX_CLIMB_M_PER_KM_WITH_GAP = 25
+MAX_CLIMB_M_PER_KM = 25  # pace adjusted to flat (aerobic_fitness.flat_factor)
 REF_HR_PCT_MAX = 0.75  # reference HR of the efficiency (easy run)
 BASELINE_DAYS = 21  # fitness window: ±3 weeks (6 weeks around the easy run)
 BASELINE_MIN_RUNS = 4
@@ -74,12 +75,25 @@ def _drift_streams(db: Session, activity_ids: list[int]) -> dict[int, tuple]:
     return found
 
 
+_drifts: dict[tuple, float | None] = {}  # by content of the stream: two years of streams are not decoded at each call
+MAX_DRIFTS = 5000
+
+
 def _drift(stream: tuple | None) -> float | None:
     """HR / speed decoupling (%): 2nd half vs 1st, warm-up excluded; None without stream."""
     if stream is None or not all(stream):
         return None
-    t, d, hr = (json.loads(s) for s in stream)
-    if len(t) != len(d) or len(t) != len(hr) or not t or t[-1] < DRIFT_MIN_S:
+    key = tuple((len(s), hash(s)) for s in stream)
+    if key not in _drifts:
+        if len(_drifts) >= MAX_DRIFTS:
+            _drifts.clear()
+        _drifts[key] = hr_drift(*(json.loads(s) for s in stream))
+    return _drifts[key]
+
+
+def hr_drift(t: list, d: list, hr: list | None) -> float | None:
+    """HR / speed decoupling (%) of a stream (seconds, metres, bpm): 2nd half vs 1st, warm-up excluded."""
+    if not hr or len(t) != len(d) or len(t) != len(hr) or not t or t[-1] < DRIFT_MIN_S:
         return None
     start = next((i for i, x in enumerate(t) if x >= DRIFT_SKIP_S), None)
     if start is None:
@@ -92,7 +106,7 @@ def _drift(stream: tuple | None) -> float | None:
         beats = [h for h in hr[i:j] if h]
         if dt <= 0 or dd <= 0 or not beats:
             return None
-        return statistics.mean(beats) / (dd / dt)
+        return sum(beats) / len(beats) / (dd / dt)
 
     first, second = ratio(start, mid), ratio(mid, len(t) - 1)
     if not first or not second:
@@ -110,21 +124,12 @@ def _regression(points: list[tuple[float, float]]) -> float | None:
     return sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / den if den else None
 
 
-def footing_heat(db: Session, today: date | None = None, fetch_weather: bool = True) -> dict:
-    """Effect of temperature on easy runs, see the module docstring. `fetch_weather`:
-    False = cached weather only (no network call, e.g. level computation)."""
-    today = today or date.today()
-    hr_max = _hr_max(db)
-    if not hr_max:
-        return {"available": False, "reason": "Max HR unknown (can be set in the Analysis tab)."}
-    hr_rest = float(HR_REST)
-    hr_ref = REF_HR_PCT_MAX * hr_max
-
+def _samples(db: Session, today: date, hr_max: float, fetch_weather: bool) -> tuple[list[dict], int]:
+    """Easy runs with their temperature and efficiency gap to the runs of the same weeks ("residual"), and the
+    number of runs left out as too hilly."""
     samples, fetched, skipped = [], 0, 0
     for a in _footings(db, today):
-        gap = _gap_speed(a)
-        climb = (a.total_elevation_gain or 0) / (a.distance_m / 1000)
-        if climb > (MAX_CLIMB_M_PER_KM_WITH_GAP if gap else MAX_CLIMB_M_PER_KM):
+        if (a.total_elevation_gain or 0) / (a.distance_m / 1000) > MAX_CLIMB_M_PER_KM:
             skipped += 1
             continue
         if a.weather_temp_c is None:
@@ -133,9 +138,9 @@ def footing_heat(db: Session, today: date | None = None, fetch_weather: bool = T
             fetched += 1
             if not get_or_fetch_weather(a, db):
                 continue
-        if a.weather_temp_c is None or a.average_heartrate <= hr_rest + 10:
+        if a.weather_temp_c is None or a.average_heartrate <= HR_REST + 10:
             continue
-        speed = gap or a.distance_m / a.moving_time_s
+        speed = a.distance_m / a.moving_time_s * flat_factor(a)
         samples.append({
             "activity_id": a.id,
             "date": a.start_date_local.date(),
@@ -144,30 +149,18 @@ def footing_heat(db: Session, today: date | None = None, fetch_weather: bool = T
             "temp_c": round(a.weather_temp_c, 1),
             "pace_s_km": 1000 / speed,
             "hr": a.average_heartrate,
-            "eff": ref_speed(speed, a.average_heartrate, hr_rest, hr_ref),
+            "eff": ref_speed(speed, a.average_heartrate, float(HR_REST), REF_HR_PCT_MAX * hr_max),
         })
-
-    for s in samples:
-        near = [o["eff"] for o in samples if o is not s and abs((o["date"] - s["date"]).days) <= BASELINE_DAYS]
+    days = [s["date"].toordinal() for s in samples]  # ascending (_footings): the runs of the same weeks are a slice
+    for i, s in enumerate(samples):
+        lo, hi = bisect_left(days, days[i] - BASELINE_DAYS), bisect_right(days, days[i] + BASELINE_DAYS)
+        near = [o["eff"] for o in samples[lo:hi] if o is not s]
         s["residual"] = s["eff"] / statistics.median(near) - 1 if len(near) >= BASELINE_MIN_RUNS else None
-    samples = [s for s in samples if s["residual"] is not None]
-    if len(samples) < MIN_RUNS:
-        return {"available": False, "n": len(samples),
-                "reason": f"{len(samples)} usable easy runs (HR, weather, comparable fitness): {MIN_RUNS} at least."}
+    return [s for s in samples if s["residual"] is not None], skipped
 
-    pace_ref = statistics.median(s["pace_s_km"] for s in samples)
-    hr_typ = statistics.median(s["hr"] for s in samples)
 
-    def pace_delta(r: float) -> float:  # s/km at equal HR (positive: slower)
-        return pace_ref * (1 / (1 + r) - 1)
-
-    def hr_delta(r: float) -> float:  # bpm at equal pace (positive: higher HR)
-        return (hr_typ - hr_rest) * (1 / (1 + r) - 1)
-
-    streams = _drift_streams(db, [s["activity_id"] for s in samples])
-    for s in samples:
-        s["drift_pct"] = _drift(streams.get(s["activity_id"]))
-
+def _bins(samples: list[dict], deltas: Callable[[float], dict]) -> list[dict]:
+    """Median effect per temperature bin (bins of BIN_MIN_RUNS runs at least)."""
     lo = int(min(s["temp_c"] for s in samples) // BIN_C * BIN_C)
     bins = []
     for start in range(lo, int(max(s["temp_c"] for s in samples)) + 1, BIN_C):
@@ -177,32 +170,65 @@ def footing_heat(db: Session, today: date | None = None, fetch_weather: bool = T
         r = statistics.median(s["residual"] for s in group)
         drifts = [s["drift_pct"] for s in group if s["drift_pct"] is not None]
         bins.append({
-            "from_c": start, "to_c": start + BIN_C, "n": len(group),
-            "residual_pct": round(r * 100, 1),
-            "pace_delta_s": round(pace_delta(r), 1), "hr_delta_bpm": round(hr_delta(r), 1),
+            "from_c": start, "to_c": start + BIN_C, "n": len(group), "residual_pct": round(r * 100, 1), **deltas(r),
             "drift_pct": round(statistics.median(drifts), 1) if len(drifts) >= BIN_MIN_RUNS else None,
             "drift_n": len(drifts),
         })
-    if not bins:
-        return {"available": False, "n": len(samples), "reason": "Not enough easy runs per temperature bin."}
+    return bins
 
-    # neutral zone: contiguous bins around the best one, within NEUTRAL_TOLERANCE_PCT
-    top = max(range(len(bins)), key=lambda i: bins[i]["residual_pct"])
-    floor = bins[top]["residual_pct"] - NEUTRAL_TOLERANCE_PCT
-    first = last = top
+
+def _neutral_zone(bins: list[dict]) -> tuple[int, int]:
+    """First and last bin of the neutral zone: contiguous bins around the best one, within NEUTRAL_TOLERANCE_PCT."""
+    first = last = max(range(len(bins)), key=lambda i: bins[i]["residual_pct"])
+    floor = bins[first]["residual_pct"] - NEUTRAL_TOLERANCE_PCT
     while first > 0 and bins[first - 1]["residual_pct"] >= floor and bins[first - 1]["to_c"] == bins[first]["from_c"]:
         first -= 1
     while last < len(bins) - 1 and bins[last + 1]["residual_pct"] >= floor and bins[last + 1]["from_c"] == bins[last]["to_c"]:
         last += 1
-    neutral_from, neutral_to = bins[first]["from_c"], bins[last]["to_c"]
+    return first, last
+
+
+def _slopes(samples: list[dict], bins: list[dict], first: int, last: int) -> tuple[float | None, float | None]:
+    """Efficiency change per °C above and below the neutral zone; None on a side without data."""
+    low, high = bins[first]["from_c"], bins[last]["to_c"]
+    warm = cold = None
+    if last < len(bins) - 1 and any(s["temp_c"] >= high for s in samples):
+        warm = _regression([(s["temp_c"], s["residual"]) for s in samples if s["temp_c"] >= high - BIN_C])
+    if first > 0 and any(s["temp_c"] < low for s in samples):
+        cold = _regression([(s["temp_c"], s["residual"]) for s in samples if s["temp_c"] < low + BIN_C])
+    return warm, cold
+
+
+def footing_heat(db: Session, today: date | None = None, fetch_weather: bool = True) -> dict:
+    """Effect of temperature on easy runs, see the module docstring. `fetch_weather`:
+    False = cached weather only (no network call, e.g. level computation)."""
+    hr_max = _hr_max(db)
+    if not hr_max:
+        return {"available": False, "reason": "Max HR unknown (can be set in the Analysis tab)."}
+    samples, skipped = _samples(db, today or date.today(), hr_max, fetch_weather)
+    if len(samples) < MIN_RUNS:
+        return {"available": False, "n": len(samples),
+                "reason": f"{len(samples)} usable easy runs (HR, weather, comparable fitness): {MIN_RUNS} at least."}
+
+    pace_ref = statistics.median(s["pace_s_km"] for s in samples)
+    hr_typ = statistics.median(s["hr"] for s in samples)
+
+    def deltas(r: float) -> dict:
+        """Efficiency gap as s/km at equal HR (positive: slower) and bpm at equal pace (positive: higher HR)."""
+        loss = 1 / (1 + r) - 1
+        return {"pace_delta_s": round(pace_ref * loss, 1), "hr_delta_bpm": round((hr_typ - HR_REST) * loss, 1)}
+
+    streams = _drift_streams(db, [s["activity_id"] for s in samples])
+    for s in samples:
+        s["drift_pct"] = _drift(streams.get(s["activity_id"]))
+    bins = _bins(samples, deltas)
+    if not bins:
+        return {"available": False, "n": len(samples), "reason": "Not enough easy runs per temperature bin."}
+
+    first, last = _neutral_zone(bins)
     for i, b in enumerate(bins):
         b["neutral"] = first <= i <= last
-    warm_pts = [(s["temp_c"], s["residual"]) for s in samples if s["temp_c"] >= neutral_to - BIN_C]
-    cold_pts = [(s["temp_c"], s["residual"]) for s in samples if s["temp_c"] < neutral_from + BIN_C]
-    hotter = any(s["temp_c"] >= neutral_to for s in samples)
-    colder = any(s["temp_c"] < neutral_from for s in samples)
-    warm = _regression(warm_pts) if last < len(bins) - 1 and hotter else None
-    cold = _regression(cold_pts) if first > 0 and colder else None
+    warm, cold = _slopes(samples, bins, first, last)
     neutral_drift = [b["drift_pct"] for b in bins if b["neutral"] and b["drift_pct"] is not None]
 
     def effect(slope: float | None, sign: int) -> dict | None:
@@ -211,7 +237,7 @@ def footing_heat(db: Session, today: date | None = None, fetch_weather: bool = T
             return None
         r = -sign * slope  # efficiency loss per °C away (fraction)
         return {"pct_per_c": round(r * 100, 2), "pace_s_per_c": round(pace_ref * r, 1),
-                "hr_bpm_per_c": round((hr_typ - hr_rest) * r, 2)}
+                "hr_bpm_per_c": round((hr_typ - HR_REST) * r, 2)}
 
     return {
         "available": True,
@@ -220,15 +246,14 @@ def footing_heat(db: Session, today: date | None = None, fetch_weather: bool = T
         "weeks": HISTORY_WEEKS,
         "pace_ref_s_km": round(pace_ref),
         "hr_typical": round(hr_typ),
-        "neutral": {"from_c": neutral_from, "to_c": neutral_to},
+        "neutral": {"from_c": bins[first]["from_c"], "to_c": bins[last]["to_c"]},
         "neutral_drift_pct": round(statistics.median(neutral_drift), 1) if neutral_drift else None,
         "heat": effect(warm, +1),
         "cold": effect(cold, -1),
         "bins": bins,
         "runs": [{
             "date": s["date"].isoformat(), "name": s["name"], "distance_km": s["distance_km"],
-            "temp_c": s["temp_c"], "residual_pct": round(s["residual"] * 100, 1),
-            "pace_delta_s": round(pace_delta(s["residual"]), 1), "hr_delta_bpm": round(hr_delta(s["residual"]), 1),
+            "temp_c": s["temp_c"], "residual_pct": round(s["residual"] * 100, 1), **deltas(s["residual"]),
             "drift_pct": s["drift_pct"],
         } for s in samples],
     }

@@ -30,3 +30,11 @@ def test_laps_go_to_their_phase_and_a_cut_rep_is_short():
     assert [p["status"] for p in out["phases"]] == ["ok", "ok", "ok", "ok", "ok", "short", "ok"]
     assert out["phases"][2]["done"]["duration_s"] == 180
     assert [s["type"] for s in out["segments"]] == ["warmup", "work", "recovery", "work", "recovery", "work", "cooldown"]
+
+
+def test_recovery_in_metres_gets_an_estimated_duration():
+    """A 150 m recovery is timed at the slow end of the warm-up pace (5:00 /km: 45 s), never "0 min"."""
+    blocks = [THRESHOLD_3X8[0], {"label": "150 m", "reps": 2, "distance_m": 150, "intensity": "repetition",
+                                 "pace_fast_s": 176, "pace_slow_s": 192, "recovery_m": 150}]
+    recovery = next(s for s in planned_steps(blocks) if s["type"] == "recovery")
+    assert recovery["planned"] == {"duration_s": 45, "distance_m": 150}

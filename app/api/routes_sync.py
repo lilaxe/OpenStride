@@ -23,7 +23,7 @@ from app.fitness.activity_types import RUN_TYPES
 from app.fitness.run_type import run_type_info
 from app.garmin.client import GarminAuthError
 from app.imports.service import import_upload
-from app.plan.service import warm_cache_in_background
+from app.plan.saved import follow_all_in_background
 from app.sources import sync_progress
 from app.sources.deadline import deadline as source_deadline
 from app.sources.sync_state import (
@@ -169,7 +169,7 @@ def _sync(db, weeks: int | None) -> dict:
         except Exception as e:
             log.warning("Health data sync failed: %s", e)
             wellness_days = 0
-    warm_cache_in_background()  # fast first display of the plan after the sync
+    follow_all_in_background()  # saved plans updated from the new runs, fast first display of the plan
     plans = db.query(SavedPlan).count()
     return {"synced": count, "wellness_days": wellness_days, "last_sync": last_sync(), "saved_plans": plans}
 

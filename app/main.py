@@ -26,7 +26,7 @@ from app.api.routes_tuning import router as tuning_router
 from app.api.routes_workouts import router as workouts_router
 from app.config import APP_HOST, APP_PORT, BASE_DIR, DATA_DIR, PRIVATE_DIR
 from app.db.database import SessionLocal, engine, init_db
-from app.plan.service import warm_cache_in_background
+from app.plan.saved import follow_all_in_background
 
 WEB_DIR = BASE_DIR / "app" / "web" / "static"
 # The window keeps a disk cache (profile private/webview): without this header, an update
@@ -61,7 +61,7 @@ _backfill_races()
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
-    warm_cache_in_background()  # race times / level / history precomputed for the Plan tab
+    follow_all_in_background()  # race times / level / history precomputed for the Plan tab, saved plans in step
     yield
 
 

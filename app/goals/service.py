@@ -5,7 +5,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from app.db.models import AppSetting, RaceEvent
-from app.goals import races
+from app.goals import courses, races
 from app.goals.modes import DEFAULT_MODE_KEY, MODES, TrainingMode
 
 MODE_SETTING = "training_mode"
@@ -55,8 +55,10 @@ def event_to_dict(e: RaceEvent, today: date | None = None) -> dict:
 
 
 def list_events(db: Session) -> list[dict]:
+    """All races by date; `has_course`: a course file is attached (app.goals.courses)."""
     rows = db.query(RaceEvent).order_by(RaceEvent.event_date).all()
-    return [event_to_dict(e) for e in rows]
+    drawn = courses.with_course(db)
+    return [{**event_to_dict(e), "has_course": e.id in drawn} for e in rows]
 
 
 def upcoming_events(db: Session, limit: int = 3) -> list[dict]:
@@ -115,6 +117,7 @@ def delete_event(db: Session, event_id: int) -> bool:
     e = db.get(RaceEvent, event_id)
     if not e:
         return False
+    courses.delete(db, event_id)  # an id may be used again by a later race
     db.delete(e)
     db.commit()
     return True

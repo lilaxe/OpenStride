@@ -144,8 +144,8 @@ def put_physio_settings(body: PhysioSettings, db: DbSession):
 
 @router.get("/detected-races")
 def get_detected_races(db: DbSession):
-    """Detected races (near-maximal efforts usable as a reference race time)."""
-    return {"races": fitness_cache.fitness_reference(db, date.today()).get("detected", [])}
+    """Detected races (near-maximal efforts usable as a reference race time, only without enough runs with heart rate)."""
+    return {"races": fitness_cache.detected_races(db, date.today())}
 
 
 class RaceExclusion(BaseModel):

@@ -29,7 +29,7 @@ BACKUP_DIR = PRIVATE_DIR / "backup"
 DB_PATH = DATA_DIR / "trainingapp.db"
 AI_CACHE = DATA_DIR / "ai_cache.json"
 # Tables created by the user in the app (order = restore order).
-TABLES = ("race_events", "custom_workouts", "saved_plans", "saved_plan_versions", "app_settings",
+TABLES = ("race_events", "race_courses", "custom_workouts", "saved_plans", "saved_plan_versions", "app_settings",
           "activity_feedback", "strength_log")
 # Settings tied to the sync state: a new database must redo a full sync.
 SYNC_SETTINGS = ("last_sync", "wellness_fields_version")

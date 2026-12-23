@@ -56,6 +56,11 @@ function psdPlural(n, word) {
   return `${n} ${word}${n > 1 ? "s" : ""}`;
 }
 
+// Reps figure of a workout: those on pace, or those run when the plan sets no pace (hill repeats)
+function psdReps(sum) {
+  return sum.paced ? { n: sum.ok, of: sum.paced, label: "on pace" } : { n: sum.matched, of: sum.planned, label: "done" };
+}
+
 function psdSummary(sum) {
   if (!sum) return null;
   if (!sum.planned) {
@@ -141,8 +146,9 @@ function psdRun(run, s) {
   );
   const sum = run.laps_available ? run.summary : null;
   if (sum && sum.planned) {
-    const cls = sum.ok === sum.planned ? "psd-ok" : sum.slow ? "psd-slow" : "";
-    figures.appendChild(psdFigure(`${sum.ok}/${sum.planned}`, `Reps on pace (${sum.done} detected)`, cls));
+    const reps = psdReps(sum);
+    const cls = reps.n === reps.of ? "psd-ok" : sum.slow ? "psd-slow" : "";
+    figures.appendChild(psdFigure(`${reps.n}/${reps.of}`, `Reps ${reps.label} (${sum.done} detected)`, cls));
   }
   if (t && t.at_pace) figures.appendChild(psdFigure(`${t.at_pace.done_km}/${t.at_pace.planned_km} km`, "Km at pace"));
   const climbed = climbRateOf(run.gain_m, run.moving_time_s);
@@ -295,7 +301,7 @@ function psdMetric(sel, date = null, sep = " · ") {
   const short = PSD_METRIC_SHORT[sel.metric] || sel.metric;
   const target = sel.target != null ? ` / ${sel.target} km` : "";
   const span = el("span", "psd-metric", `${sep}${short} ${sel.value} km${target}`);
-  const info = planInfoBubble(psdSelectionInfo(sel, date)); // plan_status.js
+  const info = helpOn(planInfoBubble(psdSelectionInfo(sel, date)), "pp-stage-4"); // plan_status.js
   info.classList.add("psd-ib-wide");
   // wide bubble placed on the screen (position: fixed) next to its icon: it never makes the dialog
   // scroll; above the icon when the room below is short, shifted left at the right edge
@@ -596,12 +602,13 @@ function psdReview(s, date, run, others) {
     k.append(v, el("div", "psd-kpi-label", line));
     kpis.appendChild(k);
   };
-  if (sum && sum.planned) kpi(`${sum.ok}/${sum.planned}`, "", "Reps on pace");
+  const reps = sum && sum.planned ? psdReps(sum) : null;
+  if (reps) kpi(`${reps.n}/${reps.of}`, "", `Reps ${reps.label}`);
   else kpi(run.average_heartrate ? String(Math.round(run.average_heartrate)) : "—", "bpm", "Avg HR");
   kpi(planDuration(run.moving_time_s || 0), "", s.total_s ? `vs ${planDuration(s.total_s)} planned` : "Moving time");
   kpi(String(run.distance_km), "km", s.total_km ? `vs ${s.total_km} km planned` : "Distance");
   const avg = run.distance_km && run.moving_time_s ? run.moving_time_s / run.distance_km : null;
-  const plannedAvg = s.total_s && s.total_km ? s.total_s / s.total_km : null;
+  const plannedAvg = s.total_s && s.total_km && !s.climb && !(reps && !sum.paced) ? s.total_s / s.total_km : null;
   kpi(avg ? psdPace(avg) : "—", "/km", plannedAvg ? `avg pace · vs ${psdPace(plannedAvg)} planned` : "avg pace");
   if (t && t.pace_delta_s != null) {
     const sign = t.pace_delta_s > 0 ? "+" : t.pace_delta_s < 0 ? "−" : "";
@@ -747,7 +754,7 @@ function psdPhaseTable(phases) {
     const name = el("td", "psd-phase-name");
     name.append(el("i", `psd-dot psd-hist-${shades[k].shade || p.type}`), document.createTextNode(p.rep ? `${p.label} – rep ${p.rep}` : p.label));
     const pl = p.planned;
-    const plText = [psdMin(pl.duration_s), pl.distance_m ? psdKm(pl.distance_m) : null,
+    const plText = [pl.duration_s ? psdMin(pl.duration_s) : null, pl.distance_m ? psdKm(pl.distance_m) : null,
       pl.pace_fast_s && p.type === "work" ? `@${psdPace(pl.pace_fast_s)}-${psdPace(pl.pace_slow_s)}` : null].filter(Boolean).join(" · ");
     const d = p.done;
     const doneText = d ? [psdMin(d.duration_s), psdKm(d.distance_m), d.pace_s && p.type !== "recovery" ? `${psdPace(d.pace_s)} /km` : null].filter(Boolean).join(" · ") : "—";
@@ -768,7 +775,10 @@ function psdBanner(s, t, sum, ph) {
   info.classList.add("info-up"); // the banner is near the bottom of the window: the bubble opens above
   head.appendChild(info);
   const parts = [];
-  if (sum && sum.planned) parts.push(`${sum.ok} of ${sum.planned} reps on pace`);
+  if (sum && sum.planned) {
+    const reps = psdReps(sum);
+    parts.push(`${reps.n} of ${reps.of} reps ${reps.label}`);
+  }
   if (t.at_pace) parts.push(`${t.at_pace.done_km} of ${t.at_pace.planned_km} km at pace`);
   if (t.pace_delta_s != null) {
     const v = Math.abs(t.pace_delta_s);

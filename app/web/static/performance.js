@@ -37,28 +37,60 @@ async function loadEstimates() {
   renderEvents();
 }
 
-// second line of an upcoming race: estimated time (and its range), then the experience warnings
-function eventEstimateLines(e) {
-  const data = raceEstimates[e.id];
-  if (!data) return [];
-  const lines = [];
-  const est = data.estimate;
-  if (est && est.finish_only) {
-    lines.push(el("span", "event-estimate", "Estimate: finish (no trail result to time it)"));
-  } else if (est) {
-    const fmt = est.kind === "trail" ? fmtDuration : fmtClock;
-    const cutoff = { comfortable: " · cut-off comfortable", tight: " · cut-off tight", at_risk: " · cut-off at risk" }[est.cutoff_level] || "";
-    const line = el("span", "event-estimate", `Estimate ${fmt(est.mid_s)} (${fmt(est.low_s)} – ${fmt(est.high_s)})${cutoff}`);
-    line.title = est.kind === "trail" ? "From your trail results (km-effort per hour)"
-      : "Today's level over this distance, as the prediction of the Analysis tab";
-    lines.push(line);
+// Kind of a race: runner on a flat line (road), on a ridge (trail), stopwatch (other)
+const RACE_RUNNER = '<circle cx="15" cy="4" r="2"/><path d="M6.5 9.5l4-2.5 3.5 2 2 2.5h3M11 8l-1 5-3.5 4M10 13l3.5 2 1 3.5"/>';
+const RACE_ICONS = {
+  road: `${RACE_RUNNER}<path d="M3 21.5h18"/>`,
+  trail: `${RACE_RUNNER}<path d="M2 21.5l5-3 4 2.5 5.5-1.5L22 15"/>`,
+  other: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M10 2.5h4"/>',
+};
+const RACE_KIND = { road: "Road race", trail: "Trail race", other: "Other race" };
+const RACE_PRIORITY = { A: "Main goal: full peak and taper", B: "Secondary: short taper", C: "Run as a workout: no taper" };
+
+function raceIcon(e) {
+  const kind = RACE_ICONS[e.kind] ? e.kind : "road";
+  const box = el("span", `race-ico prio-${e.priority || "none"}`);
+  box.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${RACE_ICONS[kind]}</svg>`;
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", RACE_KIND[kind]);
+  box.title = RACE_KIND[kind];
+  return box;
+}
+
+function racePriority(e) {
+  const badge = el("span", `event-badge prio-${e.priority || "none"}`, e.priority || "");
+  badge.title = RACE_PRIORITY[e.priority] || "";
+  badge.hidden = !e.priority;
+  return badge;
+}
+
+function raceDate(e) {
+  return new Date(`${e.event_date}T00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+function raceWhen(e) {
+  if (e.days_left < 0) return e.status === "done" ? "done" : "past";
+  return e.days_left === 0 ? "today" : e.days_left === 1 ? "tomorrow" : `in ${e.days_left} days`;
+}
+
+// estimated time of an upcoming race at the right of its row, with a cut-off alert; the range is in the tooltip
+// and on the page of the race
+function raceEstimate(e) {
+  const est = (raceEstimates[e.id] || {}).estimate;
+  if (!est || e.days_left < 0) return null;
+  const box = el("div", "race-est");
+  if (est.finish_only) {
+    box.append(el("strong", null, "Finish"), el("span", "race-line", "no trail result to time it"));
+    return box;
   }
-  if (data.warnings.length) { // bubbles as the Plan warnings (ui_states.js)
-    const box = el("span", "plan-advice-bubbles event-warnings");
-    data.warnings.forEach((w) => box.appendChild(adviceBubble(w)));
-    lines.push(box);
-  }
-  return lines;
+  const fmt = est.kind === "trail" ? fmtDuration : fmtClock;
+  box.title = est.kind === "trail" ? "Estimated time, from your trail results (km-effort per hour)"
+    : "Estimated time: today's level over this distance, as the prediction of the Analysis tab";
+  box.title += `. Range: ${fmt(est.low_s)} – ${fmt(est.high_s)}`;
+  const cutoff = { comfortable: "cut-off comfortable", tight: "cut-off tight", at_risk: "cut-off at risk" }[est.cutoff_level];
+  if (cutoff) box.append(el("span", `race-line race-cutoff-${est.cutoff_level}`, cutoff));
+  box.append(el("strong", null, fmt(est.mid_s)));
+  return box;
 }
 
 let eventsPastOpen = false; // past races expanded (kept from one render to the next)
@@ -76,6 +108,7 @@ function renderEvents() {
   const upcoming = goalsState.events.filter((e) => e.days_left >= 0).sort((a, b) => a.days_left - b.days_left);
   const past = goalsState.events.filter((e) => e.days_left < 0).sort((a, b) => b.days_left - a.days_left);
   if (!upcoming.length) list.appendChild(el("li", "event-empty", "No upcoming race."));
+  else list.appendChild(el("li", "race-group", `Upcoming (${upcoming.length})`));
   upcoming.forEach((e) => list.appendChild(eventItem(e)));
   if (past.length) {
     const details = el("details");
@@ -89,46 +122,54 @@ function renderEvents() {
   }
 }
 
-const EVENT_KIND_LABEL = { road: "Road", trail: "Trail", other: "Other" };
+function raceButton(className, text, title, onClick) {
+  const b = el("button", `wk-secondary ${className}`, text);
+  b.type = "button";
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.addEventListener("click", (ev) => { ev.stopPropagation(); onClick(); });
+  return b;
+}
 
+// One race: icon of its kind, name and date, figures, estimated time; a click opens its page (race_course.js)
 function eventItem(e) {
-  const li = el("li", "event-item" + (e.days_left < 0 ? " past" : ""));
-  const when = e.days_left < 0 ? (e.status === "done" ? "done" : "past") : e.days_left === 0 ? "today" : `in ${e.days_left} d`;
-  const details = [when];
-  if (e.distance_km) details.push(fmtKm(e.distance_km));
-  if (e.elevation_gain_m != null) details.push(`${fmtElevation(e.elevation_gain_m)} D+`);
-  if (e.kind === "trail" && e.km_effort) details.push(`${e.km_effort} km-effort`);
-  if (e.target_kind === "finish") details.push("finish");
-  if (e.cutoff_h) details.push(`cut-off ${e.cutoff_h} h`);
-  if (e.target) details.push(e.target);
-  if (!e.in_plan_range) details.push("beyond the plan range (170 km, 10,000 m D+)");
-  if (e.priority) {
-    const prio = el("span", `event-badge prio-${e.priority}`, e.priority);
-    prio.title = { A: "Main goal: full peak and taper", B: "Secondary: short taper", C: "Run as a workout: no taper" }[e.priority];
-    li.appendChild(prio);
+  const li = el("li", "race-row" + (e.days_left < 0 ? " past" : ""));
+  const figures = [];
+  if (e.distance_km) figures.push(fmtKm(e.distance_km));
+  if (e.elevation_gain_m != null) figures.push(`${fmtElevation(e.elevation_gain_m)} D+`);
+  if (e.kind === "trail" && e.km_effort) figures.push(`${e.km_effort} km-effort`);
+  if (e.cutoff_h) figures.push(`cut-off ${fmtDuration(e.cutoff_h * 3600)}`);
+  if (e.target || e.target_kind === "finish") figures.push(`goal: ${e.target || "finish"}`);
+  if (!e.in_plan_range) figures.push("beyond the plan range (170 km, 10,000 m D+)");
+
+  const main = el("div", "race-main");
+  const line = el("div", "race-head");
+  const name = el("button", "race-name", e.name);
+  name.type = "button";
+  name.title = "Open the page of the race";
+  line.append(name, racePriority(e));
+  main.append(line, el("div", "race-line", `${raceDate(e)} · ${raceWhen(e)}`), el("div", "race-figures", figures.join(" · ")));
+
+  const actions = el("div", "race-actions");
+  actions.append(
+    raceButton("race-map-btn", e.has_course ? "Course" : "+ Course", e.has_course ? "See the course on the map" : "Add a course file (.gpx...)", () => racePageOpen(e)),
+    raceButton("event-edit", "✎", "Edit", () => eventFormFill(e)),
+    raceButton("event-del", "×", "Delete", async () => {
+      await fetch(`/api/goals/events/${e.id}`, { method: "DELETE" });
+      if (eventEditId === e.id) eventFormReset();
+      markCoachStale();
+      await loadGoals();
+      loadCalendar();
+    }));
+  const est = raceEstimate(e);
+  li.append(raceIcon(e), main, ...(est ? [est] : []), actions);
+  const warnings = e.days_left >= 0 ? (raceEstimates[e.id] || {}).warnings || [] : [];
+  if (warnings.length) { // rows as the Plan warnings (ui_states.js)
+    const box = el("div", "advice-list event-warnings");
+    warnings.forEach((w) => box.appendChild(adviceRow({ text: w })));
+    li.append(box);
   }
-  li.appendChild(el("strong", null, e.name));
-  if (e.kind && e.kind !== "road") li.appendChild(el("span", "event-badge", EVENT_KIND_LABEL[e.kind]));
-  // date on the line of the name; the figures on a line of their own, smaller, under it
-  li.appendChild(el("span", "event-date", new Date(e.event_date + "T00:00").toLocaleDateString("en-GB")));
-  const edit = el("button", "event-edit", "✎");
-  edit.type = "button";
-  edit.title = "Edit";
-  edit.addEventListener("click", () => eventFormFill(e));
-  li.appendChild(edit);
-  const del = el("button", "event-del", "×");
-  del.type = "button";
-  del.title = "Delete";
-  del.addEventListener("click", async () => {
-    await fetch(`/api/goals/events/${e.id}`, { method: "DELETE" });
-    if (eventEditId === e.id) eventFormReset();
-    markCoachStale();
-    await loadGoals();
-    loadCalendar();
-  });
-  li.appendChild(del);
-  li.appendChild(el("span", "event-meta", details.join(" · ")));
-  if (e.days_left >= 0) li.append(...eventEstimateLines(e));
+  li.addEventListener("click", () => racePageOpen(e));
   return li;
 }
 
@@ -148,7 +189,11 @@ function eventFormFill(e) {
   eventField("cutoff").value = e.cutoff_h ?? "";
   eventField("finish").checked = e.target_kind === "finish";
   eventField("submit").textContent = "Save";
+  eventField("fold-title").textContent = `Edit ${e.name}`;
   eventField("cancel").hidden = false;
+  eventCourseNote("");
+  eventField("fold").open = true;
+  eventField("form").scrollIntoView({ block: "nearest" });
   eventField("error").hidden = true;
   eventField("name").focus();
 }
@@ -156,10 +201,37 @@ function eventFormFill(e) {
 function eventFormReset() {
   eventEditId = null;
   eventField("form").reset();
-  eventField("submit").textContent = "Add";
+  eventField("submit").textContent = "Add the race";
+  eventField("fold-title").textContent = "Add a race";
+  eventField("fold").open = false;
+  eventCourseNote("");
   eventField("cancel").hidden = true;
   eventField("error").hidden = true;
 }
+
+function eventCourseNote(text) {
+  eventField("course-note").textContent = text;
+  eventField("course-note").hidden = !text;
+}
+
+// Course file chosen in the form: its figures fill the fields left empty
+eventField("course").addEventListener("change", async () => {
+  const file = eventField("course").files[0];
+  eventCourseNote("");
+  if (!file) return;
+  const res = await fetch(`/api/goals/course/read?filename=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
+  const read = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    eventField("course").value = "";
+    eventCourseNote(`File not used: ${typeof read.detail === "string" ? read.detail : res.status}.`);
+    return;
+  }
+  [["distance", read.distance_km], ["gain", read.elevation_gain_m], ["loss", read.elevation_loss_m]].forEach(([id, v]) => {
+    if (v != null && eventField(id).value === "") eventField(id).value = v;
+  });
+  eventCourseNote(`Read in the file: ${fmtKm(read.distance_km)}`
+    + (read.elevation_gain_m == null ? ", no altitude" : `, ${fmtElevation(read.elevation_gain_m)} D+, ${fmtElevation(read.elevation_loss_m)} D−`));
+});
 
 function eventNumber(id) {
   const v = eventField(id).value;
@@ -310,6 +382,7 @@ function renderCalendar(data) {
     const extra = (byDay[iso] || []).length - 3;
     if (extra > 0) cell.appendChild(el("span", "cal-more", `+${extra}`));
     cell.addEventListener("click", () => {
+      document.getElementById("event-fold").open = true;
       document.getElementById("event-date").value = iso;
       document.getElementById("event-name").focus();
     });
@@ -366,8 +439,15 @@ document.getElementById("event-form").addEventListener("submit", async (e) => {
     eventField("error").hidden = false;
     return;
   }
+  const file = eventField("course").files[0];
+  let courseError = "";
+  if (file) await raceSendFile(await res.json(), file, (text) => { courseError = text; }); // race_course.js
   markCoachStale();
   eventFormReset();
+  if (courseError) { // the race is saved, its course is not: said under the list
+    eventField("fold").open = true;
+    eventCourseNote(courseError);
+  }
   await loadGoals();
   loadCalendar();
 });

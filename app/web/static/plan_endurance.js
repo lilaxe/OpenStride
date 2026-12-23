@@ -1,7 +1,8 @@
 // "Estimated endurance capability" field of the new plan: share of MAS sustainable today over the race
 // distance (app/fitness/endurance.py). Predicted by the server from the last weeks
-// (volume, longest run); set by hand, it serves as the plan basis: starting race
-// pace (current MAS × this share) and volume dosage. Frozen when the plan is saved.
+// (volume, longest run, HR drift: same value as the Analysis tab); set by hand, it serves as the plan basis: starting race
+// pace (current MAS × this share) and volume dosage. Set by hand, it stays as set once
+// the plan is saved; otherwise the saved plan follows it.
 
 let planEnduranceManual = ""; // "": predicted value; otherwise set % ("78.5")
 

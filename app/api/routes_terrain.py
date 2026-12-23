@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.api.deps import DbSession
+from app.plan.urban import climb_means
 from app.terrain import store
 from app.terrain.profile import MEANS, MEANS_LABELS, default_profile, is_default
 
@@ -16,7 +17,8 @@ class TerrainBody(BaseModel):
 
 def _view(profile: dict) -> dict:
     return {"profile": profile, "default": default_profile(), "is_default": is_default(profile),
-            "means": [{"key": m, "label": MEANS_LABELS[m]} for m in MEANS]}
+            "means": [{"key": m, "label": MEANS_LABELS[m]} for m in MEANS],
+            "climb_means": climb_means(profile)}
 
 
 @router.get("")

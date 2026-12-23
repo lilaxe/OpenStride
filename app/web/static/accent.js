@@ -2,6 +2,7 @@
 // - Theme: the surfaces (Dark glass, Light paper, Dark paper), data-theme attribute on <html> (style.css);
 // - Colours: the colour sets of that theme, data-accent attribute (interface accent) and data colours
 //   (sports, chart intensities).
+// - Info bubbles: Short (essentials on hover, details on click) or Full (everything on hover), tooltip.js.
 // Then the tabs are redrawn. Choices kept as local preferences, read from the <head> (no flash):
 // "theme-mode", and one colour set per theme (see MODES in colors.js).
 
@@ -21,14 +22,6 @@ function themeStore(key, value) {
     localStorage.setItem(key, value);
   } catch (e) {
     /* storage unavailable: choice kept for this session only */
-  }
-}
-
-function themeStored(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch (e) {
-    return null;
   }
 }
 
@@ -88,6 +81,17 @@ function themeRenderPicker() {
   pop.appendChild(el("span", "accent-pop-title", "Colours"));
   Object.entries(THEMES).filter(([, t]) => t.mode === mode).forEach(([k, t]) => {
     pop.appendChild(themeSwatch("accent-swatch", t.label, t.hint, [t.accent, t.blue, t.violet], k === key, () => applyTheme(k)));
+  });
+  // ⓘ bubbles: essentials on hover (click for details) or everything on hover (tooltip.js)
+  pop.appendChild(el("span", "accent-pop-title", "Info bubbles"));
+  const level = ibLevel();
+  [["short", "Short", "Essentials on hover; click the ⓘ for the details"],
+    ["full", "Full", "Every detail on hover"]].forEach(([k, label, hint]) => {
+    const b = themeSwatch("accent-swatch accent-ib", label, hint, [], k === level, () => {
+      ibSetLevel(k);
+      themeRenderPicker();
+    });
+    pop.appendChild(b);
   });
 }
 

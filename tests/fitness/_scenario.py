@@ -68,6 +68,7 @@ def shape(value):
 
 
 def compute() -> dict:
+    from app.fitness import cache
     from app.fitness.daily_load import daily_loads
     from app.fitness.form_curve import form_curve
     from app.fitness.cache import fitness_reference, level_series  # same heat correction as current_level
@@ -90,6 +91,10 @@ def compute() -> dict:
         out["level_by_day"] = [fitness_reference(db, d).get("vdot") for d in ends]
         out["prediction"] = predict_races(db, TODAY)
         out["training_week"] = training_week_facts(db, TODAY)
+        db.query(Activity).filter(Activity.workout_type.isnot(1)).update({"average_heartrate": None})
+        db.commit()
+        cache.invalidate()
+        out["race_level"] = fitness_reference(db, TODAY)
         return out
     finally:
         db.close()

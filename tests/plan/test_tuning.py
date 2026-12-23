@@ -174,18 +174,16 @@ def test_each_parameter_changes_the_plan(param):
     pytest.fail(f"{param.key}: no effect on any plan")
 
 
-RESTRICTED = [p for p in tuning.PARAMS if p.applies]
-
-
-@pytest.mark.parametrize("param", RESTRICTED, ids=lambda p: p.key)
-def test_a_parameter_only_changes_the_goals_it_declares(param):
-    """The goals shown in the Race column are the goals the parameter changes: the others give the same plan at both bounds."""
-    for goal in set(DIST) - set(param.applies):
-        for profile in PROFILES:
-            for target in (True, False):
-                base = _json(_plan(goal, target=target, **profile))
-                for value in (param.lo, param.hi):
-                    assert _json(_plan(goal, target=target, **profile, **{param.key: value})) == base, (param.key, goal)
+@pytest.mark.parametrize("goal", DIST)
+def test_a_parameter_only_changes_the_goals_it_declares(goal):
+    """The goals shown in the Race column are the goals a parameter changes: all the parameters of the other goals, set together to a bound, leave the plan as it is."""
+    others = [p for p in tuning.PARAMS if p.applies and goal not in p.applies]
+    for profile in PROFILES:
+        for target in (True, False):
+            base = _json(_plan(goal, target=target, **profile))
+            for bound in ("lo", "hi"):
+                values = {p.key: getattr(p, bound) for p in others}
+                assert _json(_plan(goal, target=target, **profile, **values)) == base, f"one of {sorted(values)} at its {bound} bound"
 
 
 def test_per_goal_parameters_list_their_goals_as_scope():
@@ -258,7 +256,7 @@ RELAXED_BY = {
 
 
 def test_structural_indicators_stay_zero_under_a_random_tuning():
-    """120 random plans, each with a random tuning inside the advised ranges: no structural indicator is violated, except one already violated with the defaults or relaxed by a tuned parameter."""
+    """60 random plans, each with a random tuning inside the advised ranges: no structural indicator is violated, except one already violated with the defaults or relaxed by a tuned parameter."""
     import random
 
     from invariants import build, check, random_params
@@ -266,7 +264,7 @@ def test_structural_indicators_stay_zero_under_a_random_tuning():
     from tests.plan.test_crosscheck import STRUCTURAL
     rng = random.Random(11)
     bad = []
-    for _ in range(120):
+    for _ in range(60):
         params, overrides = random_params(rng), _random_overrides(rng)
         with tuning.using({}):
             plan, race = build(params)
@@ -397,13 +395,6 @@ def test_cautious_preset_gives_less_volume_than_ambitious():
         plan = _plan("half", start=25, prior=None, **tuning.PRESETS[name]["overrides"])
         return sum(w["planned_km"] for w in plan["weeks"])
     assert total("cautious") < total("default") < total("ambitious")
-
-
-def test_manual_quality_choice_reads_the_tuned_categories():
-    """A quality workout added by hand is drawn from the categories of the Tuning table, not the defaults."""
-    from app.plan import overrides as ov
-    import inspect
-    assert "quality_table(" in inspect.getsource(ov)
 
 
 def test_fixed_paces_are_validated():

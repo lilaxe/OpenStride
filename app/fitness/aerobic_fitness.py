@@ -38,6 +38,7 @@ from app.fitness.activity_types import (
     WORKOUT_TYPE_RACE,
     is_trail,
 )
+from app.fitness.elevation import gain_loss
 from app.fitness.training_status import _auto_hr_max
 from app.fitness.vdot import compute_vdot, fmt_pace_s, vdot_from_mas, mas_kmh
 
@@ -49,10 +50,9 @@ MIN_DURATION_S = 30 * 60
 # it is no longer endurance (cardiac drift, threshold).
 MIN_HR_PCT_MAX = 0.65
 MAX_HR_PCT_MAX = 0.82
-# Elevation gain: without grade-adjusted pace (GAP), a hilly run distorts the
-# HR / pace ratio; with GAP (Garmin), a little more relief is tolerated.
-MAX_ELEVATION_M_PER_KM = 12
-MAX_ELEVATION_M_PER_KM_WITH_GAP = 25
+# Elevation gain: the pace is adjusted to flat by the application (flat_factor); beyond, a hilly run
+# distorts the HR / pace ratio too much.
+MAX_ELEVATION_M_PER_KM = 25
 # Steadiness: coefficient of variation of speed over 60 s slices (cached stream
 # only, never an API call). Steady easy run ~0.03-0.10; intervals/tempo > 0.15.
 CV_SEGMENT_S = 60
@@ -127,9 +127,8 @@ INTERVAL_STOP_MS = 1.0
 INTERVAL_MIN_BLOCK_SEGMENTS = 2
 INTERVAL_MIN_FAST_BLOCKS = 3
 INTERVAL_MIN_CONTRAST = 1.12
-# Race time adjusted to flat: grade-adjusted pace from the source (Garmin) if it exists, otherwise
-# estimated cost of relief: each metre of climb costs ~3.3 m of flat, each metre of descent
-# gives back ~1.8 (gentle slopes, order of magnitude of GAP models such as Minetti / Strava). Without
+# Pace adjusted to flat by the application (never the adjusted pace of the source), from the estimated cost of
+# relief: each metre of climb costs ~3.3 m of flat, each metre of descent gives back ~1.8 (gentle slopes, order of magnitude of GAP models such as Minetti / Strava). Without
 # known descent: loop course (descent = climb). The first ELEVATION_NOISE_M_PER_KM of
 # climb and descent are ignored (barometer / GPS noise on a flat course, which would always
 # inflate the corrected time). Correction bounded (road relief).
@@ -408,15 +407,6 @@ def _road_runs(db: Session, since: date, until: date) -> list[Activity]:
     return [a for a in rows if not is_trail(a)]
 
 
-def _gap_speed(activity: Activity) -> float | None:
-    """Grade-adjusted pace (m/s) when the source provides it (Garmin)."""
-    try:
-        value = json.loads(activity.raw_json or "{}").get("avgGradeAdjustedSpeed")
-    except (ValueError, AttributeError):
-        return None
-    return value if value and value > 0 else None
-
-
 def _endurance_sample(a: Activity, db: Session, hr_max: float, hr_rest: float,
                       heat: dict | None = None) -> _Sample | None:
     """Run kept for efficiency (see criteria at the top of the module), None otherwise."""
@@ -425,48 +415,39 @@ def _endurance_sample(a: Activity, db: Session, hr_max: float, hr_rest: float,
         return None
     if not MIN_HR_PCT_MAX * hr_max <= hr <= MAX_HR_PCT_MAX * hr_max:
         return None
-    gap = _gap_speed(a)
-    climb = (a.total_elevation_gain or 0) / (a.distance_m / 1000)
-    if climb > (MAX_ELEVATION_M_PER_KM_WITH_GAP if gap else MAX_ELEVATION_M_PER_KM):
+    if (a.total_elevation_gain or 0) / (a.distance_m / 1000) > MAX_ELEVATION_M_PER_KM:
         return None
     streams = _streams(db, a.id)
     if streams:
         cv = speed_cv(streams[0], streams[1])
         if cv is not None and cv > MAX_SPEED_CV:
             return None
-    speed = gap or a.distance_m / a.moving_time_s
+    speed = a.distance_m / a.moving_time_s * flat_factor(a, db)
     v = heat_corrected(ref_speed(speed, hr, hr_rest, REF_HR_PCT_MAX * hr_max), a.weather_temp_c, heat)
     return _Sample(a.start_date_local.date(), v)
 
 
-def flat_factor(a: Activity) -> float:
-    """Ratio of run time / flat-equivalent time of the run (see CLIMB_COST_M)."""
-    gap = _gap_speed(a)
-    speed = a.distance_m / a.moving_time_s if a.moving_time_s else None
-    if gap and speed:
-        factor = gap / speed
-    else:
-        up = a.total_elevation_gain or 0.0
-        try:
-            down = json.loads(a.raw_json or "{}").get("elevationLoss")
-        except (ValueError, AttributeError):
-            down = None
-        down = up if down is None else down
-        noise = ELEVATION_NOISE_M_PER_KM * a.distance_m / 1000
-        up, down = max(up - noise, 0.0), max(down - noise, 0.0)
-        factor = 1 + (CLIMB_COST_M * up - DESCENT_GAIN_M * down) / a.distance_m
+def flat_factor(a: Activity, db: Session | None = None) -> float:
+    """Ratio of run time / flat-equivalent time of the run (see CLIMB_COST_M), computed by the application only: climb and
+    descent from the stored altitude stream (with `db`), otherwise the measured D+ and a loop course (descent = climb).
+    The adjusted pace of the source (Garmin) is never used."""
+    row = db.get(ActivityStream, a.id) if db else None
+    measured = gain_loss(json.loads(row.altitude_json)) if row and row.altitude_json else None
+    up, down = measured or (a.total_elevation_gain or 0.0,) * 2
+    noise = ELEVATION_NOISE_M_PER_KM * a.distance_m / 1000
+    up, down = max(up - noise, 0.0), max(down - noise, 0.0)
     lo, hi = FLAT_FACTOR_RANGE
-    return min(max(factor, lo), hi)
+    return min(max(1 + (CLIMB_COST_M * up - DESCENT_GAIN_M * down) / a.distance_m, lo), hi)
 
 
 def _efforts(a: Activity, db: Session, distances: tuple[float, ...]) -> list[_Effort]:
     """Best segments of the run over each distance (cached stream), otherwise the whole
     run if it is (almost) the distance."""
     km = a.distance_m / 1000
-    if (a.total_elevation_gain or 0) / km > MAX_ELEVATION_M_PER_KM_WITH_GAP:
+    if (a.total_elevation_gain or 0) / km > MAX_ELEVATION_M_PER_KM:
         return []
     streams = _streams(db, a.id)
-    flat = flat_factor(a)
+    flat = flat_factor(a, db)
     out = []
     for target in distances:
         if km < target * MIN_DISTANCE_RATIO:

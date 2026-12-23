@@ -48,7 +48,8 @@ def _loaded(weeks):
 def test_lesson_1_weekly_vertical_is_regular_and_reaches_the_specific_target(replay):
     """Every loaded week of the specific block targets at least 60 % of the race D+ (the case: median 880 m a week,
     19 %), the base median is above the case's, the weekly D+ never jumps more than 25 % above the best of the three
-    previous weeks, and the terrain gap (Paris) is stated with its substitutes instead of being hidden."""
+    previous weeks. The terrain (Paris) places 73 % of the specific D+ with the usual workouts: the climbing sessions
+    the plan adds bring it above the 80 % advised, and the D+ still missing is stated."""
     weeks = replay["plan"]["weeks"]
     spec = _loaded(_specific(weeks))
     assert spec and all(w["vertical"]["gain_m"] >= 0.6 * RACE_GAIN_M for w in spec)
@@ -58,8 +59,9 @@ def test_lesson_1_weekly_vertical_is_regular_and_reaches_the_specific_target(rep
     for i, g in enumerate(gains[1:], start=1):
         assert g <= 1.25 * max(gains[max(0, i - 3):i])
     cov = replay["coverage"]
-    assert cov["alert"].startswith("Specific block") and len(cov["substitutes"]) == 3
-    assert "shock weekend" in cov["substitutes"][0]
+    block = next(b for b in cov["blocks"] if b["phase"] == "specific")
+    assert 0.8 <= block["coverage"] < 1 and "alert" not in cov
+    assert block["missing_per_week_m"] > 0
 
 
 # --- Lesson 2: road quality in the specific window -> phase content of the trail goal ------------------------------

@@ -87,15 +87,20 @@ def test_form_curve_state(scenario):
                for prev, p in zip(form["series"], form["series"][1:], strict=False))
 
 
-def test_level_comes_from_the_reference_race(scenario):
-    """The level comes from the reference race (10 km in 45:00), with high confidence and a consistent MAS."""
+def test_level_is_read_on_the_last_runs(scenario):
+    """The level comes from the last 30 runs with a heart rate, with a consistent MAS; no race sets it."""
     level = scenario["level"]
-    expected = vdot.compute_vdot(RACE_KM, RACE_S)
-    assert level["fitness"]["race_vdot"] == pytest.approx(expected, abs=0.3)
-    assert level["raw_vdot"] == pytest.approx(expected, abs=1.5)
-    assert level["fitness"]["detected"][0]["role"] == "reference"
-    assert level["fitness"]["confidence"] == "high"
+    assert level["fitness"]["runs"]["runs_used"] == 30 and level["fitness"]["method"] == "last 30 runs"
+    assert level["raw_vdot"] == pytest.approx(vdot.vdot_from_mas(level["fitness"]["runs"]["mas"]), abs=0.1)
     assert level["mas"] == pytest.approx(vdot.mas_kmh(level["vdot"]), abs=0.1)
+
+
+def test_without_heart_rate_the_level_comes_from_the_reference_race(scenario):
+    """Runs without heart rate: the level comes from the reference race (10 km in 45:00), found among the races."""
+    fitness = scenario["race_level"]
+    assert fitness["runs"] is None
+    assert fitness["vdot"] == pytest.approx(vdot.compute_vdot(RACE_KM, RACE_S), abs=1.5)
+    assert fitness["detected"][0]["role"] == "reference"
 
 
 def test_level_curve_matches_the_level_of_each_day(scenario):
@@ -103,9 +108,9 @@ def test_level_curve_matches_the_level_of_each_day(scenario):
     day alone; MAS and Léger VO2max follow the VDOT; today's point is today's level."""
     raw, curve, by_day = scenario["level_series_raw"], scenario["level_history"], scenario["level_by_day"]
     assert raw == [v and round(v, 1) for v in by_day]
-    assert any(p is None for p in curve) and curve[-1] is not None  # no level before the reference race
+    assert any(p is None for p in curve) and curve[-1] is not None  # no level before the first runs
     factor = scenario["level"]["vdot"] / scenario["level"]["raw_vdot"]  # calibration, applied to the whole curve
-    assert [p and p["vdot"] for p in curve] == [v and pytest.approx(v * factor, abs=0.06) for v in raw]
+    assert [p and p["vdot"] for p in curve] == [v and pytest.approx(v * factor, abs=0.11) for v in raw]
     last = curve[-1]
     assert last["vdot"] == scenario["level"]["vdot"]
     assert last["mas"] == pytest.approx(vdot.mas_kmh(last["vdot"]), abs=0.1)
@@ -113,7 +118,7 @@ def test_level_curve_matches_the_level_of_each_day(scenario):
 
 
 def test_prediction_ordered_and_coherent(scenario):
-    """Race predictions grow with the distance, low <= middle <= high, and the 10 km prediction stays close to the real race time."""
+    """Race predictions grow with the distance, low <= middle <= high, and the 10 km prediction stays in the order of the real race time."""
     pred = scenario["prediction"]
     assert pred["available"] and pred["weekly_km"] > 0 and pred["longest_km"] == 16.0
     races = {r["key"]: r for r in pred["races"]}
@@ -122,8 +127,16 @@ def test_prediction_ordered_and_coherent(scenario):
         assert r["low_s"] <= r["mid_s"] <= r["high_s"]
     mids = [races[k]["mid_s"] for k in ("5k", "10k", "half", "marathon")]
     assert mids == sorted(mids)
-    # the 10 km prediction stays close to the race run 3 weeks ago (45:00)
-    assert races["10k"]["mid_s"] == pytest.approx(RACE_S, rel=0.06)
+    # read on easy runs, more cautious than the race run 3 weeks ago (45:00)
+    assert races["10k"]["mid_s"] == pytest.approx(RACE_S, rel=0.15)
+
+
+def test_prediction_says_what_the_level_was_read_on(scenario):
+    """The prediction gives the runs read, their MAS range around the estimate and the days since the last run."""
+    pred, runs = scenario["prediction"], scenario["prediction"]["runs"]
+    assert 5 <= runs["runs_used"] <= 30 and runs["idle_days"] == 11
+    assert pred["mas_low"] < pred["mas"] <= pred["mas_high"]
+    assert pred["confidence"] == "high"
 
 
 def test_training_week_without_plan(scenario):

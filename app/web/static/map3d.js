@@ -75,7 +75,7 @@ function map3dBasePaint(base) {
 const MAP3D_LINE = { "line-join": "round", "line-cap": "round" };
 const map3dWidth = (z6, z11, z15) => ["interpolate", ["linear"], ["zoom"], 6, z6, 11, z11, 15, z15];
 
-function map3dStyle(key) {
+function map3dStyle(key, tracks = map3dTracks) {
   const base = MAP3D_BASES[key];
   const winter = Boolean(base.pistes);
   const sources = {
@@ -84,7 +84,7 @@ function map3dStyle(key) {
     dem: { type: "raster-dem", tiles: [map3dTileUrl("dem")], tileSize: 256, maxzoom: 15, encoding: "terrarium",
       attribution: "Elevation: Mapzen Terrarium (AWS open data)" },
     shade: { type: "raster-dem", tiles: [map3dTileUrl("dem")], tileSize: 256, maxzoom: 15, encoding: "terrarium" },
-    tracks: { type: "geojson", data: map3dTracks },
+    tracks: { type: "geojson", data: tracks },
   };
   const layers = [
     { id: "base", type: "raster", source: "base", paint: map3dBasePaint(base) },
@@ -118,6 +118,10 @@ function map3dStyle(key) {
 
 // Background picker, as a map control (stays on the map in fullscreen)
 class Map3dBaseControl {
+  constructor(onChange) {
+    this.onChange = onChange;
+  }
+
   onAdd() {
     const box = document.createElement("div");
     box.className = "maplibregl-ctrl map3d-base";
@@ -127,7 +131,7 @@ class Map3dBaseControl {
     select.value = map3dBaseKey();
     select.addEventListener("change", () => {
       localStorage.setItem("map3d-base", select.value);
-      map3dApplyStyle();
+      this.onChange();
     });
     box.appendChild(select);
     return box;
@@ -173,10 +177,11 @@ function map3dShiftRotate(m) {
   }, true);
 }
 
-function map3dCreate() {
+// Also the map of a race course (race_course.js); `onBase`: another background was chosen
+function map3dCreate(container, tracks, onBase) {
   const m = new maplibregl.Map({
-    container: "recent-map-3d",
-    style: map3dStyle(map3dBaseKey()),
+    container,
+    style: map3dStyle(map3dBaseKey(), tracks),
     center: [2.4, 46.6],
     zoom: 4,
     pitch: MAP3D_PITCH,
@@ -187,12 +192,11 @@ function map3dCreate() {
     centerClampedToGround: false, // the centre keeps the height given by map3dFit (no slide after the move)
   });
   m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
-  m.addControl(new Map3dBaseControl(), "top-left");
+  m.addControl(new Map3dBaseControl(onBase), "top-left");
   m.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
   m.addControl(new Map3dHintControl(), "bottom-left");
   map3dShiftRotate(m);
-  m.on("movestart", (e) => { if (e.originalEvent) map3dFit.token = (map3dFit.token || 0) + 1; }); // see map3dFit
-  map3dBindTracks(m);
+  m.on("movestart", (e) => { if (e.originalEvent) m.fitToken = (m.fitToken || 0) + 1; }); // see map3dFit
   return m;
 }
 
@@ -238,39 +242,38 @@ function map3dBounds() {
 // The centre is then raised to its ground height (else the camera aims at sea level, below the relief: the
 // track sits 2-3 km towards the top of the view in the mountains). That height is only known once the relief
 // of the destination is loaded, and easeTo ignores it (MapLibre 5): a short jumpTo tween when the map is idle.
-function map3dFit(duration = 900) {
-  const b = map3dBounds();
-  if (!map3d || !b) return;
-  const top = map3d.cameraForBounds(b, { padding: 40, bearing: map3d.getBearing() });
+function map3dFit(duration = 900, m = map3d, b = map3dBounds(), lift = -0.4) {
+  if (!m || !b) return;
+  const top = m.cameraForBounds(b, { padding: 40, bearing: m.getBearing() });
   if (!top) return;
   const center = [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2];
-  const pitch = map3d.getPitch() < 20 ? MAP3D_PITCH : map3d.getPitch();
-  const token = (map3dFit.token = (map3dFit.token || 0) + 1);
-  map3d.easeTo({ center, zoom: Math.min(top.zoom - 0.4, 15.5), pitch, bearing: map3d.getBearing(), duration });
-  map3d.once("idle", () => {
-    const ground = map3dGround(center);
+  const pitch = m.getPitch() < 20 ? MAP3D_PITCH : m.getPitch();
+  const token = (m.fitToken = (m.fitToken || 0) + 1);
+  m.easeTo({ center, zoom: Math.min(top.zoom + lift, 15.5), pitch, bearing: m.getBearing(), duration });
+  m.once("idle", () => {
+    const ground = map3dGround(m, center);
     // not after a newer fit, nor once the user has moved the map (map3dCreate: a user move bumps the token)
-    if (token === map3dFit.token && ground != null) map3dRaiseCenter(center, ground, token);
+    if (token === m.fitToken && ground != null) map3dRaiseCenter(m, center, ground, token);
   });
 }
 
-function map3dRaiseCenter(center, ground, token, duration = 500) {
-  const from = map3d.getCenterElevation();
+function map3dRaiseCenter(m, center, ground, token, duration = 500) {
+  const from = m.getCenterElevation();
   if (Math.abs(ground - from) < 30) return;
   const t0 = performance.now();
   const step = (now) => {
-    if (token !== map3dFit.token) return;
+    if (token !== m.fitToken) return;
     const t = Math.min(1, (now - t0) / duration);
     const k = t * (2 - t); // ease-out
-    map3d.jumpTo({ center, elevation: from + (ground - from) * k });
+    m.jumpTo({ center, elevation: from + (ground - from) * k });
     if (t < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
 
 // Ground height (m, without the exaggeration) at [lng, lat]; null while the relief there is not loaded
-function map3dGround(lngLat) {
-  const h = map3d.queryTerrainElevation(lngLat);
+function map3dGround(m, lngLat) {
+  const h = m.queryTerrainElevation(lngLat);
   return h == null ? null : h / MAP3D_EXAGGERATION;
 }
 
@@ -341,7 +344,8 @@ async function map3dToggle() {
   btn.setAttribute("aria-pressed", "true");
   map3dActive = true;
   if (!map3d) {
-    map3d = map3dCreate();
+    map3d = map3dCreate("recent-map-3d", map3dTracks, map3dApplyStyle);
+    map3dBindTracks(map3d);
     map3dReady = new Promise((resolve) => map3d.once("load", resolve));
   }
   map3d.resize();

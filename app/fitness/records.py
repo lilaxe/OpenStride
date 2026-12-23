@@ -3,11 +3,12 @@ of the other distances from the most recent record (Riegel formula)."""
 
 import bisect
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from app.db.database import SessionLocal
 from app.db.models import Activity, ActivityStream
 from app.fitness.activity_types import HIKE_TYPES, RIDE_TYPES, is_trail
+from app.fitness.cache import cached
 from app.fitness.vdot import compute_vdot
 
 # Reference distances of road records. A record only makes sense over the exact
@@ -33,27 +34,30 @@ SEMI_KM = 21.0975
 
 
 def get_records() -> dict:
-    """Best road times, longest / highest / longest duration per sport."""
+    """Best road times, longest / highest / longest duration per sport, cached (app.fitness.cache)."""
     db = SessionLocal()
     try:
-        activities = (
-            db.query(Activity)
-            .filter(Activity.distance_m.isnot(None))
-            .filter(Activity.moving_time_s.isnot(None))
-            .filter(Activity.moving_time_s > 0)
-            .all()
-        )
-        road = [a for a in activities if a.type == "Run" and not is_trail(a)]
-        trail = [a for a in activities if is_trail(a)]
-        rides = [a for a in activities if a.type in RIDE_TYPES]
-        hikes = [a for a in activities if a.type in HIKE_TYPES]
-
-        # streams read only once per run, in one query, shared between the three distances
-        streams = _cached_streams(db, [a.id for a in road])
-        bests = {label: _best_for_distance(road, km, streams) for label, km in DISTANCE_TARGETS}
+        return cached(db, ("records", date.today()), lambda: _compute_records(db))
     finally:
         db.close()
 
+
+def _compute_records(db) -> dict:
+    activities = (
+        db.query(Activity)
+        .filter(Activity.distance_m.isnot(None))
+        .filter(Activity.moving_time_s.isnot(None))
+        .filter(Activity.moving_time_s > 0)
+        .all()
+    )
+    road = [a for a in activities if a.type == "Run" and not is_trail(a)]
+    trail = [a for a in activities if is_trail(a)]
+    rides = [a for a in activities if a.type in RIDE_TYPES]
+    hikes = [a for a in activities if a.type in HIKE_TYPES]
+
+    # streams read only once per run, in one query, shared between the distances
+    windows = _best_windows(db, [a.id for a in road])
+    bests = {label: _best_for_distance(road, km, windows) for label, km in DISTANCE_TARGETS}
     return {
         "bests": bests,
         "sports": {
@@ -121,20 +125,31 @@ def _best_window_seconds(time_s: list, dist_m: list, target_m: float) -> float |
 STREAM_BATCH = 500  # ids per IN (...) query, under the SQLite variable limit
 
 
-def _cached_streams(db, activity_ids: list[int]) -> dict[int, tuple[list, list] | None]:
-    """(time, distance) per run, from the already cached streams only: records must never
-    trigger API calls (quota). None for a run without a stored stream."""
-    found: dict[int, tuple[list, list]] = {}
+# best windows of each run, kept while its stream is the same: a new activity or stream (which clears
+# app.fitness.cache) only computes its own
+_windows: dict[int, tuple[tuple, dict[float, float | None]]] = {}
+
+
+def _best_windows(db, activity_ids: list[int]) -> dict[int, dict[float, float | None]]:
+    """Fastest time (s) over each distance of DISTANCE_TARGETS per run, from the already cached streams only: records
+    must never trigger API calls (quota). A run without a stored stream is absent."""
+    found: dict[int, dict[float, float | None]] = {}
     for k in range(0, len(activity_ids), STREAM_BATCH):
         rows = (db.query(ActivityStream.activity_id, ActivityStream.time_json, ActivityStream.distance_json)
                 .filter(ActivityStream.activity_id.in_(activity_ids[k:k + STREAM_BATCH])).all())
         for activity_id, time_json, distance_json in rows:
             if time_json and distance_json:
-                found[activity_id] = (json.loads(time_json), json.loads(distance_json))
-    return {i: found.get(i) for i in activity_ids}
+                stream = (hash(time_json), hash(distance_json))
+                known = _windows.get(activity_id)
+                if known is None or known[0] != stream:
+                    time_s, dist_m = json.loads(time_json), json.loads(distance_json)
+                    known = (stream, {km: _best_window_seconds(time_s, dist_m, km * 1000) for _, km in DISTANCE_TARGETS})
+                    _windows[activity_id] = known
+                found[activity_id] = known[1]
+    return found
 
 
-def _best_for_distance(road: list[Activity], target_km: float, streams_by_id: dict) -> dict | None:
+def _best_for_distance(road: list[Activity], target_km: float, windows: dict[int, dict]) -> dict | None:
     """Best time over `target_km`: fastest window of the stream when it is cached
     (exact time), otherwise average pace of a run of that distance (estimate)."""
     target_m = target_km * 1000
@@ -146,11 +161,8 @@ def _best_for_distance(road: list[Activity], target_km: float, streams_by_id: di
         if (a.total_elevation_gain or 0) / km > MAX_ROAD_ELEVATION_M_PER_KM:
             continue
 
-        time_s, exact = None, False
-        streams = streams_by_id.get(a.id)
-        if streams:
-            time_s = _best_window_seconds(streams[0], streams[1], target_m)
-            exact = time_s is not None
+        time_s = windows.get(a.id, {}).get(target_km)
+        exact = time_s is not None
         if time_s is None:
             if km > target_km * MAX_DISTANCE_RATIO_ESTIMATED:
                 continue

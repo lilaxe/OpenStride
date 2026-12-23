@@ -240,7 +240,7 @@ def add_vertical(view: dict, means: frozenset | None, profile: dict | None) -> N
 
 
 # one line in the plan warnings (with its "Open Terrain" link); what to fill in is told in Help and in the card
-TERRAIN_NOTICE = "Terrain not filled in (Tuning › Terrain): the sessions assume trails every day and default climb rates."
+TERRAIN_NOTICE = "The sessions assume trails every day and default climb rates. Describe your usual climbs in Tuning › Terrain."
 MEANS_PLACES = {"nature": "on a trail climb", "road_hills": "on a road hill", "treadmill": "on the treadmill",
                 "stairs": "on stairs", "stair_machine": "on a stair machine"}
 INDOOR = ("treadmill", "stair_machine")
@@ -405,6 +405,11 @@ def capped_long_gain(session: dict, target_m: int, profile: dict | None, weekday
     return target_m
 
 
+def has_long_means(profile: dict, weekday: int) -> bool:
+    """Trails or road hills that weekday: easy runs climb and descend a little."""
+    return _has(profile, weekday, LONG_MEANS)
+
+
 def week_placed(week: dict, profile: dict) -> int:
     """D+ the week's sessions place with the means of their days: workouts and long runs with a D+, easy runs on
     trail or road-hill days at an easy walk-run rate."""
@@ -419,18 +424,20 @@ def week_placed(week: dict, profile: dict) -> int:
     return int(round(placed, -1))
 
 
-def coverage(weeks: list[dict], profile: dict | None, race_date: date | None) -> dict | None:
+def coverage(weeks: list[dict], profile: dict | None, race_date: date | None, gain_per_km: float | None = None) -> dict | None:
     """Vertical coverage of a trail plan with a terrain profile: placed / demand per week (written into each week's
     `vertical`) and per block, and the substitutes when the specific block is below 80 % (in order: trip or shock
-    weekend, more weekday stairs / treadmill, time on feet and strength)."""
-    if not profile or is_default(profile):
+    weekend, climbing sessions, time on feet and strength). Terrain not filled in: the D+ placed is that of the
+    planned km at the athlete's recent D+ per km (`gain_per_km`, app.plan.urban); unknown too, no coverage."""
+    unknown = not profile or is_default(profile)
+    if unknown and gain_per_km is None:
         return None
     blocks: dict[str, list[int]] = {}
     for w in weeks:
         v = w.get("vertical")
         if not v or not v.get("gain_m"):
             continue
-        v["placed_m"] = week_placed(w, profile)
+        v["placed_m"] = int(round((w.get("planned_km") or 0) * gain_per_km, -1)) if unknown else week_placed(w, profile)
         v["coverage"] = round(v["placed_m"] / v["gain_m"], 2)
         if w["phase"] != "taper" and not w.get("recovery_week"):
             b = blocks.setdefault(w["phase"], [0, 0, 0])
@@ -439,13 +446,16 @@ def coverage(weeks: list[dict], profile: dict | None, race_date: date | None) ->
             b[2] += 1
     if not blocks:
         return None
+    where = "at your recent D+ per km" if unknown else "with your terrain"
     out = {"blocks": [{"phase": p, "demand_m": d, "placed_m": pl, "coverage": round(pl / d, 2) if d else 1.0,
                        "missing_per_week_m": int(round(max(d - pl, 0) / n, -1))} for p, (d, pl, n) in blocks.items()]}
+    if unknown:
+        out["estimated"] = True
     spec = next((b for b in out["blocks"] if b["phase"] == "specific"), None)
     if spec and spec["coverage"] < COVERAGE_ALERT:
-        out["alert"] = (f"Specific block: {round(spec['coverage'] * 100)} % of the vertical demand placed with your "
-                        f"terrain; about {spec['missing_per_week_m']} m D+ missing per week.")
-        out["substitutes"] = substitutes(profile, race_date)
+        out["alert"] = (f"Specific block: {round(spec['coverage'] * 100)} % of the vertical demand placed {where}; "
+                        f"about {spec['missing_per_week_m']} m D+ missing per week.")
+        out["substitutes"] = substitutes(profile_or_default(profile), race_date)
     return out
 
 
@@ -468,10 +478,11 @@ def substitutes(profile: dict, race_date: date | None) -> list[str]:
                    "others): add it in Calendar › Shock weekends and mountain trips.")
     else:
         out.append("A mountain trip or a shock weekend on a free weekend: add it in Calendar › Shock weekends and mountain trips.")
-    weekday = {m for d in range(5) for m in profile["days"].get(str(d), [])}
-    if weekday & {"stairs", "treadmill", "stair_machine"}:
-        out.append("More weekday stairs or treadmill time, within the caps: longer stair, power-hike or uphill sessions.")
-    else:
-        out.append("Weekday stairs or a treadmill (a gym) would add vertical: none in your terrain profile.")
-    out.append("Time on feet and muscular-endurance strength: a partial substitute only, it does not close the gap.")
+    names = {"stairs": "stairs", "stair_machine": "stair machine", "treadmill": "inclined treadmill"}
+    has = {m for means in profile["days"].values() for m in means}
+    mine = [label for m, label in names.items() if m in has]
+    if mine:  # only what the terrain profile gives
+        out.append(f"Climbing sessions in place of easy runs ({' or '.join(mine)}): added by the plan on the days that have them.")
+    out.append("Time on feet, and strength: with it on, the weeks below 80 % get a climbing circuit (step-ups, lunges, "
+               "squats). It trains the climbing muscles, about 100-200 m of climbing work, and does not close the gap.")
     return out

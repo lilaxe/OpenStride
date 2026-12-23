@@ -34,12 +34,12 @@ async function planRenderVersions(panel) {
   const info = el("span"); // plan_status.js planInfoBubble: notes of the history
   info.append(
     el("span", "ib-title", "Version history"),
-    el("span", "ib-row", "Created at each confirmed update or rollback"),
+    el("span", "ib-row", "Created at each confirmed update or rollback, and when new runs or the Analysis tab change the plan (automatic, last 5 kept)"),
     el("span", "ib-row", "Restoring creates a new version: nothing is lost"),
     el("span", "ib-row", "Old versions can be deleted (the current version is always kept)"),
     el("span", "ib-note", "Last 20 versions kept."),
   );
-  title.appendChild(planInfoBubble(info));
+  title.appendChild(helpOn(planInfoBubble(info), "pp-updates"));
   panel.replaceChildren(title);
   planSetVersionsCount(versions.length);
   const list = el("ul", "plan-versions");

@@ -83,3 +83,11 @@ def test_no_unknown_indicator(crosscheck):
     """No indicator outside the documented list."""
     unknown = set(crosscheck[2]) - set(STRUCTURAL) - set(CEILINGS)
     assert not unknown, f"indicators without a threshold: {sorted(unknown)}"
+
+
+def test_taper_long_run_follows_a_reduced_week():
+    """Half marathon, slider on -2: the long run of D-7 is reduced with its week (it stayed at 14 km of a 27 km week)."""
+    plan, _ = build({"goal": "half", "runs": 4, "weeks": 16, "start": 20, "level": "beginner", "cap": None, "qd": 0,
+                     "vdot": 48, "tgt": 0.5, "lr": 14, "prior": 70, "tests": False, "adjust": -2, "start_off": 3, "rd": 3})
+    before, taper = plan["weeks"][-3], plan["weeks"][-2]
+    assert taper["long_km"] <= 0.5 * taper["planned_km"] and taper["long_km"] < before["long_km"]

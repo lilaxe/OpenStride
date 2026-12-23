@@ -57,10 +57,10 @@ Removed workouts (`removed`, date -> types): workouts planned by the plan delete
 (for now strength only, REMOVABLE_KINDS); the extra workouts of the day are not touched.
 """
 
-import copy
 import itertools
 from datetime import date, timedelta
 
+from app.fitness.copying import fast_copy
 from app.fitness.vdot import race_time_s
 from app.plan import long_runs as lr
 from app.plan import season_races as sr
@@ -72,7 +72,7 @@ from app.plan.bike import endurance_ride
 from app.plan.generator import MIN_EASY_KM
 from app.plan.periodization import PHASE_QUALITY, quality_table
 from app.plan import tuning
-from app.plan.placement import PHASE_STRENGTH, strength_view
+from app.plan.placement import PHASE_STRENGTH, TRAIL_PHASE_STRENGTH, strength_view, trail_strength_view
 from app.plan.road_goals import road_goal
 from app.workouts.intensities import pace_overrides
 from app.workouts.library import LEVELS
@@ -341,9 +341,11 @@ def week_race_pace(week: dict, ctx: dict) -> RacePace | None:
     return RacePace(ctx["race_key"], pace) if pace and ctx.get("race_key") else None
 
 
-def build_session(kind: str, value: dict, week: dict, mains: list[dict], ctx: dict, day: str | None = None) -> dict:
+def build_session(kind: str, value: dict, week: dict, mains: list[dict], ctx: dict, day: str | None = None,
+                  planned: dict | None = None) -> dict:
     """Workout built for a change (explicit settings or template workout of the week); `day`: its date (a
-    quality workout drawn for it is one the day's means allow, app.plan.terrain)."""
+    quality workout drawn for it is one the day's means allow, app.plan.terrain); `planned`: the plan's own workout
+    of that day (a quality workout chosen instead keeps its work target)."""
     vdot = ctx["vdot"]
     q_vdot = week.get("quality_vdot") or vdot
     race_pace = week_race_pace(week, ctx)
@@ -381,10 +383,17 @@ def build_session(kind: str, value: dict, week: dict, mains: list[dict], ctx: di
             # taken from the plan's own quality workout of the week: shown next to the chosen workout
             sized = next((m["selection"] for m in mains if m.get("kind") == "Q"
                           and (m.get("selection") or {}).get("size_km")), None)
-            target = ss.work_target(sized["size_km"], w) if sized else None
+            own = (planned or {}).get("selection") or {}
+            if planned and planned.get("kind") == "Q" and own.get("size_km") and own.get("share") and own.get("target") and not value.get("double"):
+                size, share, category, target = own["size_km"], own["share"], own.get("category"), own["target"]
+            elif sized:
+                size, share, category = sized["size_km"], ss.work_share(w), w.get("category")
+                target = size * share
+            else:
+                size = share = category = target = None
             w["selection"] = ss.selection(w, "work_km", target, [rule])
-            if sized:
-                w["selection"].update(size_km=sized["size_km"], share=ss.work_share(w), category=w.get("category"))
+            if size:
+                w["selection"].update(size_km=size, share=share, category=category)
         else:
             if ctx["goal"] in tuning.GOALS and phase in tuning.PHASES:
                 table = quality_table(ctx["goal"], phase)  # categories of the Tuning tab
@@ -415,6 +424,9 @@ def build_session(kind: str, value: dict, week: dict, mains: list[dict], ctx: di
 
 
 def _strength_for(week: dict) -> dict:
+    if week.get("vertical"):  # trail week: D+ target
+        sessions = TRAIL_PHASE_STRENGTH.get(week.get("phase")) or TRAIL_PHASE_STRENGTH["base"]
+        return trail_strength_view(sessions[0])
     sessions = PHASE_STRENGTH.get(week.get("phase")) or PHASE_STRENGTH["base"]
     return strength_view(sessions[0])
 
@@ -480,169 +492,177 @@ def apply(plan: dict, data: dict | None, ctx: dict, today: date) -> list[str]:
 
 
 def _apply(plan: dict, data: dict | None, ctx: dict, today: date) -> list[str]:
-    data = normalized(data)
-    weeks = plan["weeks"]
-    race_date, races = ctx.get("race_date"), ctx.get("races", ())
-    day_week = {d["date"]: w for w in weeks for d in w["days"]}
-    plan_dates = set(day_week)
-    base_main = {d["date"]: main_session(d) for w in weeks for d in w["days"]}
-    base_strength = {d["date"]: s for w in weeks for d in w["days"] for s in d["sessions"] if s["kind"] == "S"}
-    strength_taken: set[str] = set()  # days whose strength is moved elsewhere (extra workout `from`)
-    week_mains = {w["monday"]: [m for d in w["days"] if (m := base_main[d["date"]])] for w in weeks}
+    edits = _Edits(plan["weeks"], normalized(data), ctx)
+    edits.lay_out_pattern()
+    edits.resolve_days()
+    edits.add_extras()
+    edits.release_taken_days()
+    for week in plan["weeks"]:
+        edits.rebuild(week)
+    _warn(plan["weeks"], today, plan.get("max_week_km"), plan.get("runs_per_week"))
+    return edits.notes
 
-    # 1. default layout: that of the plan, or the template layout
-    layout: dict[str, tuple] = {d: ("base", d) for d in plan_dates}
-    patterned: set[str] = set()
-    for w in weeks:
-        if _pattern_applies(w, data["pattern"], race_date):
-            pl = _pattern_layout(w, data["pattern"], base_main)
-            patterned |= {d for d, ref in pl.items() if ref != ("base", d) and not (ref == ("none",) and not base_main[d])}
-            layout.update(pl)
-    default = dict(layout)
 
-    # 2. per-day changes
-    notes: list[str] = []
-    explicit: dict[str, dict] = {}
-    for day, value in sorted(data["days"].items()):
-        problem = structural_problem(day, value, plan_dates, race_date, races)
-        if problem:
-            notes.append(f"Change of {_fr(day)} dropped: {problem}.")
-        else:
-            explicit[day] = value
-    claimed: set[str] = set()
-    resolved: dict[str, tuple] = {}
+class _Edits:
+    """User changes laid over the generated weeks, in the order of _apply.
 
-    def take(src: str) -> tuple:
-        claimed.add(src)
-        return ("base", src)
+    `final`: what each day holds: ("base", day) the plan workout of a day, ("new", session) a built one,
+    ("strength",), ("rest",) or ("none",). `claimed`: days whose workout was moved to another day."""
 
-    # first the days keeping their own workout, then the moves (original workout
-    # known), then the types alone
-    def priority(day: str) -> tuple:
-        src = explicit[day].get("from")
-        return (0 if src == day else 1 if src else 2, day)
+    def __init__(self, weeks: list[dict], data: dict, ctx: dict):
+        self.data, self.ctx = data, ctx
+        self.weeks = weeks
+        days = [(w, d) for w in weeks for d in w["days"]]
+        self.day_week = {d["date"]: w for w, d in days}
+        self.base_main = {d["date"]: main_session(d) for _, d in days}
+        self.base_strength = {d["date"]: s for _, d in days for s in d["sessions"] if s["kind"] == "S"}
+        self.week_mains = {w["monday"]: [m for d in w["days"] if (m := self.base_main[d["date"]])] for w in weeks}
+        self.final: dict[str, tuple] = {day: ("base", day) for day in self.day_week}
+        self.patterned: set[str] = set()  # days changed by the weekly pattern
+        self.explicit: dict[str, dict] = {}  # valid changes, by day
+        self.added: dict[str, list[dict]] = {}  # extra workouts, by day
+        self.claimed: set[str] = set()
+        self.strength_taken: set[str] = set()  # days whose strength is moved elsewhere (extra workout `from`)
+        self.notes: list[str] = []
 
-    order = sorted(explicit, key=priority)
-    for day in order:
-        value = explicit[day]
+    def lay_out_pattern(self) -> None:
+        """1. Default layout: that of the plan, or the template layout."""
+        for w in self.weeks:
+            if _pattern_applies(w, self.data["pattern"], self.ctx.get("race_date")):
+                layout = _pattern_layout(w, self.data["pattern"], self.base_main)
+                self.patterned |= {d for d, ref in layout.items()
+                                   if ref != ("base", d) and not (ref == ("none",) and not self.base_main[d])}
+                self.final.update(layout)
+
+    def _problem(self, day: str, value: dict) -> str | None:
+        return structural_problem(day, value, set(self.day_week), self.ctx.get("race_date"), self.ctx.get("races", ()))
+
+    def resolve_days(self) -> None:
+        """2. Per-day changes: first the days keeping their own workout, then the moves (original workout known),
+        then the types alone."""
+        for day, value in sorted(self.data["days"].items()):
+            if problem := self._problem(day, value):
+                self.notes.append(f"Change of {_fr(day)} dropped: {problem}.")
+            else:
+                self.explicit[day] = value
+
+        def priority(day: str) -> tuple:
+            src = self.explicit[day].get("from")
+            return (0 if src == day else 1 if src else 2, day)
+
+        default = dict(self.final)
+        for day in sorted(self.explicit, key=priority):
+            self.final[day] = self._resolve(day, self.explicit[day], default[day])
+
+    def _resolve(self, day: str, value: dict, default: tuple) -> tuple:
+        """What a changed day holds."""
         kind = value["kind"]
         if kind == "rest":
-            resolved[day] = ("rest",)
-        elif kind == "S":
-            resolved[day] = ("strength",)
-        elif has_settings(value):
-            w = day_week[day]
-            resolved[day] = ("new", build_session(kind, value, w, week_mains[w["monday"]], ctx, day))
-        else:
+            return ("rest",)
+        if kind == "S":
+            return ("strength",)
+        if not has_settings(value):
             src = value.get("from")
-            weeks_to_search = [day_week[src]] if src in day_week else []
-            weeks_to_search.append(day_week[day])
-            here = default[day][1] if default[day][0] == "base" else None
-            candidates = [src, here] + [d["date"] for w in weeks_to_search for d in w["days"]]
-            found = next((c for c in candidates if c and base_main.get(c) and c not in claimed
-                          and base_main[c]["kind"] == kind), None)
-            if found and found in (src, here):  # moved workout or workout of the day: it is taken
-                resolved[day] = take(found)
-            elif found:  # workout of the same type elsewhere: copied, it also stays on its day
-                resolved[day] = ("base", found)
-            else:
-                w = day_week[day]
-                resolved[day] = ("new", build_session(kind, value, w, week_mains[w["monday"]], ctx, day))
+            here = default[1] if default[0] == "base" else None
+            weeks = ([self.day_week[src]] if src in self.day_week else []) + [self.day_week[day]]
+            candidates = [src, here] + [d["date"] for w in weeks for d in w["days"]]
+            found = next((c for c in candidates if c and self._free(c, kind)), None)
+            if found:
+                if found in (src, here):  # moved workout or workout of the day: it is taken
+                    self.claimed.add(found)
+                return ("base", found)  # otherwise a copy: it also stays on its day
+        return ("new", self._build(day, value))
 
-    # extra workouts: a moved workout (`from`) is taken if it is still free
-    added: dict[str, list[dict]] = {}
-    for day, values in sorted(data["extra"].items()):
-        for i, value in enumerate(values):
-            if value.get("from") == day:  # workout "moved" onto its own day: already there
-                continue
-            problem = structural_problem(day, value, plan_dates, race_date, races)
-            if problem or value.get("kind") not in EXTRA_KINDS:
-                notes.append(f"Extra workout of {_fr(day)} dropped: {problem or 'invalid type'}.")
-                continue
-            added.setdefault(day, []).append(
-                _extra_session(day, i, value, day_week, week_mains, base_main, claimed, ctx,
-                               base_strength, strength_taken))
+    def _free(self, day: str, kind: str) -> bool:
+        """The plan has a workout of this type on `day`, not moved elsewhere."""
+        main = self.base_main.get(day)
+        return bool(main) and day not in self.claimed and main["kind"] == kind
 
-    final = dict(default)
-    final.update(resolved)
-    for day, ref in final.items():  # workout taken by another day: it leaves its day
-        if day not in explicit and ref[0] == "base" and ref[1] in claimed:
-            final[day] = ("none",)
+    def _build(self, day: str, value: dict) -> dict:
+        w = self.day_week[day]
+        return build_session(value["kind"], value, w, self.week_mains[w["monday"]], self.ctx, day, self.base_main.get(day))
 
-    # 3. rebuilding of the modified days
-    for w in weeks:
-        changed = False
-        for d in w["days"]:
-            day = d["date"]
-            ref = final[day]
-            own = base_main[day]
-            if day not in explicit and (ref == ("base", day) or (ref == ("none",) and not own)):
-                d["edit"] = {"kind": own["kind"] if own else "rest", "origin": day if own else None,
-                             "override": None, "pattern": False}
-                continue
-            changed = True
-            extras = [s for s in d["sessions"] if s is not own]
-            main = None
-            if ref[0] == "rest":
-                extras = [s for s in extras if s["kind"] == "R"]
-            elif ref[0] == "strength":
-                if not any(s["kind"] == "S" for s in extras):
-                    extras.append(_strength_for(w))
-            elif ref[0] == "new":
-                main = ref[1]
-                change = explicit.get(day) or {}
-                if change.get("workout_id") or change.get("long_variant"):
-                    after_swap(own, main)  # swapped for an alternative: the planned workout among them
-            elif ref[0] == "base" and base_main.get(ref[1]):
-                main = copy.deepcopy(base_main[ref[1]])
-            if main and main["kind"] == "V":
-                extras = [s for s in extras if s["kind"] != "V"]
-            d["sessions"] = ([main] if main else []) + extras
-            kind = "S" if ref[0] == "strength" else main["kind"] if main else "rest"
-            d["edit"] = {"kind": kind, "origin": ref[1] if ref[0] == "base" and main else None,
-                         "override": explicit.get(day), "pattern": day in patterned and day not in explicit}
-        for d in w["days"]:
-            gone = set(data["removed"].get(d["date"], []))  # plan workouts deleted from that day
-            if d["date"] in strength_taken:  # strength moved: it leaves its original day
-                gone.add("S")
-            if gone:
-                kept = [s for s in d["sessions"] if s["kind"] not in gone or s.get("extra") is not None]
-                if len(kept) < len(d["sessions"]):
-                    d["sessions"] = kept
-                    changed = True
-            if added.get(d["date"]):
-                changed = True
-                race = [s for s in d["sessions"] if s["kind"] == "R"]
-                others = [s for s in d["sessions"] if s["kind"] != "R"]
-                d["sessions"] = others + added[d["date"]] + race
-        if changed:
-            _retotal(w)
-    _warn(weeks, today, plan.get("max_week_km"), plan.get("runs_per_week"))
-    return notes
+    def add_extras(self) -> None:
+        """Extra workouts: a moved workout (`from`) is taken if it is still free."""
+        for day, values in sorted(self.data["extra"].items()):
+            for i, value in enumerate(values):
+                if value.get("from") == day:  # workout "moved" onto its own day: already there
+                    continue
+                problem = self._problem(day, value)
+                if problem or value.get("kind") not in EXTRA_KINDS:
+                    self.notes.append(f"Extra workout of {_fr(day)} dropped: {problem or 'invalid type'}.")
+                    continue
+                self.added.setdefault(day, []).append({**self._extra(day, value), "extra": i})
 
+    def _extra(self, day: str, value: dict) -> dict:
+        """Extra workout of a day: moved workout, built, or copy of the same type from the week."""
+        kind, src = value["kind"], value.get("from")
+        w = self.day_week[day]
+        if kind == "S":
+            if src and src in self.base_strength:  # strength moved
+                self.strength_taken.add(src)
+                return fast_copy(self.base_strength[src])
+            return _strength_for(w)
+        if has_settings(value):
+            return self._build(day, value)
+        if src and self._free(src, kind):
+            self.claimed.add(src)
+            return fast_copy(self.base_main[src])
+        same = next((m for m in self.week_mains[w["monday"]] if m["kind"] == kind), None)
+        return fast_copy(same) if same else self._build(day, value)
 
-def _extra_session(day: str, index: int, value: dict, day_week: dict, week_mains: dict, base_main: dict,
-                   claimed: set[str], ctx: dict, base_strength: dict, strength_taken: set[str]) -> dict:
-    """Extra workout of a day: moved workout, built, or copy of the same type from the week."""
-    kind = value["kind"]
-    w = day_week[day]
-    mains = week_mains[w["monday"]]
-    src = value.get("from")
-    if kind == "S" and src and src != day and src in base_strength:  # strength moved
-        strength_taken.add(src)
-        s = copy.deepcopy(base_strength[src])
-    elif kind == "S":
-        s = _strength_for(w)
-    elif has_settings(value):
-        s = build_session(kind, value, w, mains, ctx, day)
-    elif src and base_main.get(src) and src not in claimed and base_main[src]["kind"] == kind:
-        claimed.add(src)
-        s = copy.deepcopy(base_main[src])
-    else:
-        same = next((m for m in mains if m["kind"] == kind), None)
-        s = copy.deepcopy(same) if same else build_session(kind, value, w, mains, ctx, day)
-    s["extra"] = index
-    return s
+    def release_taken_days(self) -> None:
+        """A workout taken by another day leaves its day."""
+        for day, ref in self.final.items():
+            if day not in self.explicit and ref[0] == "base" and ref[1] in self.claimed:
+                self.final[day] = ("none",)
+
+    def rebuild(self, week: dict) -> None:
+        """3. Sessions of the modified days, then the totals of a week that changed."""
+        changed = [self._rebuild_day(week, d) for d in week["days"]]
+        changed += [self._add_and_remove(d) for d in week["days"]]
+        if any(changed):
+            _retotal(week)
+
+    def _rebuild_day(self, week: dict, d: dict) -> bool:
+        day, ref, own = d["date"], self.final[d["date"]], self.base_main[d["date"]]
+        if day not in self.explicit and (ref == ("base", day) or (ref == ("none",) and not own)):
+            d["edit"] = {"kind": own["kind"] if own else "rest", "origin": day if own else None,
+                         "override": None, "pattern": False}
+            return False
+        change = self.explicit.get(day)
+        extras = [s for s in d["sessions"] if s is not own]
+        main = None
+        if ref[0] == "rest":
+            extras = [s for s in extras if s["kind"] == "R"]
+        elif ref[0] == "strength" and not any(s["kind"] == "S" for s in extras):
+            extras.append(_strength_for(week))
+        elif ref[0] == "new":
+            main = ref[1]
+            if change and (change.get("workout_id") or change.get("long_variant")):
+                after_swap(own, main)  # swapped for an alternative: the planned workout among them
+        elif ref[0] == "base" and self.base_main.get(ref[1]):
+            main = fast_copy(self.base_main[ref[1]])
+        if main and main["kind"] == "V":
+            extras = [s for s in extras if s["kind"] != "V"]
+        d["sessions"] = ([main] if main else []) + extras
+        d["edit"] = {"kind": "S" if ref[0] == "strength" else main["kind"] if main else "rest",
+                     "origin": ref[1] if ref[0] == "base" and main else None,
+                     "override": change, "pattern": day in self.patterned and day not in self.explicit}
+        return True
+
+    def _add_and_remove(self, d: dict) -> bool:
+        """Plan workouts deleted from the day or moved away, then its extra workouts (before a race)."""
+        day, before = d["date"], len(d["sessions"])
+        gone = set(self.data["removed"].get(day, []))
+        if day in self.strength_taken:
+            gone.add("S")
+        kept = [s for s in d["sessions"] if s["kind"] not in gone or s.get("extra") is not None]
+        added = self.added.get(day, [])
+        if added:
+            kept = [s for s in kept if s["kind"] != "R"] + added + [s for s in kept if s["kind"] == "R"]
+        d["sessions"] = kept
+        return bool(added) or len(kept) < before
 
 
 def _retotal(week: dict) -> None:
@@ -706,6 +726,8 @@ def _warn(weeks: list[dict], today: date, max_week_km: float | None = None, runs
         if n_q > 2:
             w["warnings"].append(f"{n_q} quality workouts in the week")
         target = w.get("target_km") or 0
+        # climbing sessions without distance (stairs): their D+ counts in km-effort against the volume
+        km = w["planned_km"] + sum(s["gain_m"] / 100 for d in w["days"] for s in d["sessions"] if s.get("climb"))
         if w.get("q2_dropped") and not w.get("edited"):
             w["warnings"].append(f"2nd quality workout replaced by an easy run: {target} km targeted is too low "
                                  f"for {runs or 'the'} runs per week with 2 quality workouts and a long run")
@@ -714,7 +736,7 @@ def _warn(weeks: list[dict], today: date, max_week_km: float | None = None, runs
             w["warnings"].append(f"{n} easy run{'s' if n > 1 else ''} left out: {target} km targeted is too low for "
                                  f"{runs or 'the'} runs per week (easy run of {w.get('min_easy_km', 0):g} km at least); "
                                  f"fewer runs per week, or a higher volume cap, advised")
-        if w.get("edited") and target and abs(w["planned_km"] - target) > WEEK_KM_TOLERANCE * target:
+        if w.get("edited") and target and abs(km - target) > WEEK_KM_TOLERANCE * target:
             w["warnings"].append(f"{w['planned_km']} km planned for {target} km targeted")
         elif (not w.get("edited") and target and w["planned_km"] > target * (1 + UNEDITED_KM_TOLERANCE) + 1
               and w.get("phase") != "taper" and not w.get("race_week") and not w.get("test")):
@@ -789,7 +811,7 @@ def merged(data: dict | None, changes: dict[str, dict | None], plan: dict, ctx: 
 
 def _shown(plan: dict, data: dict, ctx: dict, day: str) -> list | None:
     """Workouts displayed on a given day and in its whole week, with these changes."""
-    p = copy.deepcopy(plan)
+    p = fast_copy(plan)
     apply(p, data, ctx, date.min)
     week = next((w for w in p["weeks"] if any(d["date"] == day for d in w["days"])), None)
     if not week:

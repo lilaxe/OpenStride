@@ -3,7 +3,6 @@
 import itertools
 from datetime import date, timedelta
 
-import pytest
 
 from app.plan.generator import RAMP_MAX_FACTOR, RAMP_MIN_STEP_KM, build_plan
 
@@ -28,12 +27,12 @@ def _load_weeks(plan):
 CASES = list(itertools.product(("5k", "10k", "half", "marathon"), (3, 4, 6), (30, 45), (12, 24), ("intermediate",)))
 
 
-@pytest.mark.parametrize("goal,runs,start,weeks,level", CASES)
-def test_load_weeks_stay_within_the_ramp(goal, runs, start, weeks, level):
-    """Each load week stays within the maximum jump over the previous one (ratio or minimum step)."""
-    load = _load_weeks(_plan(goal, runs, start, weeks, level))
-    for prev, cur in itertools.pairwise(load):
-        assert cur <= max(prev * MAX_JUMP, prev + RAMP_MIN_STEP_KM), (prev, cur, load)
+def test_load_weeks_stay_within_the_ramp():
+    """48 plans: each load week stays within the maximum jump over the previous one (ratio or minimum step)."""
+    for case in CASES:
+        load = _load_weeks(_plan(*case))
+        for prev, cur in itertools.pairwise(load):
+            assert cur <= max(prev * MAX_JUMP, prev + RAMP_MIN_STEP_KM), (case, prev, cur, load)
 
 
 def test_ramp_constants_are_consistent_with_the_trajectory():

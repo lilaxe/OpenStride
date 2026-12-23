@@ -30,7 +30,7 @@ def _main(plan, day):
 
 
 def test_quality_alternatives_fartlek_then_variants_of_a_similar_size():
-    """A quality workout offers a fartlek / mixed workout first, then other structures within 3 km of its volume."""
+    """A quality workout offers a fartlek / mixed workout first, then other structures close to the same work target."""
     race = {"event_date": (TODAY + timedelta(weeks=18, days=5)).isoformat(), "name": "x", "distance_km": 10.0}
     p = build_plan(today=TODAY, race=race, goal="10k", level="advanced", runs_per_week=5, start_km=50, vdot=50,
                    target_vdot=None, prior_km=50, capacity_km=60, longest_recent_run_km=20, max_week_km=None,
@@ -41,7 +41,10 @@ def test_quality_alternatives_fartlek_then_variants_of_a_similar_size():
         alts = s["alternatives"]
         assert 1 <= len(alts) <= 3 and alts[0]["label"] == "Fartlek / mixed"
         assert all(a["id"] != s["id"] and a["swap"]["workout_id"] == a["id"] for a in alts)
-        assert all(abs(a["total_km"] - s["total_km"]) <= 3.05 for a in alts if a["label"] == "Variant")
+        target = s["selection"]["target"]
+        if s["selection"]["metric"] == "Work km" and target is not None:  # one target for the day, whatever the workout
+            assert {a["selection"]["target"] for a in alts} == {target}
+        assert all(abs(a["selection"]["value"] - a["selection"]["target"]) <= 1.6 for a in alts if a["label"] == "Variant")
     assert sum(len(s["alternatives"]) == 3 for s in qs) >= len(qs) / 2
 
 

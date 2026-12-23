@@ -2,6 +2,7 @@
 
 from datetime import date
 
+from app.fitness.laps import compare, planned_efforts
 from app.plan.tracking import attach_tracking
 
 MONDAY = date(2026, 12, 7)
@@ -91,3 +92,16 @@ def test_missed_quality_counts_its_km_at_pace():
     attach_tracking(plan, TODAY, lambda run_id: LAPS)
     adh = plan["weeks"][0]["adherence"]
     assert adh["missed"] == 1 and (adh["planned_km"], adh["done_km"]) == (6.4, 0)
+
+
+def test_hill_repeats_have_no_pace_to_compare():
+    """Reps run by effort (no planned pace): done, without a gap to an average pace, and no rep counted "on pace"."""
+    hills = [{**THRESHOLD_3X8[0]}, {"label": "Hill", "reps": 2, "duration_s": 60, "intensity": "hill", "recovery_s": 90}]
+    plan = _plan({3: {"kind": "Q", "total_km": 10.0, "total_s": 2900, "fit": hills}}, {3: _run(1, 9.5)})
+    laps = [_lap(1200, 4000, "warmup", "manual"), _lap(60, 185, "active", "time"), _lap(90, 225, "recovery", "time"),
+            _lap(60, 185, "active", "time")]
+    attach_tracking(plan, TODAY, lambda run_id: laps)
+    t = plan["weeks"][0]["days"][3]["sessions"][0]["tracking"]
+    assert t["status"] == "done" and "pace_delta_s" not in t and "at_pace" not in t
+    _, summary = compare(laps, planned_efforts(hills))
+    assert (summary["planned"], summary["paced"], summary["matched"]) == (2, 0, 2)

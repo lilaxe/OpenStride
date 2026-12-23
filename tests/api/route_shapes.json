@@ -338,21 +338,36 @@
     "hr_rest_source": "str",
     "leger": "float",
     "level_source": {
-     "aerobic_ratio": "float",
-     "aerobic_vdot": "float",
+     "aerobic_ratio": "null",
+     "aerobic_vdot": "null",
      "calibration_pct": "float",
      "confidence": "str",
      "method": "str",
      "n_runs_current": "int",
-     "pace_at_ref_hr_anchor_s": "float",
-     "pace_at_ref_hr_now_s": "float",
-     "race_age_weeks": "float",
-     "race_date": "str",
-     "race_label": "str",
-     "race_share_pct": "int",
-     "race_vdot": "float",
+     "pace_at_ref_hr_anchor_s": "null",
+     "pace_at_ref_hr_now_s": "null",
+     "race_age_weeks": "null",
+     "race_date": "null",
+     "race_label": "null",
+     "race_share_pct": "null",
+     "race_vdot": "null",
      "raw_vdot": "float",
-     "ref_hr": "int",
+     "ref_hr": "null",
+     "runs": {
+      "confidence": "str",
+      "drift_pct": "null",
+      "from": "str",
+      "hr_max": "int",
+      "hr_rest": "int",
+      "idle_days": "int",
+      "long_runs": "int",
+      "loss_pct": "float",
+      "mas": "float",
+      "mas_high": "float",
+      "mas_low": "float",
+      "runs_used": "int",
+      "to": "str"
+     },
      "vdot": "float"
     },
     "mas": "float",
@@ -362,9 +377,9 @@
     "recent_samples": "int",
     "series": [
      {
-      "leger": "null",
-      "mas": "null",
-      "vdot": "null",
+      "leger": "float",
+      "mas": "float",
+      "vdot": "float",
       "vo2max": "float",
       "week_ending": "str"
      }
@@ -664,6 +679,7 @@
      "elevation_gain_m": "null",
      "elevation_loss_m": "null",
      "event_date": "str",
+     "has_course": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -727,6 +743,34 @@
   "type": "application/json"
  },
  "goals_calendar_year_bad": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 400,
+  "type": "application/json"
+ },
+ "goals_course_bad_file": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 400,
+  "type": "application/json"
+ },
+ "goals_course_delete_missing": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 404,
+  "type": "application/json"
+ },
+ "goals_course_none": {
+  "shape": {
+   "source": "null"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "goals_course_read_bad_file": {
   "shape": {
    "detail": "str"
   },
@@ -1188,6 +1232,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -1214,56 +1259,24 @@
     }
    ],
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "series": [
-     {
-      "n_runs": "int",
-      "pace_at_ref_hr_s": "null",
-      "week_start": "str"
-     }
-    ],
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -1293,9 +1306,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -1338,6 +1351,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -1567,6 +1583,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -1593,56 +1610,24 @@
     }
    ],
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "series": [
-     {
-      "n_runs": "int",
-      "pace_at_ref_hr_s": "null",
-      "week_start": "str"
-     }
-    ],
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -1672,9 +1657,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -1717,6 +1702,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "3": "str",
@@ -1940,6 +1928,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -1966,56 +1955,24 @@
     }
    ],
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "series": [
-     {
-      "n_runs": "int",
-      "pace_at_ref_hr_s": "null",
-      "week_start": "str"
-     }
-    ],
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -2045,9 +2002,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -2132,6 +2089,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -2410,56 +2370,24 @@
     }
    ],
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "series": [
-     {
-      "n_runs": "int",
-      "pace_at_ref_hr_s": "null",
-      "week_start": "str"
-     }
-    ],
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -2489,9 +2417,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -2532,6 +2460,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "3": "str",
@@ -2547,6 +2478,14 @@
      "missing": [],
      "reason": "str",
      "single_quality": "bool"
+    },
+    "maintenance_types": [
+     "str"
+    ],
+    "maintenance_volume": {
+     "first": "str",
+     "start": "float",
+     "target": "float"
     },
     "mas": "float",
     "meta": {
@@ -2714,6 +2653,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -2740,56 +2680,24 @@
     }
    ],
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "series": [
-     {
-      "n_runs": "int",
-      "pace_at_ref_hr_s": "null",
-      "week_start": "str"
-     }
-    ],
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -2819,9 +2727,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -2864,6 +2772,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -3107,6 +3018,8 @@
    "date": "str",
    "longest_km": "float",
    "mas": "float",
+   "mas_high": "float",
+   "mas_low": "float",
    "method": "str",
    "races": [
     {
@@ -3118,18 +3031,32 @@
      ],
      "fraction": "float",
      "fraction_end": "float",
-     "fraction_max": "float",
-     "fraction_min": "float",
      "high_s": "int",
      "key": "str",
      "label": "str",
      "low_s": "int",
      "mid_s": "int",
-     "pace_s": "float"
+     "pace_s": "float",
+     "shift": "float"
     }
    ],
    "raw_vdot": "float",
-   "reference": "str",
+   "reference": "null",
+   "runs": {
+    "confidence": "str",
+    "drift_pct": "null",
+    "from": "str",
+    "hr_max": "int",
+    "hr_rest": "int",
+    "idle_days": "int",
+    "long_runs": "int",
+    "loss_pct": "float",
+    "mas": "float",
+    "mas_high": "float",
+    "mas_low": "float",
+    "runs_used": "int",
+    "to": "str"
+   },
    "vdot": "float",
    "weekly_km": "float"
   },
@@ -3428,6 +3355,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -3470,6 +3398,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -3479,49 +3417,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -3551,9 +3464,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -3604,6 +3517,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -3818,7 +3734,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -4008,12 +3930,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -4051,7 +3975,13 @@
    "params": {
     "adjust": "int",
     "bike_easy": "bool",
-    "endurance_pct": "float",
+    "followed": {
+     "last_run": "str",
+     "runs": "int",
+     "share": "float",
+     "vdot": "float",
+     "week": "str"
+    },
     "goal": "str",
     "maintenance": "bool",
     "other_races": "bool",
@@ -4198,7 +4128,13 @@
    "params": {
     "adjust": "int",
     "bike_easy": "bool",
-    "endurance_pct": "float",
+    "followed": {
+     "last_run": "str",
+     "runs": "int",
+     "share": "float",
+     "vdot": "float",
+     "week": "str"
+    },
     "goal": "str",
     "maintenance": "bool",
     "other_races": "bool",
@@ -4397,6 +4333,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -4439,6 +4376,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -4448,49 +4395,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -4520,9 +4442,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -4572,6 +4494,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -4785,7 +4710,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -4926,12 +4857,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -4965,6 +4898,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -5007,6 +4941,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -5016,49 +4960,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -5088,9 +5007,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -5140,6 +5059,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -5365,7 +5287,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -5555,12 +5483,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -5594,6 +5524,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -5636,6 +5567,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -5645,49 +5586,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -5717,9 +5633,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -5769,6 +5685,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -6005,7 +5924,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -6164,12 +6089,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -6209,6 +6136,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -6251,6 +6179,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -6260,49 +6198,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -6332,9 +6245,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -6384,6 +6297,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -6621,7 +6537,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -6780,12 +6702,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -6811,7 +6735,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -6977,6 +6907,7 @@
      "max": "float",
      "min": "float",
      "predicted": "float",
+     "shift": "float",
      "source": "str",
      "value": "float"
     },
@@ -7019,6 +6950,16 @@
      },
      "last": "null",
      "level": "int",
+     "ranges": {
+      "easy": "float",
+      "easy_completion_pct": "int",
+      "expected": "float",
+      "hard": "float",
+      "min_completion_pct": "int",
+      "readiness_low": "int",
+      "typical": "bool",
+      "very_hard": "float"
+     },
      "suggestion": {
       "delta": "int",
       "level": "int",
@@ -7028,49 +6969,24 @@
      }
     },
     "fitness": {
-     "aerobic_ratio": "float",
-     "aerobic_vdot": "float",
      "confidence": "str",
-     "detected": [
-      {
-       "activity_id": "int",
-       "date": "str",
-       "distance_km": "float",
-       "excluded": "bool",
-       "hr": "int",
-       "manual": "bool",
-       "name": "str",
-       "race": "bool",
-       "role": "str",
-       "time_s": "int",
-       "vdot": "float"
-      }
-     ],
-     "explain": "str",
-     "heat_correction": {
-      "neutral_c": "float",
-      "pct_per_c": "float",
-      "source": "str"
-     },
      "method": "str",
-     "n_runs_anchor": "int",
      "n_runs_current": "int",
-     "pace_at_ref_hr_anchor_s": "float",
-     "pace_at_ref_hr_now_s": "float",
-     "race_age_weeks": "float",
-     "race_date": "str",
-     "race_label": "str",
-     "race_share_pct": "int",
-     "race_vdot": "float",
-     "ref_hr": "int",
-     "speed_effort": {
-      "date": "str",
-      "distance_km": "float",
-      "name": "str",
-      "time_s": "int"
+     "runs": {
+      "confidence": "str",
+      "drift_pct": "null",
+      "from": "str",
+      "hr_max": "int",
+      "hr_rest": "int",
+      "idle_days": "int",
+      "long_runs": "int",
+      "loss_pct": "float",
+      "mas": "float",
+      "mas_high": "float",
+      "mas_low": "float",
+      "runs_used": "int",
+      "to": "str"
      },
-     "speed_vdot": "float",
-     "spread_current": "float",
      "vdot": "float"
     },
     "goals": [
@@ -7100,9 +7016,9 @@
      "estimated_vo2max": "float",
      "mas": "float",
      "n_runs": "int",
-     "race_age_weeks": "float",
-     "race_label": "str",
-     "race_share_pct": "int",
+     "race_age_weeks": "null",
+     "race_label": "null",
+     "race_share_pct": "null",
      "source": "str",
      "vdot": "float",
      "vo2max_leger": "float"
@@ -7153,6 +7069,9 @@
      "layout": {
       "adjacent_hard": [],
       "custom": "bool",
+      "strength": [
+       "int"
+      ],
       "template": {
        "1": "str",
        "2": "str",
@@ -7377,7 +7296,13 @@
      "params": {
       "adjust": "int",
       "bike_easy": "bool",
-      "endurance_pct": "float",
+      "followed": {
+       "last_run": "str",
+       "runs": "int",
+       "share": "float",
+       "vdot": "float",
+       "week": "str"
+      },
       "goal": "str",
       "maintenance": "bool",
       "other_races": "bool",
@@ -7576,12 +7501,14 @@
     "unwell": "null",
     "update_state": {
      "options": {
+      "long_run": "bool",
       "max_runs": "int",
       "max_week_km": "null",
       "other_races": "bool",
       "quality_delta": "int",
       "runs": "int",
-      "strength": "bool"
+      "strength": "bool",
+      "strength_per_week": "int"
      },
      "tuning": {
       "changed": "bool",
@@ -7768,6 +7695,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -7810,6 +7738,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -7819,49 +7757,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -7891,9 +7804,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -7950,6 +7863,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -8164,7 +8080,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -8305,12 +8227,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -8344,6 +8268,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -8386,6 +8311,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -8395,49 +8330,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -8467,9 +8377,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -8519,6 +8429,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -8733,7 +8646,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -8874,12 +8793,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -8913,6 +8834,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -8955,6 +8877,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -8964,49 +8896,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -9036,9 +8943,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -9088,6 +8995,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -9302,7 +9212,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -9443,12 +9359,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -9482,6 +9400,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -9524,6 +9443,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -9533,49 +9462,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -9605,9 +9509,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -9669,6 +9573,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -9894,7 +9801,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -10051,7 +9964,15 @@
         "before_km": "int",
         "days": [
          {
-          "after": [],
+          "after": [
+           {
+            "id": "str",
+            "kind": "str",
+            "km": "float",
+            "name": "str",
+            "text": "str"
+           }
+          ],
           "before": [],
           "changed": "bool",
           "date": "str"
@@ -10078,12 +9999,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -10117,6 +10040,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -10159,6 +10083,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -10168,49 +10102,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -10240,9 +10149,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -10293,6 +10202,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -10518,7 +10430,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -10675,7 +10593,15 @@
         "before_km": "int",
         "days": [
          {
-          "after": [],
+          "after": [
+           {
+            "id": "str",
+            "kind": "str",
+            "km": "float",
+            "name": "str",
+            "text": "str"
+           }
+          ],
           "before": [],
           "changed": "bool",
           "date": "str"
@@ -10702,12 +10628,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -10741,6 +10669,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -10783,6 +10712,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -10792,49 +10731,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -10864,9 +10778,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -10917,6 +10831,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -11135,7 +11052,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -11329,12 +11252,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -11368,6 +11293,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -11410,6 +11336,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -11419,49 +11355,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -11491,9 +11402,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -11544,6 +11455,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -11761,7 +11675,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -11955,12 +11875,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -12013,6 +11935,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -12055,6 +11978,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -12064,49 +11997,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -12136,9 +12044,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -12188,6 +12096,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -12402,7 +12313,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -12543,12 +12460,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -12582,6 +12501,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -12624,6 +12544,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -12633,49 +12563,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -12705,9 +12610,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -12758,6 +12663,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -12983,7 +12891,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -13140,7 +13054,15 @@
         "before_km": "int",
         "days": [
          {
-          "after": [],
+          "after": [
+           {
+            "id": "str",
+            "kind": "str",
+            "km": "float",
+            "name": "str",
+            "text": "str"
+           }
+          ],
           "before": [],
           "changed": "bool",
           "date": "str"
@@ -13167,12 +13089,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -13207,6 +13131,7 @@
      "max": "float",
      "min": "float",
      "predicted": "float",
+     "shift": "float",
      "source": "str",
      "value": "float"
     },
@@ -13249,6 +13174,16 @@
      },
      "last": "null",
      "level": "int",
+     "ranges": {
+      "easy": "float",
+      "easy_completion_pct": "int",
+      "expected": "float",
+      "hard": "float",
+      "min_completion_pct": "int",
+      "readiness_low": "int",
+      "typical": "bool",
+      "very_hard": "float"
+     },
      "suggestion": {
       "delta": "int",
       "level": "int",
@@ -13258,49 +13193,24 @@
      }
     },
     "fitness": {
-     "aerobic_ratio": "float",
-     "aerobic_vdot": "float",
      "confidence": "str",
-     "detected": [
-      {
-       "activity_id": "int",
-       "date": "str",
-       "distance_km": "float",
-       "excluded": "bool",
-       "hr": "int",
-       "manual": "bool",
-       "name": "str",
-       "race": "bool",
-       "role": "str",
-       "time_s": "int",
-       "vdot": "float"
-      }
-     ],
-     "explain": "str",
-     "heat_correction": {
-      "neutral_c": "float",
-      "pct_per_c": "float",
-      "source": "str"
-     },
      "method": "str",
-     "n_runs_anchor": "int",
      "n_runs_current": "int",
-     "pace_at_ref_hr_anchor_s": "float",
-     "pace_at_ref_hr_now_s": "float",
-     "race_age_weeks": "float",
-     "race_date": "str",
-     "race_label": "str",
-     "race_share_pct": "int",
-     "race_vdot": "float",
-     "ref_hr": "int",
-     "speed_effort": {
-      "date": "str",
-      "distance_km": "float",
-      "name": "str",
-      "time_s": "int"
+     "runs": {
+      "confidence": "str",
+      "drift_pct": "null",
+      "from": "str",
+      "hr_max": "int",
+      "hr_rest": "int",
+      "idle_days": "int",
+      "long_runs": "int",
+      "loss_pct": "float",
+      "mas": "float",
+      "mas_high": "float",
+      "mas_low": "float",
+      "runs_used": "int",
+      "to": "str"
      },
-     "speed_vdot": "float",
-     "spread_current": "float",
      "vdot": "float"
     },
     "goals": [
@@ -13330,9 +13240,9 @@
      "estimated_vo2max": "float",
      "mas": "float",
      "n_runs": "int",
-     "race_age_weeks": "float",
-     "race_label": "str",
-     "race_share_pct": "int",
+     "race_age_weeks": "null",
+     "race_label": "null",
+     "race_share_pct": "null",
      "source": "str",
      "vdot": "float",
      "vo2max_leger": "float"
@@ -13382,6 +13292,9 @@
      "layout": {
       "adjacent_hard": [],
       "custom": "bool",
+      "strength": [
+       "int"
+      ],
       "template": {
        "1": "str",
        "2": "str",
@@ -13607,7 +13520,13 @@
      "params": {
       "adjust": "int",
       "bike_easy": "bool",
-      "endurance_pct": "float",
+      "followed": {
+       "last_run": "str",
+       "runs": "int",
+       "share": "float",
+       "vdot": "float",
+       "week": "str"
+      },
       "goal": "str",
       "maintenance": "bool",
       "other_races": "bool",
@@ -13797,12 +13716,14 @@
     "unwell": "null",
     "update_state": {
      "options": {
+      "long_run": "bool",
       "max_runs": "int",
       "max_week_km": "null",
       "other_races": "bool",
       "quality_delta": "int",
       "runs": "int",
-      "strength": "bool"
+      "strength": "bool",
+      "strength_per_week": "int"
      },
      "tuning": {
       "changed": "bool",
@@ -13976,6 +13897,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -14018,6 +13940,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -14027,49 +13959,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -14099,9 +14006,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -14152,6 +14059,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -14369,7 +14279,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -14578,12 +14494,14 @@
    },
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -14617,6 +14535,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -14659,6 +14578,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -14668,49 +14597,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -14740,9 +14644,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -14793,6 +14697,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -15010,7 +14917,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -15204,12 +15117,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -15244,6 +15159,7 @@
      "max": "float",
      "min": "float",
      "predicted": "float",
+     "shift": "float",
      "source": "str",
      "value": "float"
     },
@@ -15286,6 +15202,16 @@
      },
      "last": "null",
      "level": "int",
+     "ranges": {
+      "easy": "float",
+      "easy_completion_pct": "int",
+      "expected": "float",
+      "hard": "float",
+      "min_completion_pct": "int",
+      "readiness_low": "int",
+      "typical": "bool",
+      "very_hard": "float"
+     },
      "suggestion": {
       "delta": "int",
       "level": "int",
@@ -15295,49 +15221,24 @@
      }
     },
     "fitness": {
-     "aerobic_ratio": "float",
-     "aerobic_vdot": "float",
      "confidence": "str",
-     "detected": [
-      {
-       "activity_id": "int",
-       "date": "str",
-       "distance_km": "float",
-       "excluded": "bool",
-       "hr": "int",
-       "manual": "bool",
-       "name": "str",
-       "race": "bool",
-       "role": "str",
-       "time_s": "int",
-       "vdot": "float"
-      }
-     ],
-     "explain": "str",
-     "heat_correction": {
-      "neutral_c": "float",
-      "pct_per_c": "float",
-      "source": "str"
-     },
      "method": "str",
-     "n_runs_anchor": "int",
      "n_runs_current": "int",
-     "pace_at_ref_hr_anchor_s": "float",
-     "pace_at_ref_hr_now_s": "float",
-     "race_age_weeks": "float",
-     "race_date": "str",
-     "race_label": "str",
-     "race_share_pct": "int",
-     "race_vdot": "float",
-     "ref_hr": "int",
-     "speed_effort": {
-      "date": "str",
-      "distance_km": "float",
-      "name": "str",
-      "time_s": "int"
+     "runs": {
+      "confidence": "str",
+      "drift_pct": "null",
+      "from": "str",
+      "hr_max": "int",
+      "hr_rest": "int",
+      "idle_days": "int",
+      "long_runs": "int",
+      "loss_pct": "float",
+      "mas": "float",
+      "mas_high": "float",
+      "mas_low": "float",
+      "runs_used": "int",
+      "to": "str"
      },
-     "speed_vdot": "float",
-     "spread_current": "float",
      "vdot": "float"
     },
     "goals": [
@@ -15367,9 +15268,9 @@
      "estimated_vo2max": "float",
      "mas": "float",
      "n_runs": "int",
-     "race_age_weeks": "float",
-     "race_label": "str",
-     "race_share_pct": "int",
+     "race_age_weeks": "null",
+     "race_label": "null",
+     "race_share_pct": "null",
      "source": "str",
      "vdot": "float",
      "vo2max_leger": "float"
@@ -15419,6 +15320,9 @@
      "layout": {
       "adjacent_hard": [],
       "custom": "bool",
+      "strength": [
+       "int"
+      ],
       "template": {
        "1": "str",
        "2": "str",
@@ -15633,7 +15537,13 @@
      "params": {
       "adjust": "int",
       "bike_easy": "bool",
-      "endurance_pct": "float",
+      "followed": {
+       "last_run": "str",
+       "runs": "int",
+       "share": "float",
+       "vdot": "float",
+       "week": "str"
+      },
       "goal": "str",
       "maintenance": "bool",
       "other_races": "bool",
@@ -15774,12 +15684,14 @@
     "unwell": "null",
     "update_state": {
      "options": {
+      "long_run": "bool",
       "max_runs": "int",
       "max_week_km": "null",
       "other_races": "bool",
       "quality_delta": "int",
       "runs": "int",
-      "strength": "bool"
+      "strength": "bool",
+      "strength_per_week": "int"
      },
      "tuning": {
       "changed": "bool",
@@ -15881,6 +15793,7 @@
      "max": "float",
      "min": "float",
      "predicted": "float",
+     "shift": "float",
      "source": "str",
      "value": "float"
     },
@@ -15923,6 +15836,16 @@
      },
      "last": "null",
      "level": "int",
+     "ranges": {
+      "easy": "float",
+      "easy_completion_pct": "int",
+      "expected": "float",
+      "hard": "float",
+      "min_completion_pct": "int",
+      "readiness_low": "int",
+      "typical": "bool",
+      "very_hard": "float"
+     },
      "suggestion": {
       "delta": "int",
       "level": "int",
@@ -15932,49 +15855,24 @@
      }
     },
     "fitness": {
-     "aerobic_ratio": "float",
-     "aerobic_vdot": "float",
      "confidence": "str",
-     "detected": [
-      {
-       "activity_id": "int",
-       "date": "str",
-       "distance_km": "float",
-       "excluded": "bool",
-       "hr": "int",
-       "manual": "bool",
-       "name": "str",
-       "race": "bool",
-       "role": "str",
-       "time_s": "int",
-       "vdot": "float"
-      }
-     ],
-     "explain": "str",
-     "heat_correction": {
-      "neutral_c": "float",
-      "pct_per_c": "float",
-      "source": "str"
-     },
      "method": "str",
-     "n_runs_anchor": "int",
      "n_runs_current": "int",
-     "pace_at_ref_hr_anchor_s": "float",
-     "pace_at_ref_hr_now_s": "float",
-     "race_age_weeks": "float",
-     "race_date": "str",
-     "race_label": "str",
-     "race_share_pct": "int",
-     "race_vdot": "float",
-     "ref_hr": "int",
-     "speed_effort": {
-      "date": "str",
-      "distance_km": "float",
-      "name": "str",
-      "time_s": "int"
+     "runs": {
+      "confidence": "str",
+      "drift_pct": "null",
+      "from": "str",
+      "hr_max": "int",
+      "hr_rest": "int",
+      "idle_days": "int",
+      "long_runs": "int",
+      "loss_pct": "float",
+      "mas": "float",
+      "mas_high": "float",
+      "mas_low": "float",
+      "runs_used": "int",
+      "to": "str"
      },
-     "speed_vdot": "float",
-     "spread_current": "float",
      "vdot": "float"
     },
     "goals": [
@@ -16004,9 +15902,9 @@
      "estimated_vo2max": "float",
      "mas": "float",
      "n_runs": "int",
-     "race_age_weeks": "float",
-     "race_label": "str",
-     "race_share_pct": "int",
+     "race_age_weeks": "null",
+     "race_label": "null",
+     "race_share_pct": "null",
      "source": "str",
      "vdot": "float",
      "vo2max_leger": "float"
@@ -16056,6 +15954,9 @@
      "layout": {
       "adjacent_hard": [],
       "custom": "bool",
+      "strength": [
+       "int"
+      ],
       "template": {
        "1": "str",
        "2": "str",
@@ -16293,7 +16194,13 @@
      "params": {
       "adjust": "int",
       "bike_easy": "bool",
-      "endurance_pct": "float",
+      "followed": {
+       "last_run": "str",
+       "runs": "int",
+       "share": "float",
+       "vdot": "float",
+       "week": "str"
+      },
       "goal": "str",
       "maintenance": "bool",
       "other_races": "bool",
@@ -16452,12 +16359,14 @@
     "unwell": "null",
     "update_state": {
      "options": {
+      "long_run": "bool",
       "max_runs": "int",
       "max_week_km": "null",
       "other_races": "bool",
       "quality_delta": "int",
       "runs": "int",
-      "strength": "bool"
+      "strength": "bool",
+      "strength_per_week": "int"
      },
      "tuning": {
       "changed": "bool",
@@ -16554,6 +16463,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -16596,6 +16506,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -16605,49 +16525,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -16677,9 +16572,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -16729,6 +16624,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -16943,7 +16841,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -17084,12 +16988,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -17157,6 +17063,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -17600,6 +17509,7 @@
     "max": "float",
     "min": "float",
     "predicted": "float",
+    "shift": "float",
     "source": "str",
     "value": "float"
    },
@@ -17642,6 +17552,16 @@
     },
     "last": "null",
     "level": "int",
+    "ranges": {
+     "easy": "float",
+     "easy_completion_pct": "int",
+     "expected": "float",
+     "hard": "float",
+     "min_completion_pct": "int",
+     "readiness_low": "int",
+     "typical": "bool",
+     "very_hard": "float"
+    },
     "suggestion": {
      "delta": "int",
      "level": "int",
@@ -17651,49 +17571,24 @@
     }
    },
    "fitness": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
     "confidence": "str",
-    "detected": [
-     {
-      "activity_id": "int",
-      "date": "str",
-      "distance_km": "float",
-      "excluded": "bool",
-      "hr": "int",
-      "manual": "bool",
-      "name": "str",
-      "race": "bool",
-      "role": "str",
-      "time_s": "int",
-      "vdot": "float"
-     }
-    ],
-    "explain": "str",
-    "heat_correction": {
-     "neutral_c": "float",
-     "pct_per_c": "float",
-     "source": "str"
-    },
     "method": "str",
-    "n_runs_anchor": "int",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
-    "ref_hr": "int",
-    "speed_effort": {
-     "date": "str",
-     "distance_km": "float",
-     "name": "str",
-     "time_s": "int"
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
     },
-    "speed_vdot": "float",
-    "spread_current": "float",
     "vdot": "float"
    },
    "goals": [
@@ -17723,9 +17618,9 @@
     "estimated_vo2max": "float",
     "mas": "float",
     "n_runs": "int",
-    "race_age_weeks": "float",
-    "race_label": "str",
-    "race_share_pct": "int",
+    "race_age_weeks": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
     "source": "str",
     "vdot": "float",
     "vo2max_leger": "float"
@@ -17776,6 +17671,9 @@
     "layout": {
      "adjacent_hard": [],
      "custom": "bool",
+     "strength": [
+      "int"
+     ],
      "template": {
       "1": "str",
       "2": "str",
@@ -17993,7 +17891,13 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
-     "endurance_pct": "float",
+     "followed": {
+      "last_run": "str",
+      "runs": "int",
+      "share": "float",
+      "vdot": "float",
+      "week": "str"
+     },
      "goal": "str",
      "maintenance": "bool",
      "other_races": "bool",
@@ -18186,12 +18090,14 @@
    "unwell": "null",
    "update_state": {
     "options": {
+     "long_run": "bool",
      "max_runs": "int",
      "max_week_km": "null",
      "other_races": "bool",
      "quality_delta": "int",
      "runs": "int",
-     "strength": "bool"
+     "strength": "bool",
+     "strength_per_week": "int"
     },
     "tuning": {
      "changed": "bool",
@@ -18235,6 +18141,20 @@
  },
  "strength": {
   "shape": {
+   "climbing": {
+    "circuit_m": [
+     "int"
+    ],
+    "exercises": [
+     {
+      "label": "str",
+      "rise_m": "float",
+      "set_reps": "int",
+      "set_text": "str"
+     }
+    ],
+    "stair_m": "float"
+   },
    "counts": {
     "abs": "int",
     "adductors": "int",
@@ -18948,6 +18868,7 @@
  },
  "terrain_get": {
   "shape": {
+   "climb_means": [],
    "default": {
     "days": {
      "0": [
@@ -19025,6 +18946,13 @@
  },
  "terrain_get_after": {
   "shape": {
+   "climb_means": [
+    {
+     "label": "str",
+     "means": "str",
+     "rate_m_h": "int"
+    }
+   ],
    "default": {
     "days": {
      "0": [
@@ -19117,6 +19045,13 @@
  },
  "terrain_put": {
   "shape": {
+   "climb_means": [
+    {
+     "label": "str",
+     "means": "str",
+     "rate_m_h": "int"
+    }
+   ],
    "default": {
     "days": {
      "0": [
@@ -19216,6 +19151,7 @@
  },
  "terrain_reset": {
   "shape": {
+   "climb_means": [],
    "default": {
     "days": {
      "0": [
@@ -19304,6 +19240,23 @@
    "groups": [
     "str"
    ],
+   "maintenance": {
+    "default": [
+     "str"
+    ],
+    "key": "str",
+    "modified": "bool",
+    "types": [
+     {
+      "hint": "str",
+      "key": "str",
+      "label": "str"
+     }
+    ],
+    "value": [
+     "str"
+    ]
+   },
    "matrix": {
     "categories": [
      "str"
@@ -19594,6 +19547,23 @@
    "groups": [
     "str"
    ],
+   "maintenance": {
+    "default": [
+     "str"
+    ],
+    "key": "str",
+    "modified": "bool",
+    "types": [
+     {
+      "hint": "str",
+      "key": "str",
+      "label": "str"
+     }
+    ],
+    "value": [
+     "str"
+    ]
+   },
    "matrix": {
     "categories": [
      "str"
@@ -19905,6 +19875,23 @@
    "groups": [
     "str"
    ],
+   "maintenance": {
+    "default": [
+     "str"
+    ],
+    "key": "str",
+    "modified": "bool",
+    "types": [
+     {
+      "hint": "str",
+      "key": "str",
+      "label": "str"
+     }
+    ],
+    "value": [
+     "str"
+    ]
+   },
    "matrix": {
     "categories": [
      "str"
@@ -20199,21 +20186,36 @@
    "hr_rest_source": "str",
    "leger": "float",
    "level_source": {
-    "aerobic_ratio": "float",
-    "aerobic_vdot": "float",
+    "aerobic_ratio": "null",
+    "aerobic_vdot": "null",
     "calibration_pct": "float",
     "confidence": "str",
     "method": "str",
     "n_runs_current": "int",
-    "pace_at_ref_hr_anchor_s": "float",
-    "pace_at_ref_hr_now_s": "float",
-    "race_age_weeks": "float",
-    "race_date": "str",
-    "race_label": "str",
-    "race_share_pct": "int",
-    "race_vdot": "float",
+    "pace_at_ref_hr_anchor_s": "null",
+    "pace_at_ref_hr_now_s": "null",
+    "race_age_weeks": "null",
+    "race_date": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
+    "race_vdot": "null",
     "raw_vdot": "float",
-    "ref_hr": "int",
+    "ref_hr": "null",
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "runs_used": "int",
+     "to": "str"
+    },
     "vdot": "float"
    },
    "mas": "float",

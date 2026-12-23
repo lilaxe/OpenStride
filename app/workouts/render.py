@@ -14,10 +14,12 @@ from typing import NamedTuple
 
 from app.fitness.laps import EASY_INTENSITIES  # planned blocks that are not work (single definition)
 from app.fitness.vdot import fmt_pace_s
+from app.workouts import tuning_context
 from app.workouts.intensities import (
     INTENSITIES,
     RACE_SPREAD,
     has_override,
+    override_signature,
     WALK_PACE_S,
     estimation_pace_s,
     pace_range_s,
@@ -135,7 +137,25 @@ def _recovery_move(vdot: float, kind: str, seconds: float | None, meters: float 
     return seconds or 0, (seconds or 0) / pace * 1000
 
 
+_blocks: dict[tuple, dict] = {}  # rendered blocks: a plan renders the same ones hundreds of times
+MAX_BLOCKS = 20_000
+
+
 def render_block(block: dict, vdot: float, race_pace: RacePace | None = None) -> dict:
+    """_render_block, kept for the same block, level, race pace, entered paces and tuned zones."""
+    try:
+        key = (tuple(block.items()), vdot, race_pace, override_signature(), tuning_context.pace_signature())
+        found = _blocks.get(key)
+    except TypeError:  # block with a list or a dict
+        return _render_block(block, vdot, race_pace)
+    if found is None:
+        if len(_blocks) >= MAX_BLOCKS:
+            _blocks.clear()
+        found = _blocks[key] = _render_block(block, vdot, race_pace)
+    return dict(found)
+
+
+def _render_block(block: dict, vdot: float, race_pace: RacePace | None = None) -> dict:
     """Block with its readable text, its target paces and its totals (time, distance).
     `race_pace`: race pace imposed on its intensity (see RacePace)."""
     sets = max(1, int(block.get("sets") or 1))

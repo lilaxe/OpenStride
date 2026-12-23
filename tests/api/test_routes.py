@@ -102,6 +102,10 @@ EXPECTED_STATUS = {
     "goals_calendar_bad_month": 400,
     "goals_calendar_year": 200,
     "goals_calendar_year_bad": 400,
+    "goals_course_none": 200,
+    "goals_course_bad_file": 400,
+    "goals_course_read_bad_file": 400,
+    "goals_course_delete_missing": 404,
     "goals_event_delete": 200,
     "goals_event_delete_missing": 404,
     "strength": 200,
@@ -234,10 +238,10 @@ def test_scenario_covers_the_table(calls):
     assert [c["id"] for c in CALLS] == list(calls) == list(EXPECTED_STATUS)
 
 
-@pytest.mark.parametrize("id", list(EXPECTED_STATUS))
-def test_status(calls, id):
+def test_status(calls):
     """Each call answers with its expected status: 200, refusals of invalid input (400, 422), reset not sent by the application (403), missing items (404), conflict (409), Ollama absent (503), redirects."""
-    assert calls[id]["status"] == EXPECTED_STATUS[id], calls[id]
+    wrong = {id: calls[id] for id, status in EXPECTED_STATUS.items() if calls[id]["status"] != status}
+    assert not wrong, wrong
 
 
 def test_every_route_of_the_application_is_called():

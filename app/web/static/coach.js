@@ -361,12 +361,15 @@ function renderVo2Sources(vo2) {
   masInfo.textContent = "";
   infoRows(daniels, "Today", [`${vo2.recent_samples} runs · max HR ${vo2.hr_max} · resting HR ${vo2.hr_rest}`]);
   if (!src) {
-    box.textContent = "MAS unavailable: no reference race time.";
+    box.textContent = "MAS unavailable: not enough runs with heart rate, and no race.";
     return;
   }
   const raceDate = src.race_date ? new Date(src.race_date).toLocaleDateString("en-GB") : "?";
   const share = src.race_share_pct;
-  infoRows(masInfo, "Today", [
+  infoRows(masInfo, "Today", src.runs ? [
+    `Last ${src.runs.runs_used} runs, ${new Date(src.runs.from).toLocaleDateString("en-GB")} to ${new Date(src.runs.to).toLocaleDateString("en-GB")}`,
+    `MAS ${n(src.runs.mas)} km/h, range ${n(src.runs.mas_low)} to ${n(src.runs.mas_high)}`,
+  ] : [
     `Race: ${src.race_label || "?"} of ${raceDate} (VDOT ${n(src.race_vdot)}) · weight ${share ?? "?"} %`,
     src.aerobic_vdot
       ? `Efficiency: ${pace(src.pace_at_ref_hr_now_s)} at ${src.ref_hr} bpm (VDOT ${n(src.aerobic_vdot)}) · weight ${share != null ? 100 - share : "?"} %`
@@ -382,9 +385,9 @@ function renderVo2Sources(vo2) {
   let change = "";
   if (prev && (prev.vdot !== now.vdot || prev.vo2 !== now.vo2)) {
     const why = [];
-    if (prev.race_label !== now.race_label || prev.race !== now.race) why.push(`reference race time ${prev.race_label || "?"} → ${now.race_label || "?"}`);
-    if (prev.aero !== now.aero) why.push(`aerobic efficiency VDOT ${n(prev.aero)} → ${n(now.aero)}`);
-    if (prev.share !== now.share) why.push(`race weight ${prev.share} → ${now.share} %`);
+    if (!src.runs && (prev.race_label !== now.race_label || prev.race !== now.race)) why.push(`reference race time ${prev.race_label || "?"} → ${now.race_label || "?"}`);
+    if (!src.runs && prev.aero !== now.aero) why.push(`aerobic efficiency VDOT ${n(prev.aero)} → ${n(now.aero)}`);
+    if (!src.runs && prev.share !== now.share) why.push(`race weight ${prev.share} → ${now.share} %`);
     if (prev.calib !== now.calib) why.push(`calibration ${n(prev.calib)} → ${n(now.calib)} %`);
     const when = new Date(prev.at).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" });
     change = ` Since ${when}: MAS ${n(prev.mas)} → ${n(now.mas)} km/h` + (why.length ? ` (${why.join("; ")})` : "") + ".";
@@ -405,6 +408,8 @@ function renderVo2Tile(vo2, hrGap) {
   const details = document.getElementById("vo2-info-details");
   details.textContent = "";
   const hasMas = !!(vo2 && vo2.available && vo2.mas);
+  // the list of races only serves without enough heart rate data (level of a reference race, or none)
+  document.getElementById("races-tile").hidden = !!(vo2 && vo2.level_source && vo2.level_source.runs);
   document.getElementById("vo2-mas-fig").hidden = !hasMas;
   document.getElementById("vo2-vdot-fig").hidden = !(hasMas && vo2.level_source);
   document.getElementById("vo2-leger-fig").hidden = !hasMas;
@@ -435,8 +440,8 @@ function renderVo2Tile(vo2, hrGap) {
 // "vo2-curve"). Daniels: 28-d median of the HR / pace estimate; MAS, VDOT, Léger: reference level of each
 // week (app.fitness.level.level_history), today's calibration applied to the whole curve.
 const VO2_CURVES = {
-  mas: { key: "mas", name: "MAS", unit: " km/h", title: "MAS (reference level)", color: () => THEME.green, pad: 0.2 },
-  vdot: { key: "vdot", name: "VDOT", unit: "", title: "VDOT (reference level)", color: () => THEME.violet, pad: 1 },
+  mas: { key: "mas", name: "MAS", unit: " km/h", title: "MAS (last runs)", color: () => THEME.green, pad: 0.2 },
+  vdot: { key: "vdot", name: "VDOT", unit: "", title: "VDOT (last runs)", color: () => THEME.violet, pad: 1 },
   daniels: { key: "vo2max", name: "Daniels VO2max", unit: "", title: "Daniels VO2max (28-d median)", color: () => THEME.blue, pad: 2 },
   leger: { key: "leger", name: "Léger VO2max", unit: "", title: "Léger VO2max (3.5 × MAS)", color: () => THEME.teal, pad: 1 },
 };

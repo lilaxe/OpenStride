@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -10,8 +11,12 @@ STATIC = Path(__file__).resolve().parents[2] / "app" / "web" / "static"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
-@pytest.mark.parametrize("script", sorted(p.name for p in STATIC.glob("*.js")))
-def test_javascript_file_parses(script):
-    """`node --check` accepts the file."""
-    done = subprocess.run(["node", "--check", str(STATIC / script)], capture_output=True, text=True, timeout=30)
-    assert done.returncode == 0, done.stderr[-1500:]
+def test_every_javascript_file_parses():
+    """`node --check` accepts every file."""
+    def check(path):
+        done = subprocess.run(["node", "--check", str(path)], capture_output=True, text=True, timeout=60)
+        return done.stderr[-1500:] if done.returncode else ""
+
+    with ThreadPoolExecutor() as pool:
+        errors = [e for e in pool.map(check, sorted(STATIC.glob("*.js"))) if e]
+    assert not errors, "\n".join(errors)

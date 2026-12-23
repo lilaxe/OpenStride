@@ -21,29 +21,45 @@ Training analysis, fitness estimation and race plans computed from the athlete's
 ## What it does
 - **Training visualisation.** Get an overview of your training history with 2D and 3D GPX map projections.
 - **Fitness assessment.** Estimate MAS and VO₂max, track fitness and fatigue, assess injury risks, and analyse sleep and HRV.
-- **Season planning.** Manage multiple races, set priorities and generate race-specific plans.
-- **Road race plans.** Generate weekly plans from 5K to marathon, or maintain fitness. Adapt to missed workouts, perceived effort and training intensity.
-- **Trail race plans.** Generate weekly plans for ITRA categories XXS to XXL, including elevation gain and loss targets.
+- **Season planning.** Manage multiple races, set priorities and generate race-specific plans. Add the course file of a race (`.gpx`, `.tcx`, `.fit`, `.kml`) to see it on a 2D / 3D map with its elevation profile.
+- **Road race plans.** Generate weekly plans from 5K to marathon, on 2 to 7 runs a week, with or without long runs. Adapt to missed workouts, perceived effort and training intensity.
+- **Fitness maintenance.** Hold a weekly volume without a race, with the workout types of your choice in turn.
+- **Trail race plans.** Generate weekly plans for ITRA categories XXS to XXL, including elevation gain and loss targets. When a week lacks D+, the plan shows how much, adds leg strength and, where the terrain allows it, stairs or treadmill climbing.
 - **Terrain constraints.** Define weekday access to trails, hills, stairs and treadmills, accounting for urban environments. Add mountain trips to adapt workouts accordingly.
-- **Transparency.** Adjust all training parameters in the Tuning tab. Find metric definitions, calculations and sources in Help.
+- **Transparency.** Few choices in the plan form, every training parameter in the Tuning tab. Definitions, calculations and sources are in Help, with a search that accepts English, French and typing errors.
 - **Local data.** Store all activities locally, never uploaded. Connections are limited to your activity source, weather service and map tile servers.
 
 ## Get started
 
 **Requirements:** Python 3.10+ ([python.org](https://www.python.org/downloads/)), and a Garmin Connect or Strava (Pro) account, or activity files from any device (no account needed).
 
-### Quick install (Windows)
+### Install on Windows
 
-1. Get the folder: `git clone https://github.com/lilaxe/OpenStride.git`, or **Code > Download ZIP** on GitHub and unzip it.
-2. Double-click **`install.bat`**: it finds Python, creates the environment `.venv`, installs the libraries, creates `private\.env` and the desktop shortcut `OpenStride`.
-3. Fill in the activity source in `private\.env` ([settings by source](#settings-by-source)) and start OpenStride from the shortcut.
+1. Install Python 3.10 or later from [python.org](https://www.python.org/downloads/) (tick "Add python.exe to PATH").
+2. On GitHub, **Code > Download ZIP**. Before unzipping: right-click the ZIP > **Properties** > tick **Unblock** > OK (Windows then does not warn about the files).
+3. Unzip it where the application will stay, then double-click **`install.bat`**. It takes a few minutes the first time.
+4. Fill in the activity source in `private\.env` ([settings by source](#settings-by-source)) and open the **OpenStride** shortcut on the desktop.
 
-Running `install.bat` again updates the libraries and keeps `.venv` and `private\.env`.
+### Install on macOS
 
+1. Install Python 3.10 or later from [python.org](https://www.python.org/downloads/).
+2. Open **Terminal** and paste this line. It puts the application in your home folder and installs it:
+
+```
+cd ~ && curl -L https://github.com/lilaxe/OpenStride/archive/refs/heads/main.tar.gz | tar xz && bash OpenStride-main/install.command
+```
+
+3. Fill in the activity source in `OpenStride-main/private/.env` ([settings by source](#settings-by-source)) and open **OpenStride** on the desktop. `OpenStride.app` is made on your Mac, so macOS does not treat it as a download.
+
+Keep the folder out of Downloads, Desktop and Documents: macOS asks for a permission before an application reads them.
+
+### Update or repair
+
+Run `install.bat` or `bash install.command` again: the libraries are updated, `.venv`, `private/.env` and your data are kept. If a step fails, the window shows the reason and the full log is in `private/install.log`.
 
 ### Manual install
 
-The same steps in a terminal (PowerShell or Command Prompt), after step 1:
+The same steps in a Windows terminal (PowerShell or Command Prompt), in the unzipped folder:
 
 ```
 cd OpenStride                         # Navigate to the project directory
@@ -135,15 +151,15 @@ To try the application without an account, use the synthetic dataset: see [Demo 
 | Tab | Content |
 |---|---|
 | **Overview** | Key indicators, weekly chart (drag to zoom), multisport balance, latest activities, 2D / 3D map with weather |
-| **Analysis** | Training status, VO2max (Daniels and Léger, watch calibration), AI model (analysis + chat), HR zones |
+| **Analysis** | Training status, race predictions and level read on the last 30 runs (nothing to choose), VO2max (Daniels and Léger, watch calibration), AI model (analysis + chat), HR zones |
 | **Load** | ACWR, monotony, TRIMP, fitness / fatigue / form (CTL / ATL / TSB), easy runs and temperature |
-| **Plan** | Week-by-week plan to a race (5 km to ultra-trail) or fitness maintenance; season (A / B / C races), trail hours and D+ / D−, vertical coverage, interruption; tracking, planned vs done from the watch laps, perceived effort (RPE), intensity slider, versions, `.fit` / `.ics` export |
-| **Calendar** | Records, today's race prediction, Riegel projection, training mode, calendar and races (priority, D+ / D−, estimated time), season band, shock weekends and mountain trips |
+| **Plan** | Week-by-week plan to a race (5 km to ultra-trail) or fitness maintenance; days laid out by drag and drop, strength included; season (A / B / C races), trail hours and D+ / D−, missing D+ and how to close it, interruption; tracking, planned vs done from the watch laps, perceived effort (RPE), intensity slider, versions, `.fit` / `.ics` export |
+| **Calendar** | Records, Riegel projection, training mode, calendar and races (priority, D+ / D−, estimated time, course on a 2D / 3D map), season band, shock weekends and mountain trips |
 | **Health** | Garmin sleep, HRV, resting HR, Body Battery, stress; recovery |
-| **Workouts** | 110 sourced workouts (Daniels, Pfitzinger, Canova, Hansons, French plans…), drawn step by step |
-| **Strength** | Clickable body chart, 48 exercises, 9 template workouts |
-| **Tuning** | Control table for advanced users: plan generation parameters (Road / Trail / General) |
-| **Help** | Concepts, formulas, sources; **Language** panel with the original French terms |
+| **Workouts** | 122 sourced workouts (Daniels, Pfitzinger, Canova, Hansons, French plans…), drawn step by step |
+| **Strength** | Clickable body chart, 52 exercises, 11 template workouts, D+ converted into climbing time and exercises |
+| **Tuning** | Control table for advanced users: plan generation parameters (Road / Trail / General), workout types of each phase and of fitness maintenance, terrain of each weekday |
+| **Help** | Search, concepts, formulas, sources, conversion of D+ into climbing time and strength; **Language** panel with the original French terms |
 | **Database** | All synced activities, search by name and type |
 
 The period slider (2 calendar weeks at least, up to the oldest activity) is shared by all tabs.
@@ -193,11 +209,11 @@ One Python application: a local **FastAPI** server serves the API and the fronte
 | `db/` | SQLAlchemy models |
 | `sources/` | common source interface, sync state, time bound of a sync |
 | `strava/`, `garmin/` | activity sources (Garmin mapped to the Strava format on import) |
-| `imports/` | activity file import (.fit, .tcx, .gpx) |
-| `fitness/` | overview, records, VDOT, VO2max, load, endurance model, coach analysis, cached streams / laps / HR zones |
+| `imports/` | activity file import (.fit, .tcx, .gpx), course files of races |
+| `fitness/` | overview, records, level read on the last 30 runs (`recent_runs_level.py`), race predictions, VO2max, load, endurance model, coach analysis, cached streams / laps / HR zones |
 | `wellness/` | daily health data (sync, recovery score) |
 | `health/` | Health tab: health data over a period, crossed with training load |
-| `goals/`, `plan/` | training modes, races (kind, priority, elevation), plans; season plan (`plan/chain.py`: one preparation per race, recovery between them) and its warnings |
+| `goals/`, `plan/` | training modes, races (kind, priority, elevation, course), plans; season plan (`plan/chain.py`: one preparation per race, recovery between them) and its warnings |
 | `season/` | season of several races: model and spacing rules, race ↔ activity links, week frames read by the plan build, trail safety gates, race time estimates |
 | `terrain/` | terrain profile (means of each weekday, mountain trips): model and storage |
 | `workouts/`, `strength/` | libraries |
@@ -206,8 +222,8 @@ One Python application: a local **FastAPI** server serves the API and the fronte
 
 Dependencies go one way: `config`, `db` → `sources` → `wellness` → `fitness` → `workouts` → `season` → `plan` → `api` (the source clients `garmin` / `strava` and `health` sit above `fitness`, below `api`). No import cycle between files or folders, checked by `tests/architecture`.
 
-- **Sync**: calls the configured source. The first sync asks for the history period (104 weeks by default, changeable later with the calendar button beside Sync). A sync stopped by the source quota resumes at the next one. Heavy data (HR streams, weather) is fetched on first request and cached. Syncing never modifies a saved plan.
-- **Panels**: a route gets its DB session, delegates to a pure computation module and returns JSON. `fitness/activity_types.py` is the only place that defines run / ride / hike; `fitness/activity_category.py` holds the category chosen by hand (treadmill or stairs as Other: D+ only), kept across syncs.
+- **Sync**: calls the configured source. The first sync asks for the history period (104 weeks by default, changeable later with the calendar button beside Sync). A sync stopped by the source quota resumes at the next one. Heavy data (HR streams, weather) is fetched on first request and cached. A saved plan follows the synced runs when it is opened: upcoming weeks updated from the level and endurance of the Analysis tab, as an automatic version that can be undone (`plan/saved.py`, `follow`).
+- **Panels**: a route gets its DB session, delegates to a pure computation module and returns JSON. Costly results are cached until the data changes (`fitness/cache.py`). `fitness/activity_types.py` is the only place that defines run / ride / hike; `fitness/activity_category.py` holds the category chosen by hand (treadmill or stairs as Other: D+ only), kept across syncs.
 - **AI coach**: the model only writes; all numbers are computed in Python, and an answer quoting a number absent from the data is retried, then rejected. Runs on request only, with any Ollama model (only `qwen2.5:3b` tested). Prompts: `ai/coach_context.md`. Without Ollama, everything works except the AI part.
 - **Plans**: computed from the whole history and the training literature. The reference (data used, assumptions, formulas, tests, limits, sources) is in **Help > Plan**; terms are defined in **Help > Glossary**.
 
@@ -222,7 +238,7 @@ Everything personal is in `private/` (secrets, database, caches), ignored by git
 
 ```
 .venv\Scripts\pip install -r requirements-dev.txt
-.venv\Scripts\python.exe -m pytest
+.venv\Scripts\python.exe -m pytest        # about 90 s, on all processor cores
 ```
 
 `requirements-dev.txt` adds the test and lint tools (pytest, ruff) to the application libraries; not needed to use the application.

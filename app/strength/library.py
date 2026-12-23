@@ -101,6 +101,16 @@ EXERCISES = [
        ["bench"], "intermediate", "3 × 8-10 per leg",
        "Rear foot on a bench, torso slightly leaning forward, front knee above the foot.",
        "Unilateral like the running stride: corrects asymmetries and stabilises the pelvis."),
+    _x("split-jump-squat", "Split jump squat", ["quads", "glutes"], ["calves", "glute_med"],
+       ["none"], "advanced", "4 × 10 per leg",
+       "Split stance, lower, jump and switch legs in the air, soft landing; small range the first times.",
+       "Force under fatigue for long climbs, without a hill (Uphill Athlete).",
+       family="split-squat"),
+    _x("squat-jump", "Squat jump", ["quads", "glutes"], ["calves"],
+       ["none"], "intermediate", "4 × 10",
+       "Half squat, jump, land softly and go straight into the next one.",
+       "Power of both legs under fatigue, for steep climbs.",
+       family="squat"),
     _x("lunge", "Alternating forward lunges", ["quads", "glutes"], ["hamstrings", "glute_med"],
        ["none", "weights"], "beginner", "3 × 10 per leg",
        "Big step, rear knee brushes the floor, upright torso, push back off the front heel.",
@@ -317,7 +327,7 @@ EXERCISES = [
 ]
 
 # Jumps: a complement to strength, never the main exercise of a generated workout
-PLYOMETRICS = {"pogo", "box-jump", "bounding"}
+PLYOMETRICS = {"pogo", "box-jump", "bounding", "split-jump-squat", "squat-jump"}
 
 # Template workouts: (exercise id, prescription specific to the workout)
 SESSIONS = [
@@ -422,6 +432,21 @@ SESSIONS = [
         "format": "Sets of 6-10 reps per leg, 1 min of recovery; slow lowering (3-5 s).",
         "items": [("step-up", "3 × 10 per leg"), ("step-down", "3 × 8 per leg"), ("split-squat", "3 × 8 per leg"),
                   ("eccentric-squat", "3 × 6"), ("wall-sit", "2 × 45 s")],
+    },
+    {
+        "id": "climbing-circuit",
+        "zone": "legs",
+        "name": "Climbing circuit (no hill)",
+        "duration_min": 35,
+        "level": "intermediate",
+        "description": "Muscular endurance of the climbs for a week without enough D+: many reps, short rests, all the "
+                       "sets of an exercise before the next.",
+        "when": "Once a week in build and specific, 2 easy days before the next hard run; not in the last 2-3 weeks "
+                "before a race. Two first sessions without jumps (split squats, slow squats).",
+        "format": "4 sets of 10, up to 8 sets with +20 % of body weight over 10 sessions; 60 s between sets, 2 min "
+                  "between exercises.",
+        "items": [("split-jump-squat", "4 × 10 per leg"), ("squat-jump", "4 × 10"), ("step-up", "4 × 10 per leg"),
+                  ("lunge", "4 × 10 per leg")],
     },
     {
         "id": "plyometrics",

@@ -166,7 +166,9 @@ def compare(laps: list[dict], planned: list[dict]) -> tuple[list[dict], dict]:
         if holder["status"]:
             counts[holder["status"]] += 1
     matched = min(len(groups), len(planned))
-    summary = {"planned": len(planned), "done": len(groups), "matched": matched, **counts}
+    # "paced": planned reps with a pace to hold (none in hill repeats, run by effort)
+    paced = sum(1 for rep in planned if rep.get("pace_fast_s") and rep.get("pace_slow_s"))
+    summary = {"planned": len(planned), "paced": paced, "done": len(groups), "matched": matched, **counts}
     return out, summary
 
 

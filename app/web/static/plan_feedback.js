@@ -150,7 +150,7 @@ function planMarkStrength(d, sessionEls, today) {
     const box = el("input");
     box.type = "checkbox";
     box.checked = Boolean(entry);
-    label.append(box, document.createTextNode(entry ? " done" : " done?"));
+    label.append(box, el("span", "plan-strength-word", entry ? "done" : "done?"));
     label.title = "Tick when the strength workout is done: it goes into the strength log (Strength tab).";
     box.addEventListener("change", async () => {
       box.disabled = true;
@@ -205,15 +205,38 @@ function planFeedbackWeekText(w, label) {
   return `${label}: ${parts.join(" · ")}`;
 }
 
-function planFeedbackInfo() {
+// `r`: average RPE of the week that moves the suggestion (app/plan/feedback.py rpe_ranges)
+function planFeedbackInfo(r) {
   const frag = document.createDocumentFragment();
   frag.append(
     el("span", "ib-title", "Perceived effort and intensity"),
-    el("span", "ib-lead", "Acts on the upcoming weeks only."),
-    ...PLAN_ADJUST_LEVELS.map(([lvl, name, what]) => el("span", "ib-row", `${lvl > 0 ? "+" : ""}${lvl} ${name}: ${what}`)),
-    el("span", "ib-note", "Suggestion (highlighted level): from RPE, workouts done, recovery."),
   );
+  if (r) {
+    frag.append(
+      el("span", "ib-lead", `When to change it: average RPE of the week, ~${r.expected} expected${r.typical ? " in a usual week" : ""}.`),
+      el("span", "ib-row", `RPE ≥ ${r.very_hard}, or pain: down 2 levels`),
+      el("span", "ib-row", `RPE ${r.hard} to ${r.very_hard}, less than ${r.min_completion_pct} % of the workouts done, or recovery under ${r.readiness_low}: down 1 level`),
+      el("span", "ib-row", `RPE ${r.easy} to ${r.hard}: keep the level (from −1 or −2: back up 1 level when well absorbed)`),
+      el("span", "ib-row", `RPE ≤ ${r.easy} two weeks in a row, ${r.easy_completion_pct} % of the workouts done: up 1 level, up to +2`),
+    );
+  }
+  frag.append(
+    el("span", "ib-sec", "What each level does, on the upcoming weeks only"),
+    ...PLAN_ADJUST_LEVELS.map(([lvl, name, what]) => el("span", "ib-row", `${lvl > 0 ? "+" : ""}${lvl} ${name}: ${what}`)),
+  );
+  frag.append(el("span", "ib-note", "The suggestion is always shown under the levels; nothing changes until you select one."));
   return frag;
+}
+
+// Suggestion in one line under the levels, shown even when the level is kept
+function planSuggestionLine(fb) {
+  const sugg = fb.suggestion || { level: fb.level, delta: 0, reasons: [] };
+  const [, name] = PLAN_ADJUST_LEVELS.find(([l]) => l === sugg.level) || [0, "Normal"];
+  const sign = `${sugg.level > 0 ? "+" : sugg.level < 0 ? "−" : ""}${Math.abs(sugg.level)}`;
+  const line = el("p", "plan-adjust-suggestion" + (sugg.delta ? " is-change" : ""));
+  const reasons = (sugg.reasons || []).map((r) => r.replace(/\.+$/, "")).join(" · ");
+  line.append(el("strong", null, `Suggested: ${sugg.delta ? "" : "keep "}${sign} ${name}`), reasons ? ` · ${reasons}` : "");
+  return line;
 }
 
 // Average RPE shown in the intensity tile: past week, otherwise current week.
@@ -253,6 +276,7 @@ function planAdjustControl(fb, tipBuild = null) {
     row.appendChild(b);
   });
   tile.appendChild(row);
+  tile.appendChild(planSuggestionLine(fb));
   const unwell = planUnwellBanner();
   if (unwell) tile.appendChild(unwell);
   return tile;
@@ -307,6 +331,6 @@ function planRenderFeedback(data) {
     return frag;
   };
   const control = planAdjustControl(fb, tipBuild);
-  control.querySelector(".plan-adjust-title").appendChild(planInfoBubble(planFeedbackInfo())); // plan_status.js
+  control.querySelector(".plan-adjust-title").appendChild(helpOn(planInfoBubble(planFeedbackInfo(fb.ranges)), "help-plan-intensity")); // plan_status.js
   tile.replaceChildren(control);
 }

@@ -188,6 +188,21 @@ class RaceEvent(Base):
     activity_id = Column(BigInteger, nullable=True)  # activity of the race once run
 
 
+class RaceCourse(Base):
+    """Course of a race, read from a file (app.imports.course_file). A table of its own: the list of races, read by the
+    plan at each computation, does not load the points."""
+
+    __tablename__ = "race_courses"
+
+    event_id = Column(Integer, primary_key=True, autoincrement=False)  # race_events.id
+    file_name = Column(String, nullable=False)
+    points_json = Column(Text, nullable=False)  # [[lat, lng, metres from the start, altitude or null]]
+    distance_km = Column(Float, nullable=True)
+    elevation_gain_m = Column(Float, nullable=True)
+    elevation_loss_m = Column(Float, nullable=True)
+    updated_at = Column(DateTime, nullable=False)
+
+
 class SavedPlan(Base):
     """Saved preparation plan (Plan tab). `params_json`: plan settings
     (race resolved to date + distance); `payload_json`: full plan as

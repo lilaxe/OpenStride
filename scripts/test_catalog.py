@@ -20,30 +20,36 @@ ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "app" / "web" / "static" / "index.html"
 CROSSCHECK = "tests/plan/test_crosscheck.py"
 
-# Test folder -> (area title, what the area guards, how its tests run)
-AREAS = {
-    "plan": ("Plan generation", "the plan pipeline: volume, needs, dosing, assembly, warnings, and the crosscheck of 360 random plans",
-             "pure functions and generated plans, no database"),
-    "fitness": ("Fitness computations", "level, paces, load, form, predictions",
-                "formulas, then a seeded temporary database (12 weeks of runs and one reference race)"),
-    "api": ("Routes", "every HTTP route of the application: status, effect of the writes, structure of the responses",
-            "one seeded temporary database, network disabled, source not configured"),
-    "sync": ("Sync", "Garmin and Strava sync under quota errors, interruption and resume", "temporary database, simulated source"),
-    "imports": ("Import", "activity files (.gpx, .tcx, .zip, .gz) stored like synced activities, kept by a sync, never counted twice",
-                "temporary database, generated files"),
-    "reset": ("Reset", "the Reset button empties private/ except the backup, the demo database and .gitkeep; "
-              "a file still in use is deleted at the next start", "temporary folder"),
-    "maps": ("Map tiles", "tiles of the 3D map layers: disk cache, second attempt, blank or missing tiles replaced by the fallback layer",
-             "temporary folder, simulated tile servers"),
-    "architecture": ("Architecture", "no import cycle between the files or the folders of app/", "reads the source files"),
-    "ui": ("Interface", "scroll smoothness of the longest page, and that every JavaScript file parses", "headless Chrome or Edge (scroll test), Node.js (syntax test); skipped without them"),
-    "": ("Documentation", "this Help section against the tests", "reads the test files and the Help"),
-}
+# Families of the Help, in order: (title, what they guard, files: folder of tests/ or start of a file name of tests/plan)
+FAMILIES = [
+    ("Plan: volume and weeks", "weekly km, their rise, the days of the runs and of the strength",
+     ("volume_ramp", "start_point", "load_balance", "goal_profile", "plan_generation", "forced_recovery", "effort_km",
+      "week_layout", "strength_days")),
+    ("Plan: quality workouts", "which workout, how much of it, its alternatives",
+     ("dosing", "needs", "quality_matrix", "category_alternation", "alternatives", "double_threshold", "flow", "work_km",
+      "render_cache")),
+    ("Plan: trail, D+ and terrain", "D+ asked and placed, long efforts, climbing sessions, strength for the missing D+",
+     ("trail_c", "trail_e", "trail_g", "trail_l", "trail_s", "trail_t", "trail_v", "terrain", "load_channels", "shock",
+      "urban", "case_replay", "terrain/")),
+    ("Plan: season and races", "several races in a plan, spacing, B and C races, safety",
+     ("chain", "double_peak", "season", "season/", "goals/")),
+    ("Plan: maintenance and interruption", "plan without a race, break and return",
+     ("maintenance", "interruption")),
+    ("Plan: saved plans", "updates, versions, planned and done",
+     ("saved", "regeneration", "update_stability", "version", "plan_settings", "tracking", "run_ahead", "follow")),
+    ("Tuning", "each parameter changes the plans it says, and only those", ("tuning",)),
+    ("Random plans and reference plans", "360 random plans checked rule by rule, reference plans that must not move",
+     ("crosscheck", "golden", "warnings")),
+    ("Fitness", "level, paces, load, form, predictions", ("fitness/",)),
+    ("Data", "sync, import, reset, map tiles, installation", ("sync/", "imports/", "reset/", "maps/", "install/")),
+    ("Application", "every route answers, no import cycle, the interface loads, this Help is up to date",
+     ("api/", "architecture/", "ui/", "")),
+]
 
 
 def collect_cases() -> Counter:
     """Number of cases per (file, function), from the pytest collection."""
-    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-W", "ignore", "-p", "no:cacheprovider"],
+    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-n0", "-W", "ignore", "-p", "no:cacheprovider"],
                          cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True).stdout
     cases: Counter = Counter()
     for line in out.splitlines():
@@ -61,40 +67,42 @@ def describe(file: str) -> tuple[str, list[tuple[str, str | None]]]:
     return module, tests
 
 
-def area_of(file: str) -> str:
+def family_of(file: str) -> int:
+    """Index of the family of a test file: its folder, or the longest matching start of its name in tests/plan."""
     parts = Path(file).parts
-    return parts[1] if len(parts) > 2 else ""
+    name = parts[-1].removeprefix("test_") if parts[1] == "plan" else (f"{parts[1]}/" if len(parts) > 2 else "")
+    found = [(len(k), i) for i, (_, _, keys) in enumerate(FAMILIES) for k in keys if (name.startswith(k) if k else not name)]
+    if parts[1] == "plan" and "crosscheck" in name:  # trail_crosscheck, season_crosscheck
+        return next(i for i, f in enumerate(FAMILIES) if "crosscheck" in f[2])
+    if not found:
+        raise SystemExit(f"{file}: add it to FAMILIES (scripts/test_catalog.py)")
+    return max(found)[1]
 
 
 def undocumented(cases: Counter) -> list[str]:
     return [f"{file}::{name}" for file in sorted({f for f, _ in cases}) for name, doc in describe(file)[1] if not doc]
 
 
+def title_of(module: str) -> str:
+    """Module description without version tags and code references: "Trail volume in hours: ..."."""
+    return re.sub(r"\s*\((?:2\.0\.0|TS |ticket|app[./]|tests/|scripts/|see )[^)]*\)", "", module).rstrip(".")
+
+
 def render(cases: Counter) -> str:
     esc = html.escape
     files = sorted({f for f, _ in cases})
-    total = sum(cases.values())
-    parts = [f'<p class="help-text"><strong>{total} tests</strong> in {len(files)} files, in {len(AREAS)} areas. '
-             f'Written by <code>scripts/test_catalog.py</code> from the test files: each test has a one-line description, '
-             f'and the Help is checked against the tests by <code>tests/test_help_catalog.py</code>.</p>']
-    rows = []
-    for key, (title, guards, how) in AREAS.items():
-        n = sum(v for (f, _), v in cases.items() if area_of(f) == key)
-        rows.append(f"<tr><td>{esc(title)}</td><td>{n}</td><td>{esc(guards)}; {esc(how)}</td></tr>")
-    parts.append('<table class="info-table tests-table"><thead><tr><th>Area</th><th>Tests</th><th>Guards; how it runs</th></tr></thead>'
-                 f"<tbody>{''.join(rows)}</tbody></table>")
-    for key, (title, _, _) in AREAS.items():
-        area_files = [f for f in files if area_of(f) == key]
-        parts.append(f'<h4 class="help-sub tests-area">{esc(title)}</h4>')
-        for f in area_files:
+    parts = [f'<p class="help-text"><strong>{sum(cases.values())} tests</strong> in {len(FAMILIES)} families. Open a family to read what it checks.</p>']
+    for i, (title, guards, _) in enumerate(FAMILIES):
+        mine = [f for f in files if family_of(f) == i]
+        n = sum(v for (f, _), v in cases.items() if f in mine)
+        body = []
+        for f in mine:
             module, tests = describe(f)
-            n = sum(v for (ff, _), v in cases.items() if ff == f)
-            parts.append(f'<p class="help-text"><strong><code>{esc(f)}</code></strong> &middot; {n} {"test" if n == 1 else "tests"}'
-                         f"{' &middot; ' + esc(module) if module else ''}</p>")
-            body = "".join(f"<tr><td><code>{esc(name)}</code></td><td>{cases[(f, name)]}</td><td>{esc(doc or '')}</td></tr>"
-                           for name, doc in tests)
-            parts.append('<table class="info-table tests-table"><thead><tr><th>Test</th><th>Cases</th><th>Checks</th></tr></thead>'
-                         f"<tbody>{body}</tbody></table>")
+            items = "".join(f'<li title="{esc(name)}">{esc(doc or "")}{f" <span>({cases[(f, name)]} cases)</span>" if cases[(f, name)] > 1 else ""}</li>'
+                            for name, doc in tests)
+            body.append(f'<h5 title="{esc(f)}">{esc(title_of(module))}</h5><ul class="help-list">{items}</ul>')
+        parts.append(f'<details class="pp-more tests-family"><summary><strong>{esc(title)}</strong> <span>{n} tests &middot; {esc(guards)}</span></summary>'
+                     f'{"".join(body)}</details>')
     return "\n      ".join(parts)
 
 

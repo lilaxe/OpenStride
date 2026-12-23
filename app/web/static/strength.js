@@ -290,13 +290,53 @@ async function stLoadSuggestions() {
   }
 }
 
+// D+ converter: climbing time on the means of the terrain profile, then strength for the same climbing work
+// (values from app/strength/vertical.py and app/plan/urban.py)
+let stClimbMeans = [];
+
+async function stLoadClimbMeans() {
+  try {
+    const res = await fetch("/api/terrain");
+    if (!res.ok) return;
+    stClimbMeans = (await res.json()).climb_means || [];
+  } catch {
+    stClimbMeans = [];
+  }
+  stRenderClimb();
+}
+
+function stRenderClimb() {
+  const c = stCatalog.climbing;
+  const metres = Math.min(3000, Math.max(0, Number(document.getElementById("st-climb-m").value) || 0));
+  const load = Math.min(30, Math.max(0, Number(document.getElementById("st-climb-load").value) || 0)) / 100;
+  const n = (v) => Math.ceil(v - 1e-9).toLocaleString("en-US");
+  const row = (cells) => {
+    const tr = el("tr");
+    cells.forEach((t) => tr.appendChild(el("td", null, t)));
+    return tr;
+  };
+  const how = {
+    stairs: `easy climb, walk down (time included); ${n(metres / c.stair_m)} steps`,
+    stair_machine: "60 steps a minute, no hands", treadmill: "walk at 5 km/h, no hands",
+  };
+  document.getElementById("st-climb-rows").replaceChildren(
+    ...stClimbMeans.map((m) => row([m.label[0].toUpperCase() + m.label.slice(1), fmtDuration((metres / m.rate_m_h) * 3600), "Yes", how[m.means]])),
+    ...c.exercises.map((x) => row([x.label, `${n(metres / (x.rise_m * (1 + load)))} reps`, "No", "inside the climbing circuit"])));
+  const [low, high] = c.circuit_m;
+  document.getElementById("st-climb-note").textContent = `Strength is dosed in workouts: one climbing circuit a week (${low} to ${high} m of `
+    + "climbing work), not the reps of a whole hill." + (stClimbMeans.length ? "" : " No stairs, stair machine or treadmill in Tuning › Terrain.");
+}
+
 async function loadStrength() {
   if (!stCatalog) {
     const res = await fetch("/api/strength");
     stCatalog = await res.json();
     stRenderDiagram();
     stRenderFilters();
+    stRenderClimb();
+    ["st-climb-m", "st-climb-load"].forEach((id) => document.getElementById(id).addEventListener("input", stRenderClimb));
   }
+  stLoadClimbMeans(); // the terrain may have changed since the last visit
   stLoadSuggestions();
 }
 

@@ -16,7 +16,6 @@ __pycache__/
 *.pyc
 .venv/
 venv/
-.claude/settings.local.json
 
 # Archify code analysis reports (local)
 .archify/

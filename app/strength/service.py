@@ -1,6 +1,7 @@
 """Strength suggestions from the muscles selected on the body chart, the available
 equipment and the level: ranked exercises, generated workout and relevant template workouts."""
 
+from app.strength import vertical
 from app.strength.library import (
     EQUIPMENT,
     EXERCISES,
@@ -150,5 +151,6 @@ def catalog() -> dict:
         "equipment": [{"key": k, "label": label} for k, label in EQUIPMENT.items()],
         "levels": LEVELS,
         "exercise_count": len(EXERCISES),
+        "climbing": vertical.converter(),
         "counts": {m: sum(m in e["primary"] for e in EXERCISES) for m in MUSCLES},
     }

@@ -132,7 +132,105 @@ function tipPlaceInfo(info) {
   if (r.bottom > window.innerHeight - 8 && anchor.top > window.innerHeight - anchor.bottom) info.classList.add("info-up");
 }
 
+// ⓘ bubbles in two levels. Hover shows the essentials: title, lead and the first rows. A click on the ⓘ
+// (or on "Details") pins the bubble open with everything: sections, formulas, notes. The personal
+// values written live into a bubble (.info-live, .info-bubble-details, [data-ib-keep]) always show. Setting
+// "Info bubbles › Full" (theme menu, accent.js) shows everything on hover, as before.
+const IB_KEEP = 4; // lead / rows / formula shown on hover after the title
+const IB_MIN_HIDDEN = 2; // fewer hidden items: all shown (the "Details" line would take as much room)
+const IB_LEVEL_KEY = "info-bubbles";
+
+let ibPinned = null;
+
+function ibLevel() {
+  try {
+    return localStorage.getItem(IB_LEVEL_KEY) === "full" ? "full" : "short";
+  } catch (e) {
+    return "short";
+  }
+}
+
+function ibSetLevel(level) {
+  try {
+    localStorage.setItem(IB_LEVEL_KEY, level);
+  } catch (e) { /* storage unavailable: kept for this session only */ }
+  document.documentElement.dataset.ib = level;
+}
+
+// Marks the second-level items of a structured bubble (.ib-title first) with .ib-more and adds the
+// "Details" line; recomputed at each opening (content rewritten by the tab scripts).
+function ibSplit(bubble) {
+  bubble.querySelector(":scope > .ib-foot")?.remove();
+  const items = [...bubble.children];
+  items.forEach((c) => c.classList.remove("ib-more"));
+  if (!items.length || !items[0].classList.contains("ib-title")) return;
+  let kept = 0;
+  let pastSection = false;
+  const more = items.slice(1).filter((c) => {
+    if (c.hidden || !c.textContent.trim()) return false;
+    if (c.matches(".info-live, .info-bubble-details, [data-ib-keep], .help-go")) return false;
+    if (c.classList.contains("ib-sec")) pastSection = true;
+    if (pastSection || c.classList.contains("ib-note")) return true;
+    kept += 1;
+    return kept > IB_KEEP;
+  });
+  if (more.length < IB_MIN_HIDDEN) return;
+  more.forEach((c) => c.classList.add("ib-more"));
+  const foot = el("span", "ib-foot");
+  foot.setAttribute("role", "button");
+  bubble.insertBefore(foot, bubble.querySelector(":scope > .help-go")); // the Help link (help_links.js) stays last
+}
+
+function ibPin(info) {
+  if (ibPinned && ibPinned !== info) ibPinned.classList.remove("ib-pinned");
+  ibPinned = info;
+  if (info) {
+    info.classList.add("ib-pinned");
+    tipPlaceInfo(info);
+  }
+}
+
+function ibUnpin() {
+  if (!ibPinned) return;
+  ibPinned.classList.remove("ib-pinned");
+  ibPinned = null;
+}
+
+document.documentElement.dataset.ib = ibLevel();
+
 ["mouseover", "focusin"].forEach((type) => document.addEventListener(type, (e) => {
   const info = e.target.closest && e.target.closest(".info");
-  if (info) tipPlaceInfo(info);
+  if (!info || (e.relatedTarget && info.contains(e.relatedTarget))) return;
+  const bubble = info.querySelector(".info-bubble");
+  if (bubble && !info.classList.contains("ib-pinned")) ibSplit(bubble);
+  tipPlaceInfo(info);
 }));
+
+// click on the ⓘ or its "Details" line: pinned / unpinned; click elsewhere: unpinned. Inside the
+// bubble the click does nothing else (text can be selected). The ⓘ click does not reach its parent
+// (a <summary> would open or close its section).
+document.addEventListener("click", (e) => {
+  const info = e.target.closest && e.target.closest(".info");
+  if (!info) {
+    ibUnpin();
+    return;
+  }
+  const inBubble = e.target.closest(".info-bubble");
+  if (inBubble && !e.target.closest(".ib-foot")) return;
+  e.preventDefault();
+  if (info.classList.contains("ib-pinned")) ibUnpin();
+  else if (info.querySelector(".ib-foot")) ibPin(info);
+  else ibUnpin();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    ibUnpin();
+    return;
+  }
+  const info = e.target.classList && e.target.classList.contains("info") ? e.target : null;
+  if (!info || (e.key !== "Enter" && e.key !== " ")) return;
+  e.preventDefault();
+  if (info.classList.contains("ib-pinned")) ibUnpin();
+  else if (info.querySelector(".ib-foot")) ibPin(info);
+});

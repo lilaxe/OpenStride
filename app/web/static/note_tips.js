@@ -18,6 +18,7 @@ function noteTipInit([noteId, anchorSel, title]) {
   if (anchor.matches(".info-bubble")) {
     const sec = el("span", "ib-sec", title);
     const row = el("span", "ib-row");
+    sec.dataset.ibKeep = row.dataset.ibKeep = ""; // your own values: shown on hover (tooltip.js ibSplit)
     anchor.append(sec, row);
     const syncSection = () => {
       const text = note.textContent.trim();

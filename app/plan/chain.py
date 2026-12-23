@@ -235,7 +235,7 @@ def build_season(build: Callable[..., dict], kwargs: dict, parts: list[dict], ma
                 rest = rest_layout(after, monday, runs)  # no running in the days after a long race
                 plan = build(**{
                     **kwargs, "today": monday if g > offset + 1 else kwargs["today"], "week_offset": 0,
-                    "race": None, "goal": maintenance_goal,
+                    "race": None, "goal": maintenance_goal, "transition": True,
                     "maintenance_weeks": 1, "maintenance_km": kms[k], "start_km": kms[k], "start_km_min": None,
                     "quality_delta": -2, "test_races": False, "target_s": None, "target_vdot": None, "trajectory": None,
                     "season_races": sides, "interruption": kwargs.get("interruption"),
@@ -261,7 +261,9 @@ def build_season(build: Callable[..., dict], kwargs: dict, parts: list[dict], ma
         r["suggestions"] = (built.get(i) or {}).get("shock_suggestions") or []
     out["shock_suggestions"] = [{**s, "race": r["name"]} for r in out["season_plan"]["races"] for s in r["suggestions"]]
     out.pop("vertical_coverage", None) if not built.get(main) else None
-    out["meta"] = plan_meta(out)
+    # terrain the workouts were drawn with, recent D+ (app.plan.urban)
+    kept = {k: v for k, v in (base.get("meta") or {}).items() if k in ("terrain", "recent_gain_per_km")}
+    out["meta"] = {**plan_meta(out), **kept}
     return out
 
 

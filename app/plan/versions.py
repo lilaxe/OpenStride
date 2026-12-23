@@ -6,6 +6,8 @@ version, copied into SavedPlan (read by the display). Linear history:
 - plan creation -> v1; plan existing before versions -> v1 "migration" on first access;
 - "Update" (completed runs, generation options, tuning) -> new version if the displayed plan changes (otherwise the current
   version is simply realigned, without a new entry);
+- new run, level or endurance of the Analysis tab (saved.follow) -> new "automatic" version if the displayed plan
+  changes; only the last MAX_AUTOMATIC of them are kept, so that they do not push out the versions made by hand;
 - "Restore" an old version -> new version, copy of the old one (nothing is
   lost: a rollback can itself be rolled back);
 - schedule changes (drag and drop, workout type) are stored in the
@@ -27,10 +29,12 @@ from app.db.models import SavedPlan, SavedPlanVersion
 from app.plan import overrides as ov
 
 MAX_VERSIONS = 20
+MAX_AUTOMATIC = 5
 KM_CHANGE_MIN = 2  # km gap of a week below which it is not reported
 MAX_KM_GROUPS = 3  # groups of weeks mentioned in the summary of an update
 
 KIND_CREATED, KIND_MIGRATED, KIND_UPDATED, KIND_RESTORED = "creation", "migration", "update", "restore"
+KIND_AUTOMATIC = "automatic"
 
 
 def version_dict(v: SavedPlanVersion, head_number: int | None = None) -> dict:
@@ -65,9 +69,11 @@ def add(db: Session, row: SavedPlan, kind: str, summary: str, payload_json: str,
     db.add(v)
     row.payload_json, row.overrides_json, row.updated_at = payload_json, overrides_json, now
     db.flush()
-    old = (db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id)
-           .order_by(SavedPlanVersion.number.desc()).offset(MAX_VERSIONS).all())
-    for o in old:
+    kept = db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id).order_by(SavedPlanVersion.number.desc())
+    for o in kept.filter(SavedPlanVersion.kind == KIND_AUTOMATIC).offset(MAX_AUTOMATIC).all():
+        db.delete(o)
+    db.flush()
+    for o in kept.offset(MAX_VERSIONS).all():
         db.delete(o)
     db.commit()
     return v

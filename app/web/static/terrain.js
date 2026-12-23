@@ -1,6 +1,15 @@
 // Terrain profile (app.terrain): what each weekday gives access to, local climbs, stairs, treadmill (Tuning tab) and
 // the dated mountain trips (Calendar tab). Saved on each change; read by the trail plans.
 const TR_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+// Icon of each means (viewBox 0 0 24 24, line style of the sport icons)
+const TR_MEANS_ICONS = {
+  flat: '<path d="M9 5L4 19M15 5l5 14M12 5v2.5M12 11v2.5M12 17v2"/>',
+  road_hills: '<path d="M2 18c4.5 0 5.5-10 10-10s5.5 10 10 10"/>',
+  nature: '<path d="M3 19l6-10 4 6 2-3 6 7z"/>',
+  stairs: '<path d="M3 20h4.5v-4.5H12V11h4.5V6.5H21"/>',
+  treadmill: '<circle cx="11" cy="4" r="1.8"/><path d="M3 20.5h15L20.5 8H17M10.5 8l-1 5 3 1.5v3.5M9.5 13l-1.5 3H5M7 10.5L10.5 8l3 2.5"/>',
+  stair_machine: '<path d="M3 20.5h17V6h-4M4 17h4v-4h4V9h4"/>',
+};
 let trState = null; // { profile, default, is_default, means: [{key, label}] }
 
 async function loadTerrain() {
@@ -113,7 +122,8 @@ function trRender() {
   const body = table.appendChild(el("tbody", ""));
   trState.means.forEach((m) => {
     const tr = el("tr", "");
-    tr.appendChild(el("td", "terrain-means", m.label));
+    const name = tr.appendChild(el("td", "terrain-means", m.label));
+    name.insertAdjacentHTML("afterbegin", `<svg class="sport-ico" viewBox="0 0 24 24" aria-hidden="true">${TR_MEANS_ICONS[m.key] || ""}</svg>`);
     TR_DAYS.forEach((day, d) => {
       const box = document.createElement("input");
       Object.assign(box, { type: "checkbox", checked: (p.days[d] || []).includes(m.key) });

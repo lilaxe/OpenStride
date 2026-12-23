@@ -219,8 +219,12 @@ def _zone_seconds(activity: Activity, hr_zones: list[dict], db: Session,
         if streams and streams.get("heartrate") and streams.get("time"):
             t, hr = streams["time"], streams["heartrate"]
             secs: dict[int, float] = defaultdict(float)
+            zone_of: dict[float, int] = {}  # a run holds thousands of points but about 60 different heart rates
             for i in range(1, len(t)):
-                secs[_hr_zone_for_value(hr[i], hr_zones)] += t[i] - t[i - 1]
+                zone = zone_of.get(hr[i])
+                if zone is None:
+                    zone = zone_of[hr[i]] = _hr_zone_for_value(hr[i], hr_zones)
+                secs[zone] += t[i] - t[i - 1]
             if secs:
                 return dict(secs)
 

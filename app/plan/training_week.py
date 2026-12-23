@@ -15,6 +15,7 @@ def training_week_facts(db: Session, today: date) -> dict:
     plans = saved.list_plans(db)
     if not plans:
         return {"available": False}
+    saved.follow(db, plans[0]["id"], today)
     data = saved.load_plan(db, plans[0]["id"], today)
     if not data or not data.get("plan"):
         return {"available": False}

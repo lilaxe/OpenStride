@@ -23,6 +23,7 @@ import pytest
 
 pytest.importorskip("sqlalchemy", reason="the application environment (requirements.txt) is needed")
 websockets = pytest.importorskip("websockets", reason="installed with uvicorn[standard]")
+pytestmark = pytest.mark.skipif("PYTEST_XDIST_WORKER" in os.environ, reason="a measure of time: run alone, -n0")
 
 ROOT = Path(__file__).resolve().parents[2]
 DEMO_DB = ROOT / "private" / "demo" / "trainingapp.db"

@@ -86,7 +86,7 @@ const PLAN_PIPELINE_GLOSSARY = [
   ["Domain", "Intensity family a workout trains: short MAS, long MAS, 5 km pace, 10 km pace, threshold, sub-threshold, half marathon pace, marathon pace, hills. Defines pace, valid rep lengths and dose range.", ["domain", "domains"]],
   ["Dose", "Work done at the domain's intensity in one workout (minutes or km); recoveries and warm-up excluded.", ["dose", "doses", "dosed", "dosing"]],
   ["Easy run", "Run at endurance pace, by feel (RPE 1-4); every easy run has a function: recovery, assimilation, aerobic development or stride.", ["easy run", "easy runs"]],
-  ["Efficiency", "Pace at equal heart rate (or HR at equal pace) of your easy runs, today compared with the period of your reference race time; it corrects the race-time level.", ["efficiency"]],
+  ["Efficiency", "Pace at equal heart rate (or HR at equal pace) of your runs; your level is read on it.", ["efficiency"]],
   ["Emphasis", "Which domains a goal trains in each phase (table of stage 3).", ["emphasis"]],
   ["Fartlek", "\"Speed play\": continuous run with free or structured changes of pace (Mona and Kenyan fartlek are published formats).", ["fartlek"]],
   ["FIT file", "Garmin file format; the export gives one structured \"workout\" .fit file per running workout, that a Garmin watch reads.", ["\\.fit", "FIT"]],
@@ -107,7 +107,7 @@ const PLAN_PIPELINE_GLOSSARY = [
   ["Léger VO2max", "VO2max estimated from the MAS alone: 3.5 × MAS (km/h), Léger's rule for an average running economy.", ["Léger"]],
   ["Level class", "Beginner, intermediate or advanced: derived from the target time for the distance; scales doses (× 0.7 / 0.85 / 1) and long-run formats.", ["level class"]],
   ["Level calibration", "Percentage set in the Analysis tab and applied to the level everywhere.", ["calibration"]],
-  ["Level confidence", "Weight of the reference race time against the efficiency of recent easy runs: full for 12 weeks, ~1/3 at 6 months, ~1/10 at 1 year.", ["level confidence"]],
+  ["Level confidence", "High: 15 usable runs or more and the last one within 2 weeks. Low: fewer than 10, or none for 4 weeks. Medium otherwise.", ["level confidence"]],
   ["Level factor", "0.7 / 0.85 / 1 for beginner / intermediate / advanced; scales the dose of the quality workouts and of the intense part of the long runs.", ["level factor"]],
   ["Library entry / structure", "Entry of the workout library. A structure describes how effort is repeated (rep type, rep range, recovery rule, compatible domains) without a fixed size or pace.", ["structure", "structures", "library entries", "library entry"]],
   ["Load index B", "Cost of a workout in min-eq (minutes at threshold pace): Σ duration × IF⁴ over all blocks. A cost (fatigue), not a measure of benefit.", ["load index B", "index B"]],
@@ -116,7 +116,7 @@ const PLAN_PIPELINE_GLOSSARY = [
   ["Long-run formats", "Content of the long run within its distance: easy, progressive, VT1 blocks, marathon pace blocks, threshold blocks, goal-pace blocks, brisk finish (table of stage 6).", ["long-run formats", "formats"]],
   ["Longest run (30 d)", "Longest run of the last 30 days; the long runs never exceed 110 % of the longest of the 4 previous weeks.", ["longest run"]],
   ["MAS (VMA)", "Maximal aerobic speed, in km/h: the lowest speed that elicits VO2max; the VDOT expressed as a speed. All training paces are a % of it (VMA in French).", ["MAS", "VMA"]],
-  ["Maintenance plan", "Plan without a race (fitness maintenance): 4 to 16 weeks, frozen volume, recovery week every 4 weeks, perceived effort and slider like a prep.", ["maintenance", "fitness maintenance"]],
+  ["Maintenance plan", "Plan without a race (fitness maintenance): 4 to 16 weeks at a weekly volume you choose, the workout types ticked in Tuning in turn, a lighter week every 4 weeks.", ["maintenance", "fitness maintenance"]],
   ["Marathon / half marathon / 10 km / 5 km pace", "Pace of that race, from the target time: roughly 77 / 85 / 90 / 95 % of MAS. \"MP\" is marathon pace.", ["marathon pace", "half marathon pace", "half-marathon pace", "half pace", "half-pace", "10 km pace", "5 km pace", "MP"]],
   ["Mix alternative", "Collapsed multi-pace workout offered under a quality workout, with the same dominant stimulus, to break the routine (named published formats: Mona fartlek, Kenyan fartlek, 5-3-1, Hansons 6-4-2, Bangsbo 10-20-30, Canova alternations).", ["mix alternative", "mix alternatives"]],
   ["min-eq", "Unit of the load index B: one minute at threshold pace.", ["min-eq"]],
@@ -135,7 +135,7 @@ const PLAN_PIPELINE_GLOSSARY = [
   ["Recoverable capacity", "Weekly volume you can return to quickly: the best 8-week block of the last 18 months, discounted by the length of the break (~68 % after 4 weeks off, 52 % after 8, never below 35 %).", ["recoverable capacity"]],
   ["Recovery (easy run)", "Function of an easy run the day after a long run, a test race or a race: RPE 1-2 (55-60 % MAS), ≈ 1.3 × the minimal easy run.", []],
   ["Recovery score", "Daily recovery indicator (0-100) from HRV, sleep and resting HR; below 45, today's hard workout can be swapped with the next easy run.", ["recovery score"]],
-  ["Reference race time", "Race or major workout (steady near-maximal effort) adjusted to flat, which anchors the level.", ["reference race time"]],
+  ["Reference race time", "Race or major workout (steady near-maximal effort) adjusted to flat. It sets the level only without enough runs with heart rate.", ["reference race time"]],
   ["Rep / set", "Rep: one effort of a repeated workout (time-based or distance-based). Set: group of reps separated by a longer recovery.", ["reps", "rep length", "rep"]],
   ["Riegel's formula", "Race-time prediction T₂ = T₁ × (D₂ ÷ D₁)^1.06; used to read test races.", ["Riegel"]],
   ["Role", "Purpose of a quality slot in the block: develop, progress, sustain or maintain.", ["role"]],
@@ -158,7 +158,7 @@ const PLAN_PIPELINE_GLOSSARY = [
   ["Training effect / Z4-Z5", "Watch estimate of the aerobic effect of a run; Z4-Z5 are the heart-rate zones of threshold and above.", ["training effect", "Z4-Z5"]],
   ["Training notation", "Compact workout writing: 1'30 = 1 min 30 s, 30\" = 30 s, @4:15 = pace per km, r = recovery; recup, Base endur., Aerobic endur., VT1, Thresh., 42K, 21K, 10K, 5K, I, R.", ["training notation"]],
   ["Unwell", "Intensity-tile option: slider −1 or −2 for 3 to 14 days, then automatic return to the plan slider.", []],
-  ["VDOT", "Level index of the application: the VO2 of the MAS by Daniels' equation (VDOT and MAS are the same level in two units). Estimated from race times and recent efficiency; not comparable number for number with Daniels' tables.", ["VDOT"]],
+  ["VDOT", "Level index of the application: the VO2 of the MAS by Daniels' equation (VDOT and MAS are the same level in two units). Read on the pace and heart rate of your last runs; not comparable number for number with Daniels' tables.", ["VDOT"]],
   ["VO2max", "Maximal oxygen uptake; MAS-pace work (95-105 % of MAS) trains it. Often written VO2max work in 5 and 10 km plans.", ["VO2max"]],
   ["VT1", "First ventilatory threshold, the upper limit of easy aerobic running; 70-75 % of MAS in the application. Used in long runs, never in an easy run.", ["VT1"]],
   ["Warm-up / cool-down", "Easy running before and after the main part of a workout: 15 + 10 min, 10 + 5 min in low-volume weeks.", []],
@@ -182,6 +182,7 @@ const PLAN_PIPELINE_GLOSSARY = [
   ["Macrocycle", "Preparation from base to taper for one A race: 20 weeks (30 for trail XL-XXL). A later A race closer than that shares the specific block (double peak).", ["macrocycle"]],
   ["Mini-taper", "Taper of a B race: the week at about 70 % of the load level, nothing hard in the 48 h before, no long run; easy days after.", ["mini-taper"]],
   ["Muscular endurance", "Trail strength session (\"Trail muscular endurance and eccentric\": step-ups, slow step-downs, eccentric squats, wall sit) and long-climb stimulus on a short hill; trains climbing and braking strength under fatigue.", []],
+  ["Climbing circuit", "Strength workout of a trail week that places less than 80 % of its D+: split squats or split jumps, squats, step-ups, lunges, 4 to 8 sets of 10. Its climbing work (reps × rise × load, about 90-230 m) is not counted in the D+ of the week.", []],
   ["Power hike", "Fast hiking on a steep grade (12-15 %, treadmill or mountain) at HR zone 2-3, poles if the race uses them; most of the climbing time of a long race is walked.", ["power hike", "power hikes"]],
   ["Return ramp", "Volume of the weeks after an interruption: 75 % after a break of a week or less, then 65, 55 and 50 %, climbing back over 2 to 6 weeks.", ["return ramp"]],
   ["Season", "The planned races of the next 12 months, up to the last A race; the plans are built around its A races, with their B and C races placed in them.", []],
@@ -202,7 +203,7 @@ const PLAN_PIPELINE_GLOSSARY = [
   ["Garmin-RUNSAFE", "Study of running injuries on Garmin data: an increased risk is associated with a run that exceeds the longest of the previous 30 days by more than 10 %.", ["Garmin-RUNSAFE"]],
   ["Training API (Garmin)", "Garmin's programming interface to send workouts to a watch; reserved for the \"Business\" offer (the personal key is read-only), hence the .fit export.", ["Training API"]],
   ["Export endpoint", "Server route POST /api/workouts/fit that returns the .fit file of one workout.", ["POST /api/workouts/fit"]],
-  ["Strength training", "Strength sessions of the plan: twice a week (once during the taper), never the day before the long run.", ["strength"]],
+  ["Strength training", "Strength sessions of the plan: 0 to 3 a week, 2 by default (once during the taper), placed away from the long run unless you choose the day.", ["strength"]],
   ["Yasso", "Yasso 800s: 800 m reps at the marathon time expressed in minutes (e.g. 3 h 30 → 3'30), counted in MAS / speed.", ["Yasso"]],
 ];
 
@@ -243,10 +244,16 @@ const PLAN_PIPELINE_LIMITS = [
   ["Trail evidence", "Category values (hours, D+ share, longest effort, back-to-back, shock weekends, taper), the D+ / D- ramps, the descent schedule, spacing between races, mini-taper, interruption hours and return ramp, easy-outing and shock-weekend hours are expert rules and inferences (Koop, Uphill Athlete, TrainRight, published 50 km-100 mile plans), not measured results; each is tagged assumption or inference. Trail race time: a range from your own trail results, wide with few results, none without one. No trail plan is validated against race results. Treadmill, stairs and stair-machine D+ are conversions (proposal § 4.4), not measurements; the 4 % limit of a flat-equivalent pace follows Foreman 2022. Safety gates and medical prompt are warnings, not advice."],
   ["Sources", "Book figures (Pfitzinger, Daniels, Hansons) from secondary summaries. 5 km extrapolated from the 10 km. No 10 km taper study (7-10 days = coaching consensus)."],
   ["Inferences", "Doses, ranges, recoveries, race-pace totals, level × runs grid, quality-count and slider factors: orders of magnitude, no published dose-response. Plan can exceed race-pace guides for advanced runners."],
-  ["Hand-calibrated", "Capacity retention after a break, race time / efficiency blend, load index B exponent. Marathon: −2 % VDOT without 30 km experience, indicative."],
+  ["Hand-calibrated", "Capacity retention after a break, level taken on the good runs, load index B exponent. Marathon: −2 % VDOT without 30 km experience, indicative."],
   ["Measurement", "HR / pace efficiency biased by heat, sensor, mixed intensity, elevation; heat correction noisy with few hot runs. Garmin VO2max overestimates: not used. No recent fast effort: cautious start. VDOT based on MAS, not Daniels' table. Index B ignores terrain, heat."],
   ["Success estimate", "Order of magnitude, not a race time prediction; uncertainty grows with prep length."],
   ["Updates", "Volume only decreases (done < 75 %): aim higher = new plan. +10 % rule may keep long run under guide when returning and drop a test race longer than recent runs."],
+];
+
+const PLAN_PIPELINE_LIMIT_FACTS = [
+  ["5 km to 170 km", "road up to the marathon, trail up to 170 km and 10,000 m D+; no track, no triathlon"],
+  ["Expert rules", "many doses and ranges come from coaching practice, not from measured results"],
+  ["Estimates", "the success estimate and the times are orders of magnitude, not promises"],
 ];
 
 function planPipelineTable(head, rows, className) {
@@ -400,7 +407,15 @@ function planRenderPipelineLimits() {
   const summary = el("summary");
   summary.append(el("span", "pp-num", "+"), " Limits ", el("small", null, "to keep in mind"));
   lim.appendChild(summary);
-  lim.appendChild(planPipelineWrap(planPipelineTable(["Topic", "Limit"], PLAN_PIPELINE_LIMITS)));
+  const facts = el("div", "pp-facts");
+  PLAN_PIPELINE_LIMIT_FACTS.forEach(([fig, text]) => {
+    const fact = el("div", "pp-fact");
+    fact.append(el("b", null, fig), el("span", null, text));
+    facts.appendChild(fact);
+  });
+  const more = el("details", "pp-more");
+  more.append(el("summary", null, "All the limits"), planPipelineWrap(planPipelineTable(["Topic", "Limit"], PLAN_PIPELINE_LIMITS)));
+  lim.append(el("p", "pp-q", "What should I not expect from the plan?"), facts, more);
   slot.replaceChildren(lim);
 }
 
@@ -441,7 +456,7 @@ function planPipelineTextNodes(root) {
       const p = n.parentElement;
       // titles, controls and bubbles are left alone; so is text that a script updates by id,
       // and a label next to an ⓘ: its bubble already carries the definition (no double information)
-      return p.id || p.parentElement?.querySelector(":scope > .info") || p.closest("summary, h1, h2, h3, h4, h5, .stat-label, .section-label, .tn-name, th, code, abbr, a, button, label, select, textarea, .info-bubble, .pp-key, .pp-tag, .help-chip, .help-node, .help-phases, li > strong")
+      return p.id || p.parentElement?.querySelector(":scope > .info") || p.closest("summary, h1, h2, h3, h4, h5, .stat-label, .section-label, .tn-name, th, code, abbr, a, button, label, select, textarea, .info-bubble, .pp-key, .pp-tag, .pp-q, .pp-facts, .pp-example, .help-chip, .help-node, .help-phases, li > strong")
         ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
     },
   });
@@ -515,13 +530,8 @@ planGlossarySection.addEventListener("toggle", () => {
 });
 if (planGlossarySection.open) planRenderGlossary();
 
-// Links to the Season (Help > Calendar) / Trail / Terrain / Interruption blocks (from any Help section): open the section first
-document.addEventListener("click", (e) => {
-  const a = e.target.closest ? e.target.closest("a.pp-jump[href^='#help-']") : null;
-  if (!a) return;
-  const target = document.getElementById(a.getAttribute("href").slice(1));
-  if (!target) return;
-  e.preventDefault();
+// Opens every folded block above a Help passage, then scrolls to it (jump links, help_search.js)
+function helpReveal(target) {
   // a road-only or trail-only target the Help > Plan selector hides (or will hide when the section opens and
   // restores the kept choice): show both families, and keep them through that opening
   const fam = target.closest("[data-family]");
@@ -532,20 +542,44 @@ document.addEventListener("click", (e) => {
   }
   for (let d = target.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
   target.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// Links to the Season (Help > Calendar) / Trail / Terrain / Interruption blocks (from any Help section): open the section first
+document.addEventListener("click", (e) => {
+  const a = e.target.closest ? e.target.closest("a.pp-jump[href^='#help-']") : null;
+  const target = a && document.getElementById(a.getAttribute("href").slice(1));
+  if (!target) return;
+  e.preventDefault();
+  helpReveal(target);
 });
 
 // Help > Plan family selector: road plans, trail plans or both. Blocks tagged data-family="road" / "trail" are hidden
 // when the other family is shown. The choice is kept; without one, it follows the race of the plan last displayed.
 const HELP_PLAN_FAMILY_KEY = "openstride.help.planFamily";
-const helpPlanFamily = document.getElementById("help-plan-family");
+// three-stop slider: road, both (""), trail
+const HELP_PLAN_FAMILIES = ["road", "", "trail"];
+const helpPlanFamilyRange = document.getElementById("help-plan-family");
+const helpPlanFamily = {
+  get value() { return HELP_PLAN_FAMILIES[Number(helpPlanFamilyRange.value)]; },
+  set value(family) { helpPlanFamilyRange.value = String(Math.max(0, HELP_PLAN_FAMILIES.indexOf(family))); },
+};
 let helpPlanFamilyByJump = false; // both families set by a jump link: not replaced by the kept choice at opening
 function helpPlanFamilyApply() {
-  planPipelineSection.dataset.show = helpPlanFamily.value;
+  const family = helpPlanFamily.value;
+  planPipelineSection.dataset.show = family;
+  helpPlanFamilyRange.setAttribute("aria-valuetext", { road: "Road plans", trail: "Trail plans" }[family] || "Road and trail plans");
+  document.querySelectorAll("#help-plan-family-box [data-fam]").forEach((b) => b.classList.toggle("is-on", b.dataset.fam === family));
 }
-helpPlanFamily.addEventListener("change", () => {
+function helpPlanFamilyChoose() {
   try { localStorage.setItem(HELP_PLAN_FAMILY_KEY, helpPlanFamily.value); } catch (err) { /* private mode: not kept */ }
   helpPlanFamilyApply();
-});
+}
+helpPlanFamilyRange.addEventListener("input", helpPlanFamilyChoose);
+document.querySelectorAll("#help-plan-family-box [data-fam]").forEach((b) => b.addEventListener("click", () => {
+  helpPlanFamily.value = b.dataset.fam;
+  helpPlanFamilyChoose();
+}));
+helpPlanFamilyApply();
 planPipelineSection.addEventListener("toggle", () => {
   if (!planPipelineSection.open) return;
   if (helpPlanFamilyByJump) {

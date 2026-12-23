@@ -833,8 +833,6 @@ const SPORT_ICONS = {
   swim: '<circle cx="16" cy="6" r="2"/><path d="M3 17c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0 3-1 4.5 0M6 13l4-4 3 3 3-2"/>',
   other: '<circle cx="12" cy="12" r="7"/><path d="M12 8v4l3 2"/>',
 };
-const SPORT_NAMES = { run: "Running", ride: "Cycling", hike: "Hiking", swim: "Swimming" };
-
 function sportKeyOf(type) {
   if (RUN_ACTIVITY_TYPES.has(type)) return "run";
   if (RIDE_ACTIVITY_TYPES.has(type)) return "ride";
@@ -1105,6 +1103,32 @@ async function loadRecords() {
 }
 
 // Today's prediction (/api/fitness/prediction): fast / estimated / cautious range per distance
+const predictionPct = (x) => `${String(Math.round(x * 1000) / 10)} %`;
+
+// One distance: label cell, then time and pace (small font) of each column; `titles`: text on hover of the columns
+function predictionRow(r, titles) {
+  const pace = (s) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}/km`;
+  const limited = r.corrections.length > 0;
+  const tr = document.createElement("tr");
+  const name = el("td");
+  name.append(el("span", limited ? "race-prediction-corrected" : "", r.label));
+  name.title = `${predictionPct(r.fraction)} of MAS` + (limited ? `\nLimited by: ${r.corrections.join("; ")}` : "");
+  tr.append(name, ...[r.low_s, r.mid_s, r.high_s].map((t, i) => {
+    const td = el("td", i === 1 ? "race-prediction-mid" : "", fmtClock(t)); // h:mm:ss (format.js)
+    td.title = titles[i];
+    td.append(el("span", "race-prediction-pace", ` (${pace(t / r.distance_km)})`));
+    return td;
+  }));
+  return tr;
+}
+
+// The user's own numbers in the information bubble, before its closing note
+function predictionBubble(nodes) {
+  const anchor = document.getElementById("race-prediction-anchor");
+  anchor.parentNode.querySelectorAll("[data-dyn]").forEach((n) => n.remove());
+  nodes.forEach((n) => { n.dataset.dyn = "1"; anchor.parentNode.insertBefore(n, anchor); });
+}
+
 async function loadRacePrediction() {
   const box = document.getElementById("race-prediction");
   let data;
@@ -1116,50 +1140,26 @@ async function loadRacePrediction() {
   }
   box.hidden = !data.available;
   if (!data.available) return;
-  // h:mm:ss (the seconds matter for a half marathon or marathon prediction)
-  const fmt = fmtClock; // format.js
-  const pace = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}/km`;
-  const pct = (x) => `${String(Math.round(x * 1000) / 10)} %`;
-  const body = document.getElementById("race-prediction-body");
-  body.replaceChildren(...data.races.map((r) => {
-    const tr = document.createElement("tr");
-    const name = document.createElement("td");
-    const label = document.createElement("span");
-    label.textContent = r.label;
-    name.append(label);
-    name.title = `${pct(r.fraction)} of MAS (range ${pct(r.fraction_min)} - ${pct(r.fraction_max)})`;
-    if (r.corrections.length) {
-      name.title += `
-Limited by: ${r.corrections.join("; ")}`;
-      label.classList.add("race-prediction-corrected");
-    }
-    tr.appendChild(name);
-    // time and pace (small font); % of MAS on hover
-    [[r.low_s, r.fraction_max, "upper bound"], [r.mid_s, r.fraction, "estimated"], [r.high_s, r.fraction_min, "lower bound"]]
-      .forEach(([t, f, what], i) => {
-        const td = document.createElement("td");
-        td.textContent = fmt(t);
-        td.title = `${pct(f)} of MAS (${what})`;
-        if (i === 1) td.className = "race-prediction-mid";
-        const at = document.createElement("span");
-        at.className = "race-prediction-pace";
-        at.textContent = ` (${pace(t / r.distance_km)})`;
-        td.append(at);
-        tr.appendChild(td);
-      });
-    return tr;
-  }));
-  // information bubble: the user's own numbers, one row per distance (inserted before the closing note)
-  const anchor = document.getElementById("race-prediction-anchor");
-  anchor.parentNode.querySelectorAll("[data-dyn]").forEach((n) => n.remove());
-  // the user's own numbers: level, then the estimated share per distance (limiting factor if any)
-  const dyn = [
+  const runs = data.runs; // null: level of a reference race (not enough heart rate data)
+  const ago = runs && (runs.idle_days === 0 ? "today" : runs.idle_days === 1 ? "yesterday" : `${runs.idle_days} days ago`);
+  document.getElementById("race-prediction-info").textContent = runs
+    ? `${runs.runs_used} runs · last ${ago} · confidence ${data.confidence}` : `from ${data.reference}`;
+  document.getElementById("race-prediction-body").replaceChildren(...data.races.map((r) => predictionRow(r,
+    runs ? [data.mas_high, data.mas, data.mas_low].map((m) => `MAS ${m.toFixed(1)} km/h`) : ["upper bound", "estimated", "lower bound"])));
+  predictionBubble([
     el("span", "ib-sec", "Your numbers"),
-    el("span", "ib-row", `MAS ${String(data.mas)} km/h · VDOT ${String(data.vdot)} · ${data.weekly_km.toLocaleString("en-GB")} km/wk · long run ${Math.round(data.longest_km || 0)} km`),
+    el("span", "ib-row", `MAS ${data.mas.toFixed(1)} km/h` + (runs ? `, range ${data.mas_low.toFixed(1)} to ${data.mas_high.toFixed(1)}` : "")
+      + ` · ${data.weekly_km.toLocaleString("en-GB")} km/wk · long run ${Math.round(data.longest_km || 0)} km`),
+    ...(runs ? [
+      el("span", "ib-row", `Max HR ${runs.hr_max} bpm · resting HR ${runs.hr_rest} bpm`),
+      el("span", "ib-row", runs.drift_pct === null
+        ? `HR drift: ${runs.long_runs} steady long run${runs.long_runs === 1 ? "" : "s"}, 3 needed`
+        : `HR drift of your long runs: ${runs.drift_pct.toFixed(1)} % (${runs.long_runs} runs)`),
+      ...(runs.loss_pct ? [el("span", "ib-row", `No run for ${runs.idle_days} days: estimate lowered by ${runs.loss_pct} %`)] : []),
+    ] : []),
     ...data.races.map((r) => el("span", "ib-row",
-      `${r.label}: ${pct(r.fraction)} of MAS` + (r.corrections.length ? " (endurance still limiting, *)" : ""))),
-  ];
-  dyn.forEach((n) => { n.dataset.dyn = "1"; anchor.parentNode.insertBefore(n, anchor); });
+      `${r.label}: ${predictionPct(r.fraction)} of MAS` + (r.corrections.length ? " (endurance still limiting, *)" : ""))),
+  ]);
 }
 
 // Week slider: shared by all tabs, handled in coach.js (setSharedWeeks).

@@ -584,7 +584,7 @@ button.accent-btn[aria-expanded="true"] {
   min-width: 180px;
   padding: 8px;
   border: 1px solid var(--glass-border);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   background: var(--popover-bg);
   box-shadow: 0 12px 32px rgba(var(--shadow-rgb), calc(0.45 * var(--shadow-k)));
 }
@@ -604,7 +604,7 @@ button.accent-swatch {
   width: 100%;
   padding: 6px 8px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
   font-size: var(--fs-sm);
@@ -638,6 +638,11 @@ button.accent-swatch[aria-checked="true"] {
 
 .accent-swatch i + i {
   margin-left: -4px;
+}
+
+/* Info bubbles choice (Short / Full): no colour dots */
+.accent-ib .accent-dots {
+  display: none;
 }
 
 .app-header-top {

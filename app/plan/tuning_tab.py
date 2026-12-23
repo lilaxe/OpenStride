@@ -6,10 +6,11 @@ Imports the modules that provide the defaults, so every parameter has one here."
 import json
 import math
 
+from app.plan import maintenance as mt
 from app.plan import dosing, generator, long_runs, needs, road_goals, volume  # noqa: F401  (they provide the defaults)
 from app.plan.periodization import default_quality, quality_table
-from app.plan.tuning import (BY_KEY, MATRIX_GOALS, MATRIX_KEY, PACES_KEY, PARAMS, PHASES, QUALITY_CATEGORIES, ZONES_KEY, Param,
-                             default, fixed_paces, get, pace_zone)
+from app.plan.tuning import (BY_KEY, MATRIX_GOALS, MATRIX_KEY, PACES_KEY, PARAMS, PHASES, QUALITY_CATEGORIES, TYPES_KEY, ZONES_KEY, Param,
+                             default, fixed_paces, get, maintenance_types, pace_zone)
 from app.workouts.intensities import INTENSITIES, fmt_pace_s
 
 ZONE_LIMITS = (0.4, 1.3)  # allowed range of a bound (fraction of MAS)
@@ -24,12 +25,13 @@ ZONES_INFO = {
     "source": "Daniels, Pfitzinger (zones as % of MAS) [inference]",
 }
 MATRIX = {
-    "key": MATRIX_KEY, "label": "Workout categories per phase",
+    "key": MATRIX_KEY, "label": "Quality workouts",
     "definition": "Categories of the 1st (Q1) and 2nd (Q2) quality workout, per phase.",
     "tips": ["Q2 empty: one quality workout a week",
              "Single-quality weeks: Q1 only (unless \"alternate with Q2\" is on)",
              "3rd quality workout: drawn from Q1 and Q2",
-             "No workout at the athlete's level: fartlek / mixed instead"],
+             "No workout at the athlete's level: fartlek / mixed instead",
+             "Fitness maintenance (no race): workout types used in turn, a steady one then a fast one"],
     "source": "Daniels, Pfitzinger, McMillan, French plans (Help > Plan > Week training needs) [inference]",
 }
 
@@ -64,6 +66,10 @@ def clean(overrides: dict | None) -> tuple[dict, list[str]]:
         if key == PACES_KEY:
             if paces := _clean_paces(raw, errors):
                 out[key] = paces
+            continue
+        if key == TYPES_KEY:
+            if types := _clean_types(raw, errors):
+                out[key] = types
             continue
         param = BY_KEY.get(key)
         if param is None:
@@ -142,6 +148,22 @@ def _clean_matrix(raw, errors: list[str]) -> dict:
                 if cell != [list(sorted(x, key=QUALITY_CATEGORIES.index)) for x in default_quality(goal, phase)]:
                     out.setdefault(goal, {})[phase] = cell
     return out
+
+
+def _clean_types(raw, errors: list[str]) -> list[str] | None:
+    """Maintenance workout types in the order of the registry; None for the default ones."""
+    if not isinstance(raw, (list, tuple)) or not raw or any(t not in mt.TYPES for t in raw):
+        errors.append(f"Maintenance workout types: at least one of {', '.join(mt.TYPES)} is expected")
+        return None
+    types = mt.clean_types(raw)
+    return types if types != list(mt.DEFAULT_TYPES) else None
+
+
+def describe_types(overrides: dict | None) -> dict:
+    """Quality workout types of a maintenance plan with the default and the current choice (for the Tuning tab)."""
+    chosen = (overrides or {}).get(TYPES_KEY)
+    return {"key": TYPES_KEY, "types": [{"key": k, "label": t[0], "hint": t[4]} for k, t in mt.TYPES.items()],
+            "default": list(mt.DEFAULT_TYPES), "value": mt.clean_types(chosen), "modified": bool(chosen)}
 
 
 def describe_matrix(overrides: dict | None) -> dict:
@@ -226,9 +248,9 @@ def describe_zones(overrides: dict | None, mas: float | None = None) -> dict:
             "modified": bool(chosen or fixed)}
 
 
-def snapshot(goal: str | None) -> dict:
+def snapshot(goal: str | None, maintenance: bool = False) -> dict:
     """Effective values (override or default) the plan being computed uses for its goal: every parameter
-    that applies to the goal, its table of categories and the pace zones. Stored with a saved plan, it is
+    that applies to the goal, its table of categories (maintenance: its workout types) and the pace zones. Stored with a saved plan, it is
     compared with the current one (snapshot_changes): a later change of the Tuning tab, or of a default in
     the code, is detected."""
     out: dict = {"params": {}}
@@ -236,7 +258,9 @@ def snapshot(goal: str | None) -> dict:
         if (p.goals and goal not in p.goals) or (p.applies and goal not in p.applies):
             continue
         out["params"][p.key] = get(p.key, goal)
-    if goal in MATRIX_GOALS:
+    if maintenance:
+        out["types"] = mt.clean_types(maintenance_types())
+    elif goal in MATRIX_GOALS:
         out["matrix"] = {ph: [list(c) for c in quality_table(goal, ph)] for ph in PHASES}
     out["zones"] = {k: list(pace_zone(k, default_zone(k))) for k in zone_keys()}
     out["paces"] = {k: list(v) for k, v in fixed_paces().items()}
@@ -264,6 +288,10 @@ def snapshot_changes(old: dict | None, new: dict) -> list[dict]:
         if before is not None and before != cell:
             fmt = lambda c: f"Q1 {', '.join(c[0]) or 'none'} / Q2 {', '.join(c[1]) or 'none'}"  # noqa: E731
             changes.append({"label": f"{MATRIX['label']}, {labels[phase]}", "plan": fmt(before), "current": fmt(cell)})
+    before, after = old.get("types"), new.get("types")
+    if before is not None and after is not None and before != after:
+        fmt = lambda types: ", ".join(mt.TYPES[t][0] for t in types if t in mt.TYPES)  # noqa: E731
+        changes.append({"label": "Quality workout types", "plan": fmt(before), "current": fmt(after)})
     for key, zone in (new.get("zones") or {}).items():
         before = (old.get("zones") or {}).get(key)
         if before is not None and [round(v, 4) for v in before] != [round(v, 4) for v in zone]:

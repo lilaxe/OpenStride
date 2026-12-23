@@ -103,11 +103,12 @@ def _measure(p: dict, laps_for: Callable[[int], list[dict] | None] | None) -> No
     `p["done_km"]`): km at pace for a quality workout whose laps are readable, total km otherwise."""
     s, run = p["session"], p["run"]
     p["planned_km"], p["done_km"], p["pace"] = p["km"], run["km"] if run else 0.0, None
-    if s["kind"] not in PACE_KINDS or laps_for is None:
+    if s["kind"] not in PACE_KINDS:
         return
     planned = planned_efforts(s.get("fit") or [])
     target_km = planned_pace_km(planned)
-    if not target_km:
+    p["by_effort"] = bool(planned) and not target_km  # hill repeats: no pace to compare with
+    if not target_km or laps_for is None:
         return
     if run is None:
         p["planned_km"] = target_km
@@ -174,7 +175,7 @@ def attach_tracking(plan: dict, today: date, laps_for: Callable[[int], list[dict
             tracking["at_pace"] = {"planned_km": round(p["planned_km"], 1), "done_km": round(p["done_km"], 1)}
             if p["pace"]["pace_delta_s"] is not None:
                 tracking["pace_delta_s"] = p["pace"]["pace_delta_s"]
-        elif s.get("total_s") and item.get("moving_time_s"):
+        elif s.get("total_s") and item.get("moving_time_s") and not s.get("climb") and not p.get("by_effort"):  # no pace on a climb
             tracking["pace_delta_s"] = round(item["moving_time_s"] / item["distance_km"] - s["total_s"] / s["total_km"])
         if (vertical := session_vertical(s, item)) is not None:
             tracking["vertical"] = vertical

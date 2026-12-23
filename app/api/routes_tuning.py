@@ -16,6 +16,7 @@ class TuningBody(BaseModel):
 def _view(overrides: dict, mas: float | None = None) -> dict:
     return {"groups": list(tuning.GROUPS), "goals": list(tuning.GOALS), "params": tuning_tab.describe(overrides),
             "matrix": tuning_tab.describe_matrix(overrides), "zones": tuning_tab.describe_zones(overrides, mas),
+            "maintenance": tuning_tab.describe_types(overrides),
             "modified": len(overrides), "outside_advised": tuning_tab.outside_advised(overrides),
             "presets": [{"key": k, "label": p["label"], "hint": p["hint"]} for k, p in tuning.PRESETS.items()]}
 

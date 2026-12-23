@@ -134,6 +134,10 @@ CALLS = [
     c("goals_calendar_bad_month", "GET", "/api/goals/calendar?year={year}&month=13"),
     c("goals_calendar_year", "GET", "/api/goals/calendar/year?year={year}", keep=True),
     c("goals_calendar_year_bad", "GET", "/api/goals/calendar/year?year=1800"),
+    c("goals_course_none", "GET", "/api/goals/events/{event_id}/course", keep=True),
+    c("goals_course_bad_file", "PUT", "/api/goals/events/{event_id}/course?filename=a.pdf"),
+    c("goals_course_read_bad_file", "POST", "/api/goals/course/read?filename=a.gpx"),
+    c("goals_course_delete_missing", "DELETE", "/api/goals/events/{event_id}/course"),
     c("goals_event_delete", "DELETE", "/api/goals/events/{event_id}", keep=True),
     c("goals_event_delete_missing", "DELETE", "/api/goals/events/{event_id}"),
     # --- Strength -----------------------------------------------------------------------------

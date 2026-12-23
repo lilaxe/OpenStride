@@ -168,7 +168,7 @@ class RoadGoal:
     def peak_target_km(self, level_vdot: float | None, runs: int) -> float:
         """Target peak volume: level guide, capped according to runs per week, both scaled by the tuning."""
         level = _interp(level_vdot, self.peak_km) if level_vdot else None
-        cap = self.peak_km_by_runs[max(3, min(self.max_runs, runs))]
+        cap = self.peak_km_by_runs[max(3, min(self.max_runs, runs))] * (TWO_RUNS_PEAK if runs < 3 else 1.0)
         return (min(level, cap) if level is not None else cap) * tuning.get("short_peak_scale")
 
     def long_cap_km(self, level_vdot: float | None) -> float:
@@ -189,6 +189,7 @@ class RoadGoal:
         return _interp(level_vdot, pts) if level_vdot else pts[len(pts) // 2][1]
 
 
+TWO_RUNS_PEAK = 0.7  # peak volume with 2 runs a week, as a share of that with 3
 _BASE_QUALITY = (["Threshold", "Hills", "Mixed"], ["Hills", "Speed"])
 # "Race pace" in Q1 of the build phase: one race-pace workout in `development_race_pace_every`
 # (generator._development_race_pace; the library keeps the race-pace workouts out of the build pool,

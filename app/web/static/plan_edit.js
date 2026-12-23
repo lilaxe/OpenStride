@@ -266,7 +266,7 @@ function planUpdateRunsDetail() {
   box.appendChild(planUpdateLines([
     ["Changes", "paces · long runs (from those run, +10 % max) · volume, lowered only if < 75 % was run over 2 weeks"],
     ["Uses", "runs completed (distance, long runs), current fitness (VDOT, MAS calibration)"],
-    ["Keeps", "past weeks, your edits, options and tuning of the plan"],
+    ["Keeps", "past weeks, workouts already run (even on another day than planned), your edits, options and tuning of the plan"],
     ["RPE", "not used here: it suggests the intensity level and adapts the next easy runs (Plan intensity)"],
   ]));
   box.appendChild(planUpdateActions(() => ({
@@ -280,7 +280,8 @@ function planUpdateOptionsDetail(opts) {
   const box = el("div");
   box.appendChild(planUpdateLines([
     ["Changes", "upcoming weeks only, from this week"],
-    ["Cap", "lowers the weeks above it; raised again, the weeks never exceed the planned progression"],
+    planLastData.plan.maintenance ? ["Km / wk", "volume to hold, reached by 10 % a week from the current week"]
+      : ["Cap", "lowers the weeks above it; raised again, the weeks never exceed the planned progression"],
   ]));
   const form = el("div", "pu-form");
   const quality = el("select");
@@ -290,9 +291,9 @@ function planUpdateOptionsDetail(opts) {
   cap.value = opts.max_week_km ? String(opts.max_week_km) : "";
   const runs = el("select");
   const runChoices = [];
-  for (let n = 3; n <= opts.max_runs; n += 1) runChoices.push([String(n), String(n)]);
+  for (let n = 2; n <= opts.max_runs; n += 1) runChoices.push([String(n), String(n)]);
   planFillSelect(runs, runChoices, String(opts.runs));
-  [["Runs / wk", runs], ["Quality / wk", quality], ["Cap km / wk", cap]].forEach(([label, input]) => {
+  [["Runs / wk", runs], ["Quality / wk", quality], [planLastData.plan.maintenance ? "Km / wk" : "Cap km / wk", cap]].forEach(([label, input]) => {
     const l = el("label", "pu-field");
     l.append(el("span", null, label), input);
     form.appendChild(l);
@@ -304,17 +305,28 @@ function planUpdateOptionsDetail(opts) {
   othersBox.title = "Take the other races of the Calendar tab before the plan's race into account (B / C races placed, an earlier A race prepared first). Off: the plan prepares its race alone.";
   othersBox.append(others, el("span", null, "Other races"));
   form.appendChild(othersBox);
-  // strength sessions of the upcoming weeks (1-2 a week; past weeks keep theirs)
-  const strength = el("input");
-  Object.assign(strength, { type: "checkbox", checked: opts.strength !== false });
+  // strength sessions of the upcoming weeks (past weeks keep theirs); 0: none
+  const strengthNow = opts.strength === false ? "0" : String(opts.strength_per_week || 2);
+  const strength = el("select");
+  planFillSelect(strength, ["0", "1", "2", "3"].map((n) => [n, n]), strengthNow);
   strength.dataset.option = "strength";
-  const strengthBox = el("label", "pu-field pu-check");
-  strengthBox.title = "Strength sessions in the upcoming weeks (1-2 a week, advised for a marathon or a trail race). Off: none; the weeks already run keep theirs.";
-  strengthBox.append(strength, el("span", null, "Strength"));
+  const strengthBox = el("label", "pu-field");
+  strengthBox.title = "Strength sessions a week in the upcoming weeks (advised for a marathon or a trail race); drag them in the plan to change their day.";
+  strengthBox.append(el("span", null, "Strength / wk"), strength);
   form.appendChild(strengthBox);
+  // long run of the upcoming weeks (a trail plan always has it)
+  const long = el("input");
+  Object.assign(long, { type: "checkbox", checked: opts.long_run !== false });
+  long.dataset.option = "long_run";
+  const longBox = el("label", "pu-field pu-check");
+  longBox.title = "On: a long run each week (maintenance: when the weekly volume leaves room for it). Off: an easy run of 80 min at most takes its place.";
+  longBox.append(long, el("span", null, "Long run"));
+  longBox.hidden = String(planLastData.plan.goal || "").startsWith("trail-");
+  form.appendChild(longBox);
   box.appendChild(form);
   const options = () => ({ quality_delta: Number(quality.value), max_week_km: cap.value ? Number(cap.value) : 0, runs: Number(runs.value),
-    other_races: others.checked, strength: strength.checked });
+    other_races: others.checked, strength: strength.value !== "0",
+    ...(strength.value !== "0" ? { strength_per_week: Number(strength.value) } : {}), long_run: long.checked });
   const { actions, buttons } = planUpdateActions(() => {
     const body = options();
     return {
@@ -325,10 +337,12 @@ function planUpdateOptionsDetail(opts) {
   const sync = () => {
     const o = options();
     const same = o.quality_delta === opts.quality_delta && (o.max_week_km || null) === (opts.max_week_km || null) && o.runs === opts.runs
-      && o.other_races === (opts.other_races !== false) && o.strength === (opts.strength !== false);
+      && o.other_races === (opts.other_races !== false) && strength.value === strengthNow
+      && o.long_run === (opts.long_run !== false);
     buttons.forEach((b) => (b.disabled = same));
   };
-  [quality, cap, runs, others, strength].forEach((i) => i.addEventListener("input", sync));
+  [quality, cap, runs, others, strength, long].forEach((i) => i.addEventListener("change", sync));
+  cap.addEventListener("input", sync);
   sync();
   box.appendChild(actions);
   return box;

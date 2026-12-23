@@ -45,7 +45,7 @@ def level_history(db: Session, today: date, ends: list[date]) -> list[dict | Non
 # Components of today's level shown in the Analysis tab (where the MAS comes from)
 LEVEL_SOURCE_KEYS = ("method", "race_label", "race_date", "race_vdot", "race_age_weeks", "aerobic_vdot",
                      "aerobic_ratio", "race_share_pct", "n_runs_current", "confidence", "pace_at_ref_hr_now_s",
-                     "pace_at_ref_hr_anchor_s", "ref_hr")
+                     "pace_at_ref_hr_anchor_s", "ref_hr", "runs")
 
 
 def with_level_mas(vo2: dict, level: dict | None) -> dict:

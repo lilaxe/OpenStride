@@ -136,7 +136,7 @@ def weekly_plan(week: int, total: int, rng: random.Random) -> list[dict]:
 PACE_SHARE = {"easy": 0.62, "long": 0.66, "tempo": 0.78, "threshold": 0.84, "interval": 0.72, "race": 0.90}
 NAMES = {"easy": "Easy run", "long": "Long run", "tempo": "Tempo run", "threshold": "Threshold",
          "interval": "Intervals", "race": "Half marathon"}
-HR_SHARE = {"easy": 0.68, "long": 0.72, "tempo": 0.82, "threshold": 0.88, "interval": 0.85, "race": 0.92}
+HR_SHARE = {"easy": 0.58, "long": 0.62, "tempo": 0.76, "threshold": 0.80, "interval": 0.70, "race": 0.90}
 
 
 def make_run(rng: random.Random, run_id: int, day: date, spec: dict, fitness: float, route: dict) -> tuple[models.Activity, dict]:

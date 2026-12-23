@@ -114,7 +114,6 @@ async function loadWorkouts() {
 function wkRenderBasis() {
   const ref = wkState.reference;
   const box = document.getElementById("wk-basis");
-  box.replaceChildren();
   const options = [];
   // default basis ("records" key kept for stored preferences): today's level,
   // the same as the plan, the prediction and the Analysis tab
@@ -128,14 +127,7 @@ function wkRenderBasis() {
   // remembered basis no longer available (e.g. not enough recent runs) -> first available
   if (!options.some((o) => o.kind === wkBasis.kind)) wkBasis = { kind: options[0].kind };
 
-  options.forEach((o) => {
-    const btn = el("button", "mode-btn" + (o.kind === wkBasis.kind ? " active" : ""), o.label);
-    btn.type = "button";
-    btn.setAttribute("role", "radio");
-    btn.setAttribute("aria-checked", o.kind === wkBasis.kind);
-    btn.addEventListener("click", () => wkSelectBasis(o.kind));
-    box.appendChild(btn);
-  });
+  wkBasisSlider(box, options);
 
   const limits = WK_MANUAL_LIMITS[wkBasis.kind];
   // space always reserved to the right of the buttons: the entry field appears without shifting the page
@@ -156,7 +148,7 @@ function wkRenderBasis() {
     note.textContent = "No reference available: sync runs with HR, or enter a manual value.";
   } else if (wkBasis.kind === "records" && ref.level) {
     const cal = ref.level.calibration_pct ? `, calibration ${ref.level.calibration_pct > 0 ? "+" : ""}${String(ref.level.calibration_pct)} % from the Analysis tab` : "";
-    note.textContent = `Paces computed for your MAS of the day, ${ref.mas} km/h (reference race time discounted and corrected by your recent runs${cal}): the same level as the plan and the prediction.`;
+    note.textContent = `Paces computed for your MAS of the day, ${ref.mas} km/h (read on your last runs${cal}): the same level as the plan and the prediction.`;
   } else if (wkBasis.kind === "records" && ref.records_vdot) {
     note.textContent = `Paces computed for a MAS of ${ref.mas} km/h, derived from "${ref.records_vdot.activity}" (${ref.records_vdot.distance_km} km, ${new Date(ref.records_vdot.date).toLocaleDateString("en-GB")}).`;
   } else if (wkBasis.kind === "manual") {
@@ -166,6 +158,39 @@ function wkRenderBasis() {
   } else {
     note.textContent = `Paces computed for your current estimated VO2max (${ref.value}, MAS ${ref.mas} km/h, median of the last 28 days).`;
   }
+}
+
+// One stop per basis, as the Road / Trail slider of the Help; kept from one render to the next (drag, keyboard focus)
+function wkBasisSlider(box, options) {
+  const kinds = options.map((o) => o.kind).join();
+  if (box.dataset.kinds !== kinds) {
+    box.dataset.kinds = kinds;
+    box.style.setProperty("--stops", options.length);
+    const labels = el("div", "help-fam-labels");
+    options.forEach((o) => {
+      const b = el("button");
+      b.type = "button";
+      b.tabIndex = -1;
+      b.addEventListener("click", () => wkSelectBasis(o.kind));
+      labels.appendChild(b);
+    });
+    const range = el("input");
+    Object.assign(range, { type: "range", min: 0, max: options.length - 1, step: 1 });
+    range.setAttribute("aria-label", "Pace calculation basis");
+    const dot = "radial-gradient(circle, var(--text-muted) 5px, transparent 5.5px)";
+    range.style.background = [...options.map((_, i) => `${dot} ${(i / (options.length - 1)) * 100}% center / var(--thumb) 100% no-repeat`),
+      "linear-gradient(rgba(var(--ink-rgb), 0.14) 0 0) center / calc(100% - 14px) 6px no-repeat"].join(", ");
+    range.addEventListener("input", () => [...labels.children].forEach((b, i) => b.classList.toggle("is-on", i === Number(range.value))));
+    range.addEventListener("change", () => wkSelectBasis(kinds.split(",")[Number(range.value)]));
+    box.replaceChildren(labels, range);
+  }
+  const at = options.findIndex((o) => o.kind === wkBasis.kind);
+  [...box.firstChild.children].forEach((b, i) => {
+    b.textContent = options[i].label;
+    b.classList.toggle("is-on", i === at);
+  });
+  box.lastChild.value = at;
+  box.lastChild.setAttribute("aria-valuetext", options[at].label);
 }
 
 function wkSelectBasis(kind) {
@@ -207,17 +232,24 @@ function wkRenderIntensities() {
 
 // --- Library --------------------------------------------------------------------------
 
+// What each type of workout is for, in a few words (type tiles and group headings)
+const WK_TYPE_PURPOSE = {
+  Endurance: "easy volume, the base",
+  "Long run": "last longer",
+  Threshold: "hold a fast pace longer",
+  "VO2max / MAS": "raise the ceiling",
+  Speed: "legs and economy",
+  Hills: "strength, climbs",
+  "Race pace": "rehearse the race",
+  Mixed: "several paces in one",
+};
+
 function wkRefreshFilter(boxId, selected) {
-  const box = document.getElementById(boxId);
-  box.querySelectorAll(".mode-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.value ? selected.has(b.dataset.value) : selected.size === 0);
+  document.getElementById(boxId).querySelectorAll("button").forEach((b) => {
+    const on = b.dataset.value ? selected.has(b.dataset.value) : selected.size === 0;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", on);
   });
-  // collapsed filter: current choice recalled in the title ("Threshold, VO2max" or "3 chosen")
-  const current = box.closest("details")?.querySelector(".wk-filter-current");
-  if (current) {
-    const labels = [...box.querySelectorAll(".mode-btn.active")].filter((b) => b.dataset.value).map((b) => b.textContent);
-    current.textContent = !labels.length ? "" : labels.length <= 2 ? `· ${labels.join(", ")}` : `· ${labels.length} chosen`;
-  }
 }
 
 function wkToggleFilter(boxId, selected, value) {
@@ -225,27 +257,35 @@ function wkToggleFilter(boxId, selected, value) {
   else if (!selected.delete(value)) selected.add(value);
   wkRefreshFilter(boxId, selected);
   wkRenderList();
+  document.getElementById("wk-list").scrollTop = 0;
 }
 
-function wkBuildFilter(boxId, selected, allLabel, values, labelOf) {
+function wkBuildFilter(boxId, selected, values, fill) {
   const box = document.getElementById(boxId);
   ["", ...values].forEach((value) => {
-    const btn = el("button", "mode-btn", value ? labelOf(value) : allLabel);
+    const btn = el("button", boxId === "wk-categories" ? "wk-type" : "mode-btn");
     btn.type = "button";
     btn.dataset.value = value;
+    fill(btn, value);
     btn.addEventListener("click", () => wkToggleFilter(boxId, selected, value));
     box.appendChild(btn);
   });
   wkRefreshFilter(boxId, selected);
 }
 
+const wkCapital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
 function wkInitStatic() {
   const catSel = document.getElementById("wk-category");
   wkState.categories.forEach((c) => catSel.appendChild(new Option(c, c)));
 
-  wkBuildFilter("wk-categories", wkCategories, "All", wkState.categories, (c) => c);
-  wkBuildFilter("wk-goals", wkGoals, "All", wkState.goals, (g) => (WK_GOAL_TAGS[g] ? WK_GOAL_TAGS[g].label : g));
-  wkBuildFilter("wk-levels", wkLevels, "All", wkState.levels, (l) => l.charAt(0).toUpperCase() + l.slice(1));
+  wkBuildFilter("wk-categories", wkCategories, wkState.categories, (btn, c) => {
+    const head = el("span", "wk-type-name", c || "All");
+    head.appendChild(el("span", "wk-type-count"));
+    btn.append(head, el("span", "wk-type-purpose", c ? WK_TYPE_PURPOSE[c] || "" : "the whole library"));
+  });
+  wkBuildFilter("wk-goals", wkGoals, wkState.goals, (btn, g) => { btn.textContent = !g ? "All" : WK_GOAL_LABELS[g] || g; });
+  wkBuildFilter("wk-levels", wkLevels, wkState.levels, (btn, l) => { btn.textContent = l ? wkCapital(l) : "All"; });
 
   if (!document.querySelector("#wk-blocks .wk-block")) wkAddBlock({ intensity: "threshold", reps: 1, duration_s: 600 });
 }
@@ -254,10 +294,11 @@ function wkNormalize(s) {
   return (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
 
-function wkFiltered() {
+// `byType` false: every type kept (counts of the type tiles)
+function wkFiltered(byType = true) {
   const q = wkNormalize(document.getElementById("wk-search").value.trim());
   return wkState.workouts.filter((w) => {
-    if (wkCategories.size && !wkCategories.has(w.category)) return false;
+    if (byType && wkCategories.size && !wkCategories.has(w.category)) return false;
     if (wkGoals.size && !w.custom && !w.goals.some((g) => wkGoals.has(g))) return false;
     if (wkLevels.size && !w.custom && !wkLevels.has(w.level)) return false;
     if (!q) return true;
@@ -270,76 +311,88 @@ function wkFiltered() {
 
 function wkRenderList() {
   const list = document.getElementById("wk-list");
-  // expanded cards kept when the paces are recomputed (VO2 change)
+  // expanded workouts kept when the paces are recomputed (VO2 change)
   const open = new Set([...list.querySelectorAll("details[open]")].map((d) => d.dataset.id));
   list.replaceChildren();
   const items = wkFiltered();
-  document.getElementById("wk-count").textContent = `(${items.length} / ${wkState.workouts.length})`;
+  document.getElementById("wk-count").textContent = items.length === wkState.workouts.length
+    ? `${items.length} workouts` : `${items.length} of ${wkState.workouts.length}`;
+  const matching = wkFiltered(false);
+  document.querySelectorAll("#wk-categories .wk-type").forEach((b) => {
+    const n = b.dataset.value ? matching.filter((w) => w.category === b.dataset.value).length : matching.length;
+    b.querySelector(".wk-type-count").textContent = n;
+    b.classList.toggle("is-empty", !n);
+  });
   if (!items.length) {
     list.appendChild(el("p", "load-note", "No workout matches these filters."));
     return;
   }
-  items.forEach((w) => {
-    const card = wkCard(w);
-    card.open = open.has(card.dataset.id);
-    list.appendChild(card);
+  // one group per type, own workouts first
+  const groups = [["My workouts", items.filter((w) => w.custom)],
+    ...wkState.categories.map((c) => [c, items.filter((w) => !w.custom && w.category === c)])];
+  groups.filter(([, workouts]) => workouts.length).forEach(([name, workouts]) => {
+    const head = el("h4", "wk-group", name);
+    if (WK_TYPE_PURPOSE[name]) head.appendChild(el("span", null, WK_TYPE_PURPOSE[name]));
+    list.appendChild(head);
+    workouts.forEach((w) => {
+      const card = wkCard(w);
+      card.open = open.has(card.dataset.id);
+      list.appendChild(card);
+    });
   });
 }
 
-// Paces of the workout, one per intensity in the order of the steps: visible without expanding
-// the card, they follow the VO2 chosen at the top of the tab.
-function wkPaceChips(w) {
-  const labels = Object.fromEntries(wkState.intensities.map((i) => [i.key, i.label]));
-  const seen = new Set();
-  const box = el("div", "wk-paces");
-  w.blocks.forEach((b) => {
-    if (b.pace_fast_s == null || seen.has(b.intensity)) return;
-    seen.add(b.intensity);
-    const chip = el("span", "wk-pace");
-    chip.appendChild(el("span", "wk-pace-label", labels[b.intensity] || b.intensity));
-    chip.appendChild(document.createTextNode(` ${wkPace(b.pace_fast_s)}-${wkPace(b.pace_slow_s)}`));
-    box.appendChild(chip);
+const WK_GOAL_LABELS = { "5k": "5 km", "10k": "10 km", half: "Half", marathon: "Marathon", trail: "Trail" };
+
+// Shape of the workout in one glance: one bar per step (width = duration, height = speed), the steps and colours of
+// the detailed chart (plan_session.js)
+function wkShape(w) {
+  const steps = psdShadeWork(psdFlatSteps(psdFlowFromFit(w.blocks)).filter((n) => n.time_s > 0).map((n) => ({ ...n })));
+  const speed = (n) => (n.pace ? 2 / (n.pace[0] + n.pace[1]) : null);
+  const speeds = steps.map(speed).filter(Boolean);
+  const [low, high] = [Math.min(...speeds), Math.max(...speeds)];
+  const box = el("span", "wk-shape");
+  box.setAttribute("aria-hidden", "true");
+  steps.forEach((n) => {
+    const bar = el("i", `wk-bar-${n.shade || n.type}`);
+    const v = speed(n);
+    bar.style.flexGrow = n.time_s;
+    // no pace: a recovery stays low, an effort by feel (hills) stands at the top
+    bar.style.height = `${v ? (high > low ? 40 + (60 * (v - low)) / (high - low) : 50) : n.type === "work" ? 100 : 22}%`;
+    box.appendChild(bar);
   });
   return box;
 }
 
-// Race goals: short label + colour, from the shortest to the longest distance
-const WK_GOAL_TAGS = {
-  "5k": { label: "5K", cls: "wk-goal-5k" },
-  "10k": { label: "10K", cls: "wk-goal-10k" },
-  half: { label: "21K", cls: "wk-goal-21k" },
-  marathon: { label: "42K", cls: "wk-goal-42k" },
-  trail: { label: "Trail", cls: "wk-goal-trail" },
-};
+// Pace of the main effort only (the fastest block that carries a pace); every pace is in the steps
+function wkMainPace(w) {
+  const box = el("span", "wk-main-pace");
+  const paced = w.blocks.filter((b) => b.pace_fast_s != null);
+  const works = paced.filter((b) => !["easy", "recovery"].includes(b.intensity));
+  const main = (works.length ? works : paced).reduce((a, b) => (!a || b.pace_fast_s < a.pace_fast_s ? b : a), null);
+  if (!main) {
+    box.appendChild(el("span", "wk-cell-sub", "by effort"));
+    return box;
+  }
+  const label = (wkState.intensities.find((i) => i.key === main.intensity) || {}).label || main.intensity;
+  box.append(el("span", "wk-cell-main", `${wkPace(main.pace_fast_s)}-${wkPace(main.pace_slow_s)} /km`), el("span", "wk-cell-sub", label));
+  return box;
+}
 
 function wkCard(w) {
   const card = el("details", "wk-card" + (w.custom ? " wk-custom" : ""));
   card.dataset.id = w.custom ? `custom-${w.db_id}` : w.id;
-  const summary = el("summary", "wk-card-summary");
-  const title = el("div", "wk-card-title");
-  title.appendChild(el("strong", null, w.name));
-  title.appendChild(el("span", "wk-total", w.total_text));
-  summary.appendChild(title);
-
-  // a single line: category, level, then the goals as short coloured chips
-  const tags = el("div", "wk-tags");
-  tags.appendChild(el("span", "wk-tag", w.category));
-  if (w.custom) tags.appendChild(el("span", "wk-tag wk-tag-custom", "Custom"));
-  if (w.level) tags.appendChild(el("span", "wk-tag wk-tag-muted", w.level));
-  (w.goals || []).forEach((g) => {
-    const goal = WK_GOAL_TAGS[g];
-    const chip = el("span", `wk-goal ${goal ? goal.cls : ""}`, goal ? goal.label : g);
-    chip.title = `Filter on the ${goal ? goal.label : g} goal`;
-    // click on a chip = filter on this goal (without expanding the card)
-    chip.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      wkToggleFilter("wk-goals", wkGoals, g);
-    });
-    tags.appendChild(chip);
-  });
-  summary.appendChild(tags);
-  summary.appendChild(wkPaceChips(w));
+  const summary = el("summary", "wk-card-summary wk-row");
+  const what = el("span", "wk-what");
+  what.appendChild(el("strong", "wk-name", w.name));
+  const goals = w.goals || [];
+  const forWhom = [w.level && wkCapital(w.level),
+    goals.length && (goals.length === wkState.goals.length ? "all goals" : goals.map((g) => WK_GOAL_LABELS[g] || g).join(", "))];
+  what.appendChild(el("span", "wk-cell-sub", forWhom.filter(Boolean).join(" · ") || w.category));
+  const [time, km] = w.total_text.replace("≈ ", "").split(" · ");
+  const total = el("span", "wk-size");
+  total.append(el("span", "wk-cell-main", time), el("span", "wk-cell-sub", km || ""));
+  summary.append(what, wkShape(w), total, wkMainPace(w));
   card.appendChild(summary);
 
   if (w.description) card.appendChild(el("p", "wk-desc", w.description));

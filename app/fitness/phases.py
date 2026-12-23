@@ -42,6 +42,8 @@ def planned_steps(blocks: list[dict]) -> list[dict]:
     """Steps of the plan workout in order, repetitions unrolled; work steps numbered ("rep")."""
     steps: list[dict] = []
     rep = 0
+    # a recovery set in metres is timed at the slow end of the warm-up pace
+    jog = next((blk["pace_slow_s"] for blk in blocks or [] if blk.get("label") == "Warm-up" and blk.get("pace_slow_s")), None)
     for blk in blocks or []:
         label = blk.get("label") or ""
         if label in ("Warm-up", "Cool-down"):
@@ -61,7 +63,10 @@ def planned_steps(blocks: list[dict]) -> list[dict]:
                 step["rep"] = rep
                 steps.append(step)
                 if r < reps - 1 and (blk.get("recovery_s") or blk.get("recovery_m")):
-                    steps.append(_planned("recovery", "Recovery", None, blk.get("recovery_s"), blk.get("recovery_m")))
+                    seconds, metres = blk.get("recovery_s"), blk.get("recovery_m")
+                    if not seconds and metres and jog:
+                        seconds = metres / 1000 * jog
+                    steps.append(_planned("recovery", "Recovery", None, seconds, metres))
             if s < sets - 1 and blk.get("set_recovery_s"):
                 steps.append(_planned("recovery", "Recovery between sets", None, blk["set_recovery_s"], None))
     return steps

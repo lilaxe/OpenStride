@@ -1,6 +1,7 @@
 """Quality workouts follow the Tuning table of categories per phase (periodization.quality_table): single-quality weeks,
 3rd quality, speed work of the specific block, race pace of the build phase, fewer runs than asked."""
 
+import itertools
 from datetime import date, timedelta
 
 import pytest
@@ -32,17 +33,15 @@ def _load_weeks(plan):
 
 
 @pytest.mark.parametrize("goal", list(DIST))
-@pytest.mark.parametrize("runs", [3, 4, 5])
-@pytest.mark.parametrize("delta", [0, -1, 1])
-def test_quality_categories_stay_within_the_table(goal, runs, delta):
+def test_quality_categories_stay_within_the_table(goal):
     """Base, build and specific weeks: every quality workout belongs to the Q1 or Q2 categories of its phase
     (fartlek / mixed allowed: fallback when no workout of a category suits the level)."""
-    plan = _plan(goal, runs, delta)
-    for w in _load_weeks(plan):
-        q1, q2 = periodization.quality_table(goal, w["phase"])
-        allowed = {*q1, *q2, "Mixed"}
-        for s in _quality(w):
-            assert s.get("category") in allowed, (w["index"], w["phase"], s["id"], s.get("category"))
+    for runs, delta in itertools.product((3, 4, 5), (0, -1, 1)):
+        for w in _load_weeks(_plan(goal, runs, delta)):
+            q1, q2 = periodization.quality_table(goal, w["phase"])
+            allowed = {*q1, *q2, "Mixed"}
+            for s in _quality(w):
+                assert s.get("category") in allowed, (runs, delta, w["index"], w["phase"], s["id"], s.get("category"))
 
 
 @pytest.mark.parametrize("goal", ["5k", "10k", "half"])

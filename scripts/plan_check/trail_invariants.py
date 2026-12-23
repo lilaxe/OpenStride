@@ -109,7 +109,7 @@ def check(P, plan, race):
                 tot = s.get("total_km")
                 if tot is None or tot <= 0 or (isinstance(tot, float) and math.isnan(tot)):
                     v.append(("bad_km", f"w{i + 1} {s.get('id')} {tot}"))
-                elif s.get("total_s") and not PACE_S_PER_KM[0] <= s["total_s"] / tot <= PACE_S_PER_KM[1]:
+                elif s.get("total_s") and not s.get("climb") and not PACE_S_PER_KM[0] <= s["total_s"] / tot <= PACE_S_PER_KM[1]:
                     v.append(("pace_insane", f"w{i + 1} {s.get('id')} {s['total_s'] / tot:.0f}s/km"))
             if date.fromisoformat(dt) > rd and s["kind"] != "S":
                 v.append(("session_after_race", f"{dt} {s['kind']}"))

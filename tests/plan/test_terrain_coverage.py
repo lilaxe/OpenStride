@@ -21,7 +21,7 @@ def test_paris_peak_week_is_about_seventy_percent():
     assert 0.65 <= peak["vertical"]["coverage"] <= 0.8
     assert "Specific block" in cov["alert"] and "missing per week" in cov["alert"]
     subs = cov["substitutes"]
-    assert len(subs) == 3 and "shock weekend" in subs[0] and "stairs or treadmill" in subs[1] and "Time on feet" in subs[2]
+    assert len(subs) == 3 and "shock weekend" in subs[0] and "stairs or inclined treadmill" in subs[1] and "Time on feet" in subs[2]
 
 
 def test_long_runs_carry_what_the_weekend_terrain_gives():
@@ -40,9 +40,12 @@ def test_no_coverage_without_a_terrain_profile():
 
 
 def test_substitutes_without_weekday_means():
-    """A profile without weekday stairs or treadmill says so instead of asking for more of them."""
+    """Stairs and treadmill are named only when the terrain profile has them."""
     flat = clean({"days": {**{str(d): ["flat"] for d in range(5)}, "5": ["nature"], "6": ["nature"]}})[0]
-    assert "none in your terrain profile" in pt.substitutes(flat, None)[1]
+    assert not any("stairs" in o or "treadmill" in o for o in pt.substitutes(flat, None))
+    machine = clean({"days": {**{str(d): ["stair_machine"] for d in range(5)}, "5": ["nature"], "6": ["nature"]}})[0]
+    text = pt.substitutes(machine, None)[1]
+    assert "stair machine" in text and "treadmill" not in text
 
 
 def test_trip_advice_skips_weekends_already_taken():

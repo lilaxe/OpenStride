@@ -8,7 +8,9 @@ const TN_GOAL_LABELS = { "5k": "5 km", "10k": "10 km", half: "Half", marathon: "
 const TN_TRAIL_GOALS = ["trail-xxs", "trail-xs", "trail-s", "trail-m", "trail-l", "trail-xl", "trail-xxl"];
 TN_TRAIL_GOALS.forEach((g) => { TN_GOAL_LABELS[g] = `Trail ${g.slice(6).toUpperCase()}`; });
 const TN_PHASE_LABELS = { base: "Base", build: "Build", specific: "Specific", taper: "Taper" };
-const TN_CATEGORIES_TITLE = "Workout categories per phase";
+const TN_CATEGORIES_TITLE = "Quality workouts";
+const TN_CATEGORIES_WORDS = "workout categories per phase types maintenance threshold mas hills fartlek speed race pace";
+const TN_MAINTENANCE = "maintenance"; // pill of the table: plan without a race, its workout types in turn
 const TN_ZONES_TITLE = "Pace zones";
 const TN_SAVE_DELAY_MS = 600;
 const TN_TERRAIN_WORDS = "terrain stairs treadmill stair machine climb hills trails means";
@@ -49,6 +51,10 @@ function tnMatrixModified() {
   return m.goals.some((g) => m.phases.some((p) => tnCellModified(g, p)));
 }
 
+function tnTypesModified() {
+  return !tnSameCell(tnState.maintenance.value, tnState.maintenance.default);
+}
+
 function tnOverrides() {
   const out = {};
   tnState.params.forEach((p) => {
@@ -74,6 +80,7 @@ function tnOverrides() {
     out[m.key][g] = out[m.key][g] || {};
     out[m.key][g][p] = m.value[g][p];
   }));
+  if (tnTypesModified()) out[tnState.maintenance.key] = tnState.maintenance.value;
   return out;
 }
 
@@ -103,7 +110,7 @@ function tnRefreshRow(param) {
 }
 
 function tnRefreshCount() {
-  const n = tnState.params.filter(tnIsModified).length + (tnMatrixModified() ? 1 : 0)
+  const n = tnState.params.filter(tnIsModified).length + (tnMatrixModified() ? 1 : 0) + (tnTypesModified() ? 1 : 0)
     + tnState.zones.zones.filter(tnZoneModified).length;
   const count = document.getElementById("tn-count");
   count.textContent = n ? `${n} modified` : "Defaults";
@@ -331,17 +338,64 @@ function tnMatrixRow(goal, phase) {
   return tr;
 }
 
+// Maintenance plan: one line of workout types, used in turn (app/plan/maintenance.py)
+function tnTypesRow() {
+  const m = tnState.maintenance;
+  const tr = el("tr");
+  tr.classList.toggle("tn-modified", tnTypesModified());
+  tr.append(el("td", "tn-name", "Every week"));
+  const cell = el("td");
+  cell.colSpan = 2;
+  const chips = el("div", "tn-cats");
+  const update = (value) => {
+    m.value = value;
+    tnRenderMatrixRows(TN_MAINTENANCE);
+    tnChanged();
+  };
+  m.types.forEach((t) => {
+    const on = m.value.includes(t.key);
+    const chip = el("button", "tn-cat", t.label);
+    chip.type = "button";
+    chip.title = t.hint;
+    chip.setAttribute("aria-pressed", String(on));
+    chip.classList.toggle("tn-cat-default", m.default.includes(t.key));
+    chip.addEventListener("click", () => {
+      if (on && m.value.length === 1) { tnSetStatus("A maintenance plan needs one workout type", true); return; }
+      update(m.types.map((x) => x.key).filter((k) => (k === t.key ? !on : m.value.includes(k))));
+    });
+    chips.append(chip);
+  });
+  cell.append(chips);
+  const act = el("td", "tn-value");
+  const reset = el("button", "tn-reset", "↺");
+  reset.type = "button";
+  reset.title = "Back to the default workout types";
+  reset.setAttribute("aria-label", "Reset the workout types");
+  reset.hidden = !tnTypesModified();
+  reset.addEventListener("click", () => update([...m.default]));
+  act.append(reset);
+  tr.append(cell, act);
+  return tr;
+}
+
 function tnRenderMatrixRows(goal) {
   const body = document.getElementById("tn-matrix-body");
-  if (body) body.replaceChildren(...tnState.matrix.phases.map((p) => tnMatrixRow(goal, p)));
+  if (!body) return;
+  const maintenance = goal === TN_MAINTENANCE;
+  document.querySelectorAll(".tn-matrix-table th").forEach((th, i) => {
+    th.hidden = maintenance && i === 2;
+    if (i === 1) { th.colSpan = maintenance ? 2 : 1; th.textContent = maintenance ? "Workout types, in turn: a steady one, then a fast one" : "1st quality workout (Q1)"; }
+  });
+  if (maintenance) body.replaceChildren(tnTypesRow());
+  else body.replaceChildren(...tnState.matrix.phases.map((p) => tnMatrixRow(goal, p)));
 }
 
 function tnMatrix() {
   const m = tnState.matrix;
   const box = el("div", "tn-matrix");
   const pills = el("div", "tn-pills");
-  m.goals.forEach((g) => {
-    const pill = el("button", "tn-pill", TN_GOAL_LABELS[g] || g);
+  [...m.goals, TN_MAINTENANCE].forEach((g) => {
+    const pill = el("button", "tn-pill", g === TN_MAINTENANCE ? "Maintenance" : TN_GOAL_LABELS[g] || g);
     pill.type = "button";
     pill.classList.toggle("is-on", g === tnGoal);
     pill.addEventListener("click", () => {
@@ -409,10 +463,6 @@ function tnZoneModified(zone) {
 
 function tnZoneOutside(zone) {
   return zone.value[0] < zone.advised[0] || zone.value[1] > zone.advised[1];
-}
-
-function tnZonesModified() {
-  return tnState.zones.zones.some(tnZoneModified);
 }
 
 function tnSegment(kind, range) {
@@ -627,7 +677,8 @@ function tnRender() {
       if (params.length) sections[family].push(tnGroup(group, tnTable(params)));
     });
   });
-  const showMatrix = matches(TN_CATEGORIES_TITLE) && filter !== "outside" && (filter !== "modified" || tnMatrixModified());
+  const showMatrix = matches(`${TN_CATEGORIES_TITLE} ${TN_CATEGORIES_WORDS}`) && filter !== "outside"
+    && (filter !== "modified" || tnMatrixModified() || tnTypesModified());
   if (showMatrix) sections.road.push(tnGroup(TN_CATEGORIES_TITLE, tnMatrix(), tnState.matrix));
   if ((!search || TN_DOUBLE_TITLE.toLowerCase().includes(search) || "norwegian".includes(search))
       && (filter === "all" || (filter === "modified" && tnDouble.enabled))) sections.road.push(tnGroup(TN_DOUBLE_TITLE, tnDoubleBody(), TN_DOUBLE_INFO));
@@ -645,7 +696,11 @@ function tnRender() {
     const head = el("div", `tn-family tn-family-${family}`);
     head.dataset.family = family;
     head.append(el("h3", "section-label tn-family-title", title), el("span", "tn-family-lead", lead));
-    host.append(head, ...sections[family].map((s) => { s.dataset.family = family; return s; }));
+    host.append(head, ...sections[family].map((s) => {
+      s.dataset.family = family;
+      if (!s.id) s.id = `tn-${family}-${s.querySelector(".tn-title").firstChild.textContent.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+      return s;
+    }));
   });
   if (!host.children.length) host.append(el("p", "help-text", "No parameter matches."));
   tnRenderNav(host);
@@ -659,8 +714,10 @@ function tnRender() {
   }
 }
 
-// Shows a card of the tab (search and filters cleared) and scrolls to it, now or after the first loading
-function tnReveal(anchorId) {
+// Shows a card of the tab (search and filters cleared) and scrolls to it, now or after the first loading; `goal`: row
+// of the quality workouts to show
+function tnReveal(anchorId, goal = null) {
+  if (goal) tnGoal = goal;
   document.getElementById("tn-search").value = "";
   document.getElementById("tn-filter").value = "all";
   document.getElementById("tn-family").value = "";
@@ -688,6 +745,37 @@ function tnRenderNav(host) {
     nav.appendChild(row);
   });
 }
+
+// Blocks passing behind the floating toolbar fade out (style.css .tn-under-bar); only those that reach it are masked
+const TN_BAR = document.querySelector(".tn-toolbar");
+const TN_FADE = 14; // px, half the height of the fade
+let tnFadeFrame = 0;
+
+function tnFadeUnderBar() {
+  tnFadeFrame = 0;
+  if (!TN_BAR.offsetParent) return; // tab not shown
+  const bottom = TN_BAR.getBoundingClientRect().bottom;
+  const blocks = [...document.getElementById("tn-groups").children].map((node) => [node, node.getBoundingClientRect()]);
+  blocks.forEach(([node, box]) => {
+    const cut = Math.round(Math.min(bottom - box.top, box.height + TN_FADE));
+    node.classList.toggle("tn-under-bar", cut > -TN_FADE);
+    if (cut > -TN_FADE) node.style.setProperty("--tn-cut", `${cut}px`);
+  });
+}
+
+function tnFadeSoon() {
+  if (!tnFadeFrame) tnFadeFrame = requestAnimationFrame(tnFadeUnderBar);
+}
+
+window.addEventListener("scroll", tnFadeSoon, { passive: true });
+
+// Height of the floating toolbar (its rows wrap with the width): sections reached by a link stop below it
+const tnBarResize = new ResizeObserver(() => {
+  document.getElementById("tab-tuning").style.setProperty("--tn-bar-h", `${Math.round(TN_BAR.offsetHeight)}px`);
+  tnFadeSoon();
+});
+tnBarResize.observe(TN_BAR);
+tnBarResize.observe(document.getElementById("tn-groups"));
 
 // Presets (Cautious / Default / Ambitious): the whole tuning replaced, after confirmation
 function tnFillPresets() {

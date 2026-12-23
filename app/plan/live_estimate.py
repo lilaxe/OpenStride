@@ -4,6 +4,7 @@
   of planned and already run; upcoming weeks: the plan.
 - Starting level: today's level (app.fitness.level, calibration included) and planned progression
   over the remaining weeks only: the path already covered is in today's level.
+- Share of MAS sustainable today: that of the Analysis tab (app.fitness.race_prediction.share_today), unless set by hand.
 - Recent volume and longest run of the history re-read live.
 - Quality workouts and sliders (`week_profile`): remaining weeks only, as planned (current week included,
   missed workout of an earlier day too). Past weeks act through today's level: not counted twice.
@@ -19,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.fitness.cache import training_history
 from app.fitness.history import recent_running
 from app.fitness.level import current_level
+from app.fitness.race_prediction import share_today
 from app.plan.estimate import success_estimate, week_profile
 from app.plan.meta import CORE_WEEKS
 
@@ -64,8 +66,13 @@ def live_estimate(db: Session, stored: dict, today: date) -> dict | None:
         current_vdot = level["vdot"] if level else current_vdot
     longest_road = training_history(db, today).get("longest_road_run_km")
 
+    fraction_now = inputs.get("fraction_now")
+    if (stored.get("endurance") or {}).get("source") != "set":
+        fraction_now = share_today(db, inputs["goal"], today, inputs.get("fraction_end"))["predicted"]
+
     live = {**inputs,
             "current_vdot": current_vdot,
+            "fraction_now": fraction_now,
             "weeks": remaining,
             "weekly_km": recent_running(db, today)["weekly_km"],
             "planned_km": round(sum(km for km, _ in core) / len(core)) if core else inputs["planned_km"],

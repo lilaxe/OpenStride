@@ -7,7 +7,8 @@ const PLAN_PICKER_LABEL = document.querySelector(".plan-picker label");
 // - saved plan (on hover of the plan selector): version, date of the last computation, runs completed since, and whether an
 //   update is worthwhile, or the tuning changed (the "Update" button is only highlighted in that case);
 // - new plan: what saving brings.
-// Reminder: the sync never modifies a saved plan (app/plan/saved.py).
+// A saved plan follows the recorded runs and the Analysis tab when it is opened (app/plan/saved.py follow): what changed is
+// told once, by planFollowBanner.
 // Uses el(), planDate(), planDateTime(), planFmtTime() from plan.js.
 
 const PLAN_UPDATE_STALE_DAYS = 7; // last computation older: update advised
@@ -45,7 +46,7 @@ function planInfoBubble(text) {
 
 // Number of values changed in the Tuning tab that a plan was computed with (+ those outside the advised range)
 function planTuningCount(tuning) {
-  const n = Object.values(tuning.overrides).reduce((sum, v) => sum + (typeof v === "object" ? Object.keys(v).length : 1), 0);
+  const n = Object.values(tuning.overrides).reduce((sum, v) => sum + (typeof v === "object" && !Array.isArray(v) ? Object.keys(v).length : 1), 0);
   const out = tuning.outside_advised.length;
   const ignored = tuning.ignored || [];
   const unused = ignored.length ? `; not used with 3 runs, sized by the race table: ${ignored.join(", ")}` : "";
@@ -64,7 +65,7 @@ function planRenderStatus(data) {
     const maintenance = data.plan && data.plan.maintenance;
     document.getElementById("plan-setup-hint").textContent = maintenance
       ? "Fitness maintenance: recomputed at each opening. Save it to freeze its volume and duration, and adjust it to your perceived effort (RPE, intensity slider, recovery weeks)."
-      : "Draft recomputed at each setting change. Save it to freeze it, update it, keep its versions and organise it (drag and drop, several workouts per day).";
+      : "Draft recomputed at each setting change. Save it to follow it: updated from your runs, with its versions kept, and organised by you (drag and drop, several workouts per day).";
     const custom = data.plan && data.plan.tuning;
     if (custom) document.getElementById("plan-setup-hint").textContent += ` Custom tuning applied (${planTuningCount(custom)}, Tuning tab).`;
     return;
@@ -79,10 +80,11 @@ function planRenderStatus(data) {
   const opts = (data.update_state && data.update_state.options) || {};
   const quality = { "-2": "no quality workout", "-1": "1 quality / wk", 0: "2 quality / wk", 1: "3 quality / wk" }[opts.quality_delta || 0];
   const rows = [
-    ["Version", `${v ? v.number : "?"} · computed on ${planDateTime(v ? v.computed_at : saved.updated_at)}`],
+    ["Version", `${v ? v.number : "?"}${v && v.kind === "automatic" ? " (automatic)" : ""} · computed on ${planDateTime(v ? v.computed_at : saved.updated_at)}`],
     ["Plan", [p.race_name, p.race_km ? `${p.race_km} km` : null, p.target_s ? `target ${planFmtTime(p.target_s)}` : null,
       p.start_date ? `start ${planDate(p.start_date)}` : null].filter(Boolean).join(" · ")],
-    ["Options", [`${opts.runs || p.runs_per_week} runs / wk`, quality, opts.max_week_km ? `cap ${opts.max_week_km} km / wk` : null,
+    ["Options", [`${opts.runs || p.runs_per_week} runs / wk`, quality, opts.max_week_km ? `${data.plan && data.plan.maintenance ? "" : "cap "}${opts.max_week_km} km / wk` : null,
+      opts.long_run === false ? "no long run" : null, data.plan && data.plan.maintenance ? planTypeLabels(data.plan.maintenance_types) : null,
       p.hours_per_week ? `${p.hours_per_week} h / wk with bike` : null, p.bike_easy ? "easy runs by bike" : null,
       p.test_races === false ? "no test races" : null].filter(Boolean).join(" · ")],
     ["Runs", advice.worth ? `${advice.reason}`.replace(/: update the workouts to apply it$/, "") : "no new run since the computation", advice.worth],
@@ -99,10 +101,39 @@ function planRenderStatus(data) {
     if (rows.some((r) => r[2])) frag.append(el("span", "ib-note", "Dot: available in Update"));
     return frag;
   }); // tooltip.js
+  const follow = planFollowBanner(saved);
+  if (follow) box.appendChild(follow);
   const swap = planLowReadinessSwap(data);
   if (swap) box.appendChild(swap);
   const realign = planRealignBanner(data);
   if (realign) box.appendChild(realign);
+}
+
+// Current version made by the live follow-up: what changed, until "OK" (once per version).
+const PLAN_FOLLOW_KEY = "plan-follow-seen";
+
+function planFollowBanner(saved) {
+  const v = saved.version;
+  if (!v || v.kind !== "automatic") return null;
+  try {
+    if (localStorage.getItem(PLAN_FOLLOW_KEY) === String(v.id)) return null;
+  } catch (e) { /* storage unavailable: shown at each display */ }
+  const box = el("div", "plan-swap plan-follow");
+  box.appendChild(el("span", null, `Plan updated from your data. ${v.summary}.`));
+  const see = el("button", "wk-secondary", "Versions");
+  see.type = "button";
+  see.title = "Compare with the previous version, or restore it";
+  see.addEventListener("click", () => {
+    if (document.getElementById("plan-versions-panel").hidden) planToggleVersions(); // plan_versions.js
+  });
+  const ok = el("button", "wk-secondary", "OK");
+  ok.type = "button";
+  ok.addEventListener("click", () => {
+    try { localStorage.setItem(PLAN_FOLLOW_KEY, String(v.id)); } catch (e) { /* shown again */ }
+    box.remove();
+  });
+  box.append(see, ok);
+  return box;
 }
 
 // Today's recovery below PLAN_SWAP_READINESS and hard workout planned today:

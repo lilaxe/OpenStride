@@ -19,8 +19,22 @@ def init_db() -> None:
     """Create missing tables, then add missing columns (at startup)."""
     Base.metadata.create_all(bind=engine)
     _ensure_columns()
+    _ensure_indexes()
     _rename_legacy_vma()
     _treadmill_as_other()
+
+
+# the plan reads the activities of a period, and the data marker (app.fitness.cache), at each change
+INDEXES = {"ix_activities_type_start": "activities (type, start_date_local)",
+           "ix_activities_synced": "activities (synced_at)",
+           "ix_streams_fetched": "activity_streams (fetched_at)"}
+
+
+def _ensure_indexes() -> None:
+    """Create the missing indexes (create_all does not add any to an existing table); no data is changed."""
+    with engine.begin() as conn:
+        for name, target in INDEXES.items():
+            conn.exec_driver_sql(f"CREATE INDEX IF NOT EXISTS {name} ON {target}")
 
 
 def _treadmill_as_other() -> None:

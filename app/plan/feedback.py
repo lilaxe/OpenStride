@@ -203,6 +203,20 @@ def suggestion(last: dict | None, before: dict | None, level: int, current: dict
     return {"level": level, "delta": 0, "reasons": [_with_gap("in line with the plan", last)]}
 
 
+TYPICAL_EXPECTED_RPE = 4.0  # average of a usual week, before any workout is rated
+
+
+def rpe_ranges(last: dict | None, current: dict | None) -> dict:
+    """Average RPE of a week that moves the slider, for the expected RPE of the week the suggestion reads (past week,
+    else the current one, else a usual week). Approximate: the suggestion weighs each workout by its duration."""
+    week = next((w for w in (last, current) if w and w["rated"] >= MIN_RATED and w["rpe_expected"]), None)
+    expected = week["rpe_expected"] if week else TYPICAL_EXPECTED_RPE
+    return {"expected": expected, "typical": week is None, "very_hard": round(expected * RATIO_VERY_HARD, 1),
+            "hard": round(expected * RATIO_HARD, 1), "easy": round(expected * RATIO_EASY, 1),
+            "min_completion_pct": round(MIN_COMPLETION * 100), "easy_completion_pct": round(EASY_COMPLETION * 100),
+            "readiness_low": READINESS_LOW}
+
+
 def review(plan: dict, readiness_history: list[dict], level: int, today: date) -> dict:
     """Perceived effort summary: current week, past week, slider suggestion."""
     readiness = {h["date"]: h["score"] for h in readiness_history if h.get("score") is not None}
@@ -216,4 +230,5 @@ def review(plan: dict, readiness_history: list[dict], level: int, today: date) -
         "current": stats.get(monday),
         "last": stats.get(prev),
         "suggestion": suggestion(stats.get(prev), stats.get(prev2), level, stats.get(monday)),
+        "ranges": rpe_ranges(stats.get(prev), stats.get(monday)),
     }

@@ -1,18 +1,22 @@
 """Fixed "today" for the scenarios run in a subprocess (tests/fitness/_scenario.py, tests/api/_scenario.py).
 
 The application reads the clock through `date.today()` and `datetime.now()`; a scenario whose results depend on
-the real day (week boundaries, days to a race) would change from one day to the next. Once the application is
-imported, a scenario calls `freeze_app_clock()`: when OPENSTRIDE_FROZEN_DATE is set (by `run_scenario`), the
+the real day (week boundaries, days to a race) would change from one day to the next. A scenario calls
+`freeze_app_clock()` before any computation: it loads the computation packages (a module imported later would keep
+the real clock), then, when OPENSTRIDE_FROZEN_DATE is set (by `run_scenario`), the
 names `date` and `datetime` of the application modules are replaced by subclasses whose `today()` / `now()`
 return that day (noon). The `datetime` module itself is untouched, so pydantic and SQLAlchemy keep the real types.
 """
 
 import datetime as _dt
+import importlib
 import os
+import pkgutil
 import sys
 
 FIXED_TODAY = _dt.date(2026, 12, 2)  # a Wednesday: the week is neither starting nor ending
 ENV_VAR = "OPENSTRIDE_FROZEN_DATE"
+PACKAGES = ("app.fitness", "app.goals", "app.season", "app.plan")  # loaded before the freeze
 
 
 class _InstanceOf(type):
@@ -22,11 +26,19 @@ class _InstanceOf(type):
         return isinstance(obj, cls.__mro__[1])
 
 
+def _load_packages() -> None:
+    for name in PACKAGES:
+        package = importlib.import_module(name)
+        for module in pkgutil.walk_packages(package.__path__, f"{name}."):
+            importlib.import_module(module.name)
+
+
 def freeze_app_clock() -> None:
-    """Freeze `date.today()` and `datetime.now()` as seen by the `app` modules loaded so far (if the variable is set)."""
+    """Freeze `date.today()` and `datetime.now()` as seen by the `app` modules (if the variable is set)."""
     frozen = os.environ.get(ENV_VAR)
     if not frozen:
         return
+    _load_packages()
     real_date, real_datetime = _dt.date, _dt.datetime
     day = real_date.fromisoformat(frozen)
     noon = real_datetime.combine(day, _dt.time(12, 0))

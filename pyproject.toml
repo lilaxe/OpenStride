@@ -1,6 +1,8 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# one process per core; a file stays in one process (its plans are built once). `-n0`: one process
+addopts = "-n auto --dist loadfile"
 
 [tool.ruff]
 line-length = 120

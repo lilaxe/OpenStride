@@ -156,11 +156,6 @@ def limit_volumes(volumes: list[float | None], frames: list[WeekFrame], offset: 
     return out
 
 
-def maintenance_volumes(frames: list[WeekFrame], start_km: float) -> list[float]:
-    """Maintenance: stable volume, recovery week at 80 %."""
-    return [round(start_km * (tuning.get("recovery_week_factor") if f.recovery else 1.0), 1) for f in frames]
-
-
 def adapt_volumes(volumes: list[float | None], frames: list[WeekFrame], offset: int,
                   recent: list[tuple[float, float]]) -> tuple[list[float | None], dict | None]:
     """Frozen trajectory adapted downwards if the actuals of the last ADAPT_WEEKS full

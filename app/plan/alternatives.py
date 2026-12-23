@@ -5,8 +5,8 @@ week, nor during the taper or the race week, nor in a maintenance plan) carries 
 workouts the athlete can swap it for, of a similar size and the same dominant stimulus:
 - quality: a fartlek / mixed workout (library.MIX_SESSIONS for the category; failing that, the goal's
   mixed workouts) and other structures of the same category (other rep length, other pace pattern:
-  5 x 2000 m <-> 10 x 1000 m <-> 3 x 10 min), each sized on the planned workout's km of work (warm-up,
-  cool-down and recoveries excluded; scaled by the share of work of each category, app.plan.sessions.WORK_SHARE);
+  5 x 2000 m <-> 10 x 1000 m <-> 3 x 10 min), each compared with the work target of the planned workout (km of
+  work, warm-up, cool-down and recoveries excluded): one target for the day, whatever the workout chosen;
 - long run: the same distance in other formats (steady, progressive, VT1 blocks, threshold blocks,
   brisk finish; app.plan.long_runs.alternative_variants).
 
@@ -73,19 +73,26 @@ class Alternatives:
     def quality(self, view: dict, phase: str, vdot: float, race_pace: RacePace | None) -> list[dict]:
         """Fartlek / mixed workout, then other structures of the category, for a quality workout."""
         out: list[dict] = []
-        # quality size (total km) whose work target, for the planned workout's category, is its own work
-        goal_km = view.get("work_km", 0.0) / ss.work_share(view) or view["total_km"]
+        # the target of the day's slot; without one (recovery week, race pace workout), the work of the planned workout
+        share = ss.work_share(view)
+        planned = view.get("selection") or {}
+        goal_km = planned.get("size_km") or view.get("work_km", 0.0) / share or view["total_km"]
+        target_km = planned["target"] if planned.get("size_km") and planned.get("target") else goal_km * share
+
+        def same_target(workouts: list[dict]) -> list[dict]:
+            return [{**w, "work_share": share} for w in workouts]  # a fartlek is not given a target of its own
+
         category = view.get("category", "")
         mixes = ss.mix_pool(self.goal, category) or ss.mix_pool_goal(self.goal)
         mixes = pt.keep_allowed([w for w in mixes if w["id"] != view["id"]], self.day_means, self.terrain_profile)
-        mix = self.mix_rotation.pick(mixes, vdot, goal_km, race_pace=race_pace)
+        mix = self.mix_rotation.pick(same_target(mixes), vdot, goal_km, race_pace=race_pace)
         if mix:
             out.append(entry("Q", mix, "Fartlek / mixed", {"kind": "Q", "workout_id": mix["id"]},
-                             ss.work_target(goal_km, mix),
+                             target_km,
                              ["same dominant stimulus as the planned workout, several paces",
-                              "least used of these, then the closest to the planned work"]))
+                              "least used of these, then the closest to the target"]))
         taken = {view.get("structure") or view["id"]}
-        cands = self._variants(category, phase, vdot)
+        cands = same_target(self._variants(category, phase, vdot))
         for _ in range(VARIANT_ALTERNATIVES):
             left = [w for w in cands if ss.Rotation.key(w) not in taken and w["id"] not in taken]
             left = self._near(left, vdot, goal_km, race_pace)
@@ -93,9 +100,9 @@ class Alternatives:
             if not w:
                 break
             taken.add(ss.Rotation.key(w))
-            out.append(entry("Q", w, "Variant", {"kind": "Q", "workout_id": w["id"]}, ss.work_target(goal_km, w),
+            out.append(entry("Q", w, "Variant", {"kind": "Q", "workout_id": w["id"]}, target_km,
                              [f"same category ({category}), other structure",
-                              f"within {VARIANT_KM_TOLERANCE:g} km of the planned work",
+                              f"within {VARIANT_KM_TOLERANCE:g} km of the target",
                               "least used structure, then the closest"]))
         return out[:MAX_ALTERNATIVES]
 

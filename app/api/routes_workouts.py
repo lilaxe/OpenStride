@@ -3,6 +3,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
 from app.api.deps import DbSession
@@ -71,13 +72,13 @@ def get_workouts(db: DbSession, vo2: float | None = None, mas: float | None = No
         if not service.MAS_MIN <= mas <= service.MAS_MAX:
             raise HTTPException(status_code=400, detail="MAS out of range")
         vo2 = vdot_from_mas(mas)
-    return {
+    return JSONResponse({  # plain data: the generic encoder of FastAPI took longer than the computation
         **service.workouts_payload(db, vo2),
         "categories": CATEGORIES,
         "goals": GOALS,
         "levels": LEVELS,
         "intensity_keys": [{"key": k, "label": v[0]} for k, v in INTENSITIES.items()],
-    }
+    })
 
 
 @router.post("/preview")

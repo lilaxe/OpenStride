@@ -53,6 +53,7 @@ LONG_SHARE = 0.30
 LONG_SHARE_PEAK = {"marathon": 0.40}
 LONG_SHARE_TAPER = 0.33
 LONG_MAX_SHARE = 0.45
+TWO_RUNS_LONG_SHARE = 0.60  # 2 runs a week: the long run is the other half of the week
 LONG_MIN_KM = 10
 LONG_SHOWN_MIN_KM = 6  # below this (return), no long run: the week only has easy runs
 LONG_MAX_KM = {"5k": 14, "10k": 18, "half": 22, "marathon": 32}
@@ -197,15 +198,16 @@ def _ladder_cap(kms: list[float | None], g: int, offset: int, longest_recent: fl
 
 
 def _desired_km(goal: str, f: WeekFrame, volume: float, progress: float, previous: float | None,
-                min_share: float = 0.0) -> float:
+                min_share: float = 0.0, runs: int = 5) -> float:
     """Target distance before the safety rule (LONG_MIN_KM floor, then caps)."""
+    max_share = TWO_RUNS_LONG_SHARE if runs == 2 else tuning.get("long_max_share")
     goal = table_goal(goal)  # trail: km tables of its road reference until V2-3.3 (long effort in time)
     if f.taper_step is not None:
         share = tuning.get("long_share_taper")
     else:
         base = tuning.get("long_share")
         share = base + (tuning.get("long_share_peak", goal) - base) * min(max(progress, 0.0), 1.0)
-        share = max(share, min(min_share, tuning.get("long_max_share")))
+        share = max(share, min(min_share, max_share))
     km = volume * share
     cap = tuning.get("long_max_km", goal if goal in LONG_MAX_KM else "marathon")
     peak = (tuning.get("long_peak_km", goal), LONG_PEAK[goal][1]) if goal in LONG_PEAK else None
@@ -216,7 +218,7 @@ def _desired_km(goal: str, f: WeekFrame, volume: float, progress: float, previou
             km = peak[0] * LONG_AFTER_PEAK_SHARE
     if f.recovery and previous:
         km = min(km, previous * tuning.get("recovery_long_factor"))
-    return min(max(km, LONG_MIN_KM), cap, volume * tuning.get("long_max_share"))
+    return min(max(km, LONG_MIN_KM), cap, volume * max_share)
 
 
 def _road_desired_km(f: WeekFrame, volume: float, previous: float | None, min_share: float,
@@ -265,7 +267,7 @@ def long_run_km(goal: str, frames: list[WeekFrame], volumes: list[float | None],
                 done += [k for k in (past or []) if k]
                 desired = _road_desired_km(f, volumes[g], previous, min_share, limits, max(done, default=None))
             else:
-                desired = _desired_km(f.goal or goal, f, volumes[g], g / max(spec_start, 1), previous, min_share)
+                desired = _desired_km(f.goal or goal, f, volumes[g], g / max(spec_start, 1), previous, min_share, runs_per_week)
         cap = _ladder_cap(kms, g, offset, longest_recent, frozen, past, easy_proxy)
         km = _half_up(desired)
         if km > cap:
