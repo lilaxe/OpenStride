@@ -45,6 +45,16 @@ def test_stair_reps_count_whole_flights():
     assert "12 climbs of your 36 m stairs" in w["description"]
 
 
+@pytest.mark.parametrize("rep_s, reps", [(45, 20), (60, 15), (90, 12), (150, 6)])
+@pytest.mark.parametrize("height", [None, 6, 20, 36, 60])
+def test_stairs_keep_a_plausible_climbing_speed(rep_s, reps, height):
+    """Whatever the staircase and the length of the reps, the D+ is that of hard stair climbing (1,300 m an hour),
+    within 20 %: a rep shorter than the staircase does not count a whole flight."""
+    w = _workout("stairs", rep_s, reps, "stair-reps")
+    pt.add_vertical(w, frozenset({"stairs"}), clean({**PARIS, "stairs_height_m": height})[0])
+    assert w["climb_m_h"] == pytest.approx(pt.STAIRS_RATE_M_H, rel=0.2)
+
+
 def test_preferred_means_and_descent_work():
     """Uphill work goes to trails before the treadmill; downhill reps climb back up (D+ = D-); a flat day without the
     preferred means falls back to the first allowed one; no vertical block: nothing added."""

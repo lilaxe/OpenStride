@@ -4,17 +4,79 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
-## [2.1.1] - 2026-12-23
+## [2.2.0] - 2026-12-25
 
-Upgrading from 2.1.0: nothing to do. A workout already duplicated stays: move or remove it once.
+Upgrading from 2.1.x: nothing to do. A saved trail plan is recomputed in km-effort when it is opened; Versions brings the previous one back.
+
+### Added
+
+- Map tab: tracks drawn along the paths (hike / trail, run, road, gravel or mountain bike); profile, figures, GPX file, 2D / 3D.
+- Map: saved tracks, padlock against stray clicks, Reset, and a "passport" of the track, an image to share.
+- Maps: marked trails, steep slopes; buttons to turn, tilt, raise or lower the 3D camera with the mouse alone.
+- Strength: 3D anatomy, 115 muscles and 18 nerves with their role and movements; search in English or French.
+- 3D anatomy › In motion: six sports and every exercise; muscles red at work or short, blue when stretched.
+- Strength: pictures and technique of each exercise; a workout lacking equipment is grey, with what it needs.
+- Strength: D+ converted into reps by energy, with added load in kg; energy and D+ of your own session.
+- Strength: what was really done, entered in the plan or on the activity; a synced activity linked to a logged workout.
+- Trail plan lacking D+: bodyweight circuits sized by the D+ missing; weekly D+ split into runs, strength and missing.
+- Trail plan lacking D+: the warning can be reduced to one line.
+- Plan: "Undo" (Ctrl+Z), target time changed without a new plan, coming weeks printed on one page with boxes to tick.
+- Plan: other sports (skiing, tennis…), every week or on one day.
+- Run detail: energy, carbohydrate burnt and to take on the way, planned or done.
+- Calendar: race cancelled or not finished (✎ › Status); deleting a race asks whether to keep its plan.
+- Database: delete an activity and bring it back; save and restore a backup, imported activities included.
+- Tuning › Profile: max HR, zones and weight (no longer in Analysis), also opened from your name at the bottom left.
+- AI coach: the chat can be enlarged over the page.
+- Themes: Vice Sunset and Vice Ocean on each surface; choice of the background drawing.
+- Settings button (top right): info bubbles, notice of a new version.
+- Help: "How do I…" section, search by question in English or French; sources and scripts of the 3D anatomy.
+
+### Changed
+
+- Trail plans: volume and long run in km-effort (km + D+ / 100), time as an estimate; saved plans updated when opened.
+- After an injury: 7 days without fast running, first long run at most 60 % of the longest one before.
+- Overview: same map as the Map tab; "›" opens the detail of an activity.
+- Faster: 3D maps up to 60 images per second, Analysis displayed at once, activity lists, plan and calendar.
+- Without network: charts and maps start, they come with the application.
+- Same sizes for buttons and number fields, line icons instead of emojis, dates written dd/mm/yyyy in every tab.
+- Colour sets: shades moved apart, also for colour-blind readers.
+- Plan: opens on the plan of your next race; hollow dot on the charts for the week under way.
+- Plan › How this plan is computed: same layout as in Help.
+- Calendar: "Estimated time" named, "+ GPX" for the course.
+- AI analysis: a number given with the wrong unit or over the wrong period is refused.
+- Help › Sources: one style for every list, dead link replaced, six studies added.
+- Windows: OpenStride icon in the taskbar, the window can be pinned.
+- Installation and shortcut files grouped in `install/windows` and `install/mac`.
+- Theme: changing surface no longer reloads the page, a form being filled is kept.
+- Installation: exact versions of the libraries, those the tests run with.
 
 ### Fixed
 
-- Saved plan: a workout with its own settings (long run format, distance, chosen workout) moved to another day is no longer duplicated; an extra run left alone on its day becomes the workout of that day.
+- Saved plan: moving, copying, swapping or deleting a workout only touches the days concerned.
+- Interruption: no run left inside the break, changes respect the easy return; its card says when to update the plan.
+- Plan: weeks never exceed your maximum volume, climbs and mountain trips included.
+- Plan: the easy run of the last two weeks before the taper is no longer lost when the long run changes day.
+- Plan created during a week: earlier days no longer "missed"; "Edit this week" accepts 2 runs.
+- Trail plan: updates keep the terrain, easy runs, race week and edited long runs; the taper never lengthens.
+- Trail plan: D+ of tall stairs no longer overestimated.
+- Season ending with a trail: a long run edited in the marathon weeks stays a road long run.
+- Plan versions: a restored one is no longer recomputed at once; the preview shows the biggest week to come.
+- Race changed or deleted: its plan says so and never follows another race.
+- Plan put back by a week, then race distance changed: the update no longer fails.
+- Race marked as done only by a run of about its distance.
+- Sync: an imported run is replaced only by the same sport, time and distance; RPE and links are kept.
+- Health: a longer history fetches its older days.
+- Workout detail: blocks of a long run, short reps, hill reps and paces without recovery read correctly.
+- 3D maps: track centred in the mountains; no longer an empty map for a short track in a high valley.
+- Narrow windows: bubbles, tables and figures no longer cut; numbers stay with their unit.
+- Saved plan: a workout with its own settings, moved to another day, is no longer duplicated; one already duplicated stays, remove it once.
+- Plan: no more error with two races in the same week, a race soon after an A race, or a cancelled one.
+- Race changed beyond 170 km or 10,000 m D+: its plan says why it cannot follow.
+- Trail plan: a circuit added by hand keeps its version (climbing or downhill) when another one moves.
 
 ## [2.1.0] - 2026-12-23
 
-Upgrading from 2.0.x: nothing to do. A saved plan is updated from your last runs when it is opened (this can be undone).
+Upgrading from 2.0.0: nothing to do. A saved plan is updated from your last runs when it is opened (this can be undone).
 
 ### Added
 
@@ -25,6 +87,9 @@ Upgrading from 2.0.x: nothing to do. A saved plan is updated from your last runs
 - Races: course file (.gpx, .tcx, .fit, .kml) and a page per race with its course on a 2D / 3D map and its elevation profile.
 - Links from the info bubbles and cards to the matching passage of the Help.
 - `scripts/backtest_predictions.py`: race predictions compared with past races.
+- Update of a plan: strength on / off for the upcoming weeks.
+- Road plans: runs above 200 m of D+ count in km-effort.
+- Trail plans: terrain values shown in the sessions, warning when the terrain is not filled in.
 
 ### Changed
 
@@ -38,6 +103,8 @@ Upgrading from 2.0.x: nothing to do. A saved plan is updated from your last runs
 - Plan warnings in one list, most urgent first; workout library on one line per workout.
 - Help and info bubbles: summary first, details on click.
 - Faster plan, records, level and AI coach; better text contrast.
+- Help rewritten and regrouped, with a road / trail selector.
+- Plan charts: past weeks lighter, phases with their weeks.
 
 ### Fixed
 
@@ -45,24 +112,9 @@ Upgrading from 2.0.x: nothing to do. A saved plan is updated from your last runs
 - Road plans: the long run of the week before the race follows a reduced week.
 - Workout review: hill repeats show the reps done; recoveries in metres show a duration.
 - Display: narrow windows (Plan, Load, AI coach), Fine-tuning links readable under the pointer.
-
-## [2.0.1] - 2026-12-21
-
-### Added
-
-- Update: strength on / off for the upcoming weeks.
-- Road plans: runs above 200 m of D+ count in km-effort.
-- Trail plans: terrain values shown in the sessions, warning when the terrain is not filled in.
-
-### Changed
-
-- Help rewritten and regrouped, with a road / trail selector.
-- Plan charts: past weeks lighter, phases with their weeks.
-
-### Fixed
-
 - Tuning › Terrain: a number typed in a paired field is no longer erased.
 - Help and Terrain links open the right place.
+
 
 ## [2.0.0] - 2026-12-18
 
@@ -81,12 +133,14 @@ Season planning and trail preparation. Road plans of 1.x are unchanged.
 
 - "Goals" tab renamed "Calendar"; terrain settings in Tuning.
 - Same formats for durations, distances and elevation in every tab.
+- Plan computation steps with their inputs and outputs; more compact bubbles.
 
 ### Fixed
 
 - A race after the plan's race no longer changes the plan.
 - Activity names escaped; Database search no longer mixes results.
 - Layout at 1000 px, labels left in French.
+- Starting volume and longest run read before the plan start; bubbles past the window edge.
 
 ### Upgrading from 1.x
 
@@ -95,36 +149,19 @@ Season planning and trail preparation. Road plans of 1.x are unchanged.
 - The Plan tab prepares the next A race by default; pick another one in the race selector.
 - Without a terrain profile, a trail plan assumes nature trails every day.
 
-## [1.1.1] - 2026-12-13
-
-- Plan computation steps with their inputs and outputs; more compact bubbles.
-- Fixed: starting volume and longest run read before the plan start; bubbles past the window edge.
-
 ## [1.1.0] - 2026-12-13
 
 - Added: double threshold day, Edit mode, workout alternatives, planned pace chart, planned / done review, desktop shortcut.
 - Changed: workouts selected on work km (warm-up, recoveries and cool-down excluded); steadier easy-run volume.
-- Fixed: bubbles cut in dialogs, weekly chart axes, work km definition.
+- Fixed: bubbles cut in dialogs, weekly chart axes, work km definition, quality categories of a Tuning cell alternate again.
 
-## [1.0.2] - 2026-12-12
-
-- Fixed: quality categories of a Tuning cell alternate again.
-
-## [1.0.1]
-
-- Initial release patch.
-
-## [1.0.0]
+## [1.0.0] - 2026-12-07
 
 - Initial release.
 
-[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.1.1...HEAD
-[2.1.1]: https://github.com/lilaxe/OpenStride/compare/v2.1.0...v2.1.1
-[2.1.0]: https://github.com/lilaxe/OpenStride/compare/v2.0.1...v2.1.0
-[2.0.1]: https://github.com/lilaxe/OpenStride/compare/v2.0.0...v2.0.1
-[2.0.0]: https://github.com/lilaxe/OpenStride/compare/v1.1.1...v2.0.0
-[1.1.1]: https://github.com/lilaxe/OpenStride/compare/v1.1.0...v1.1.1
-[1.1.0]: https://github.com/lilaxe/OpenStride/compare/v1.0.2...v1.1.0
-[1.0.2]: https://github.com/lilaxe/OpenStride/compare/v1.0.1...v1.0.2
-[1.0.1]: https://github.com/lilaxe/OpenStride/compare/v1.0.0...v1.0.1
+[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/lilaxe/OpenStride/compare/v2.1.0...v2.2.0
+[2.1.0]: https://github.com/lilaxe/OpenStride/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/lilaxe/OpenStride/compare/v1.1.0...v2.0.0
+[1.1.0]: https://github.com/lilaxe/OpenStride/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/lilaxe/OpenStride/releases/tag/v1.0.0

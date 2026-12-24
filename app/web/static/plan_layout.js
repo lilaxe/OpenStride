@@ -23,6 +23,7 @@ function planLayoutInit(prefs) {
   planFillSelect(document.getElementById("plan-q3-day"), options, prefs.q3Day ?? "");
   document.getElementById("plan-easy-days").value = prefs.easyDays ?? "";
   document.getElementById("plan-strength-days").value = prefs.strengthDays ?? "";
+  planSportsInit(prefs.sports); // plan_sports.js
 }
 
 // Chosen number of qualities: -2 none, -1 one, 0 two, +1 three (plan-quality value)
@@ -33,7 +34,7 @@ function planLayoutQualityDelta(prefs) {
 
 function planLayoutPrefs() {
   const v = (id) => document.getElementById(id).value;
-  return { longDay: v("plan-long-day"), q1Day: v("plan-q1-day"), q2Day: v("plan-q2-day"), q3Day: v("plan-q3-day"), easyDays: v("plan-easy-days"), strengthDays: v("plan-strength-days") };
+  return { longDay: v("plan-long-day"), q1Day: v("plan-q1-day"), q2Day: v("plan-q2-day"), q3Day: v("plan-q3-day"), easyDays: v("plan-easy-days"), strengthDays: v("plan-strength-days"), sports: v("plan-sports") };
 }
 
 // /api/plan parameters: long_day, quality_days ("1,3"; one quality: its only day, kept
@@ -44,6 +45,8 @@ function planLayoutParams(params, prefs) {
   if (easy) params.set("easy_days", easy);
   const strength = get("plan-strength-days", prefs.strengthDays);
   if (strength) params.set("strength_days", strength);
+  const sports = get("plan-sports", prefs.sports);
+  if (sports) params.set("sports", sports);
   const delta = planLayoutQualityDelta(prefs);
   const longDay = get("plan-long-day", prefs.longDay);
   if (longDay) params.set("long_day", longDay);
@@ -149,6 +152,7 @@ function planLayoutBindDrag(col, chip, day) {
     col.classList.remove("is-drop");
     const id = e.dataTransfer.getData("text/plain");
     if (id.startsWith("strength:")) planLayoutMoveStrength(Number(id.slice(9)), day);
+    else if (id.startsWith("sport:")) planSportMove(id.slice(6), String(day)); // plan_sports.js
     else if (id.startsWith("easy:")) {
       const from = Number(id.slice(5));
       if (from !== day && !planLayoutEasyDays.includes(day)) planLayoutMoveEasy(from, day);
@@ -173,6 +177,66 @@ document.getElementById("plan-layout-auto").addEventListener("click", () => {
   document.getElementById("plan-long-day").dispatchEvent(new Event("change"));
 });
 
+// Days offered: according to the qualities of the template week (number of runs) and the chosen number
+function planLayoutOffered(tpl, delta) {
+  const nQuality = Object.values(tpl).filter((k) => k === "Q1" || k === "Q2").length;
+  document.getElementById("plan-long-day").closest("label").hidden = !Object.values(tpl).includes("L");
+  document.getElementById("plan-q1-day").closest("label").hidden = nQuality < 1 || delta <= -2;
+  document.getElementById("plan-q2-box").hidden = nQuality < 2 || delta <= -1;
+  document.getElementById("plan-q3-box").hidden = nQuality < 2 || delta < 1;
+}
+
+// Preview: qualities removed as easy runs (a single one: that of the chosen day)
+function planLayoutQualities(tpl, delta) {
+  const qDays = Object.keys(tpl).filter((d) => tpl[d] === "Q1" || tpl[d] === "Q2");
+  if (delta <= -2) qDays.forEach((d) => (tpl[d] = "E"));
+  else if (delta === -1 && qDays.length > 1) {
+    const chosen = document.getElementById("plan-q1-day").value;
+    const keep = qDays.includes(chosen) ? chosen : qDays.find((d) => tpl[d] === "Q1");
+    qDays.forEach((d) => (tpl[d] = d === keep ? "Q1" : "E"));
+  }
+}
+
+// 3rd quality on its day
+function planLayoutThird(tpl) {
+  const q3 = document.getElementById("plan-q3-day").value;
+  if (!q3 || (tpl[q3] && tpl[q3] !== "E")) return;
+  planLayoutSources[q3] = "plan-q3-day";
+  if (!tpl[q3]) { // rest day: an easy run gives up its place (same number of runs)
+    const donor = Object.keys(tpl).filter((d) => tpl[d] === "E").pop();
+    if (donor !== undefined) delete tpl[donor];
+  }
+  tpl[q3] = "Q2";
+}
+
+// A day of the preview: workout, strength, other sport
+function planLayoutDay(name, i, tpl, sports) {
+  const [kind, label] = PLAN_LAYOUT_KINDS[tpl[String(i)]] || [null, "Rest"];
+  const chip = el("span", `plan-wp-day${kind ? ` plan-wp-${kind.toLowerCase()}` : " plan-wp-rest"}`);
+  chip.append(el("span", "plan-wp-name", name.slice(0, 3)), el("span", "plan-wp-kind", label));
+  const col = el("div", "plan-wp-col");
+  const strength = planLayoutStrengthDays.includes(i);
+  if (kind || !(strength || sports[i])) col.appendChild(chip);
+  if (strength) col.appendChild(planStrengthChip(i, kind ? null : name.slice(0, 3)));
+  if (sports[i]) col.appendChild(planSportChip(String(i), sports[i], kind || strength ? null : name.slice(0, 3)));
+  planLayoutBindDrag(col, chip, i);
+  return col;
+}
+
+// Two hard workouts on a day, strength before the long run, hard workouts in a row
+function planLayoutAlerts(tpl, pairs) {
+  const short = (d) => PLAN_LAYOUT_DAYS[d].slice(0, 3);
+  const alerts = planLayoutClashes().map(([d, list]) =>
+    `${list.join(" and ")} on ${PLAN_LAYOUT_DAYS[d]}: two hard workouts on the same day, the plan moves one of them.`);
+  planLayoutStrengthDays.filter((d) => tpl[d] === "L" || tpl[(d + 1) % 7] === "L").forEach((d) =>
+    alerts.push(`Strength on ${PLAN_LAYOUT_DAYS[d]}, ${tpl[d] === "L" ? "the day of" : "the day before"} the long run: tired legs, another day is better.`));
+  if (pairs.length) {
+    alerts.push(`Hard workouts in a row: ${pairs.map(([a, b]) => `${short(a)} → ${short(b)}`).join(", ")}. ` +
+      "Possible, but an easy day in between improves recovery.");
+  }
+  return alerts;
+}
+
 // Template week preview (draggable workouts) and the alerts: same day, hard workouts in a row
 function planRenderLayout(plan) {
   const box = document.getElementById("plan-week-preview");
@@ -182,61 +246,20 @@ function planRenderLayout(plan) {
   warn.hidden = true;
   if (!layout) return;
   const tpl = { ...(layout.template || {}) };
-  const nQuality = Object.values(tpl).filter((k) => k === "Q1" || k === "Q2").length;
-  // offered days: according to the qualities of the template week (number of runs) and the chosen number
   const delta = planLayoutQualityDelta({});
-  document.getElementById("plan-long-day").closest("label").hidden = !Object.values(tpl).includes("L");
-  document.getElementById("plan-q1-day").closest("label").hidden = nQuality < 1 || delta <= -2;
-  document.getElementById("plan-q2-box").hidden = nQuality < 2 || delta <= -1;
-  document.getElementById("plan-q3-box").hidden = nQuality < 2 || delta < 1;
-  // preview: qualities removed as easy runs (a single one: that of the chosen day), 3rd on its day
-  const qDays = Object.keys(tpl).filter((d) => tpl[d] === "Q1" || tpl[d] === "Q2");
-  if (delta <= -2) qDays.forEach((d) => (tpl[d] = "E"));
-  else if (delta === -1 && qDays.length > 1) {
-    const chosen = document.getElementById("plan-q1-day").value;
-    const keep = qDays.includes(chosen) ? chosen : qDays.find((d) => tpl[d] === "Q1");
-    qDays.forEach((d) => (tpl[d] = d === keep ? "Q1" : "E"));
-  }
+  planLayoutOffered(tpl, delta);
+  planLayoutQualities(tpl, delta);
   // which hidden select each displayed hard workout belongs to (drag and drop)
   planLayoutSources = {};
-  Object.keys(tpl).forEach((d) => {
-    if (tpl[d] === "L") planLayoutSources[d] = "plan-long-day";
-    else if (tpl[d] === "Q1") planLayoutSources[d] = "plan-q1-day";
-    else if (tpl[d] === "Q2") planLayoutSources[d] = "plan-q2-day";
-  });
-  const q3 = document.getElementById("plan-q3-day").value;
-  if (delta >= 1 && q3 && (tpl[q3] === "E" || !tpl[q3])) {
-    planLayoutSources[q3] = "plan-q3-day";
-    if (!tpl[q3]) { // rest day: an easy run gives up its place (same number of runs)
-      const donor = Object.keys(tpl).filter((d) => tpl[d] === "E").pop();
-      if (donor !== undefined) delete tpl[donor];
-    }
-    tpl[q3] = "Q2";
-  }
+  const selects = { L: "plan-long-day", Q1: "plan-q1-day", Q2: "plan-q2-day" };
+  Object.keys(tpl).filter((d) => selects[tpl[d]]).forEach((d) => (planLayoutSources[d] = selects[tpl[d]]));
+  if (delta >= 1) planLayoutThird(tpl);
   planLayoutStrengthDays = layout.strength || [];
   planLayoutEasyDays = Object.keys(tpl).filter((d) => tpl[d] === "E").map(Number);
-  PLAN_LAYOUT_DAYS.forEach((name, i) => {
-    const [kind, label] = PLAN_LAYOUT_KINDS[tpl[String(i)]] || [null, "Rest"];
-    const chip = el("span", `plan-wp-day${kind ? ` plan-wp-${kind.toLowerCase()}` : " plan-wp-rest"}`);
-    chip.append(el("span", "plan-wp-name", name.slice(0, 3)), el("span", "plan-wp-kind", label));
-    const col = el("div", "plan-wp-col");
-    const strength = planLayoutStrengthDays.includes(i);
-    if (kind || !strength) col.appendChild(chip);
-    if (strength) col.appendChild(planStrengthChip(i, kind ? null : name.slice(0, 3)));
-    planLayoutBindDrag(col, chip, i);
-    box.appendChild(col);
-  });
+  const sports = planSportsRead();
+  box.append(...PLAN_LAYOUT_DAYS.map((name, i) => planLayoutDay(name, i, tpl, sports)));
   document.getElementById("plan-layout-auto").hidden = !PLAN_LAYOUT_INPUTS.some((id) => document.getElementById(id).value);
-  const short = (d) => PLAN_LAYOUT_DAYS[d].slice(0, 3);
-  const alerts = planLayoutClashes().map(([d, list]) =>
-    `${list.join(" and ")} on ${PLAN_LAYOUT_DAYS[d]}: two hard workouts on the same day, the plan moves one of them.`);
-  planLayoutStrengthDays.filter((d) => tpl[d] === "L" || tpl[(d + 1) % 7] === "L").forEach((d) =>
-    alerts.push(`Strength on ${PLAN_LAYOUT_DAYS[d]}, ${tpl[d] === "L" ? "the day of" : "the day before"} the long run: tired legs, another day is better.`));
-  const pairs = layout.adjacent_hard || [];
-  if (pairs.length) {
-    alerts.push(`Hard workouts in a row: ${pairs.map(([a, b]) => `${short(a)} → ${short(b)}`).join(", ")}. ` +
-      "Possible, but an easy day in between improves recovery.");
-  }
+  const alerts = planLayoutAlerts(tpl, layout.adjacent_hard || []);
   warn.textContent = alerts.join(" ");
   warn.hidden = !alerts.length;
 }

@@ -1,6 +1,6 @@
 """SQLite engine, SQLAlchemy sessions and additive schema creation / migration."""
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from app.config import DATABASE_URL
@@ -15,6 +15,20 @@ engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False, "
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
+_commits = 0
+
+
+@event.listens_for(engine, "commit")
+def _count_commit(_connection) -> None:
+    global _commits
+    _commits += 1
+
+
+def commits() -> int:
+    """Transactions of the application since its start: the same number twice = nothing saved in between."""
+    return _commits
+
+
 def init_db() -> None:
     """Create missing tables, then add missing columns (at startup)."""
     Base.metadata.create_all(bind=engine)
@@ -25,7 +39,8 @@ def init_db() -> None:
 
 
 # the plan reads the activities of a period, and the data marker (app.fitness.cache), at each change
-INDEXES = {"ix_activities_type_start": "activities (type, start_date_local)",
+INDEXES = {"ix_activities_utc_start": "activities (start_date)",
+           "ix_activities_type_start": "activities (type, start_date_local)",
            "ix_activities_synced": "activities (synced_at)",
            "ix_streams_fetched": "activity_streams (fetched_at)"}
 

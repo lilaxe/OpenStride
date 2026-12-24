@@ -76,91 +76,123 @@ def _bounded_by_ramp(plan, i):
     return i < len(vols) and vols[i] is not None and tk < RAMP_BOUND_FACTOR * vols[i]
 
 
-def check(P, plan, race):
+def session_km_problems(runs, i, pace_range=(150, 600), climbs=False):
+    """Distance missing or absurd, pace out of `pace_range` (s/km; `climbs`: not checked on a climb)."""
     v = []
-    weeks = plan["weeks"]
-    rd = race["event_date"]
-    prev_load = None
-    last_long = None
-    for i, w in enumerate(weeks):
-        sess = [(d["date"], s) for d in w["days"] for s in d["sessions"]]
-        runs = [(dt, s) for dt, s in sess if s["kind"] in RUN_KINDS]
-        special = w["phase"] == "taper" or w.get("race_week") or any(s["kind"] in ("T", "R") for _, s in runs)
-        km = sum(s.get("total_km") or 0 for _, s in runs)
-        tk = w.get("target_km") or 0
-        pk = w.get("planned_km") or 0
-        for _dt, s in runs:
-            if s["kind"] == "R":
-                continue
-            tot = s.get("total_km")
-            if tot is None or tot <= 0 or (isinstance(tot, float) and math.isnan(tot)):
-                v.append(("bad_km", f"w{i + 1} {s['id']} {tot}"))
-            elif s.get("total_s") and not 150 <= s["total_s"] / tot <= 600:
-                v.append(("pace_insane", f"w{i + 1} {s['id']} {s['total_s'] / tot:.0f}s/km"))
-        if not special and tk and abs(km - pk) > max(2, 0.08 * pk):
-            v.append(("planned_vs_sessions", f"w{i + 1} planned {pk} sessions {km:.1f}"))
-        # Tolerance: volume above the target / the cap only counts beyond 3 km (the minimum volume of the
-        # planned runs can exceed a small target by a few km, e.g. 3 runs per week).
-        if tk and pk > tk * 1.06 + 1 and pk - tk > CAP_EXCESS_KM and not special:
-            v.append(("planned_gt_target" + ("_cap" if P["cap"] else ""), f"w{i + 1} target {tk} planned {pk}"))
-        if P["cap"] and not special:
-            worst = max(tk, pk, km)
-            if worst > P["cap"] * 1.05 and worst - P["cap"] > CAP_EXCESS_KM:
-                v.append(("cap_exceeded", f"w{i + 1} target {tk} planned {pk} sess {km:.1f} cap {P['cap']}"))
-        if not w.get("race_week") and not w.get("test"):
-            n_runs = len({dt for dt, s in runs})
-            if n_runs > P["runs"] + (1 if P["qd"] >= 1 else 0):
-                v.append(("too_many_runs", f"w{i + 1} {n_runs}>{P['runs']}"))
-        # Tolerance: with the 3-quality setting (qd == 1) a 3rd quality next to another quality day is an
-        # accepted trade-off, so adjacency is not reported for those plans.
-        if P["qd"] != 1:
-            days = sorted({dt for dt, s in runs if s["kind"] in ("Q", "T", "L")})
-            ds = [date.fromisoformat(x) for x in days]
-            for a, b in pairwise(ds):
-                if (b - a).days == 1 and not w.get("race_week"):
-                    kinds = [s["kind"] for dt, s in runs
-                             if dt in (a.isoformat(), b.isoformat()) and s["kind"] in ("Q", "T", "L")]
-                    # Tolerance: a C race followed by the long run the next day (race Saturday, long run Sunday)
-                    if any(s.get("season_race") == "C" for dt, s in runs if dt == a.isoformat()) and kinds[-1] == "L":
-                        continue
-                    v.append(("hard_adjacent", f"w{i + 1} {a}-{b} {kinds} runs/wk {P['runs']}"))
-        for dt, s in sess:
-            if dt > rd and s["kind"] != "S":
-                v.append(("session_after_race", f"{dt} {s['kind']}"))
-        lk = w.get("long_km")
-        # Tolerance: the long run share is checked on realistic weeks only: test race weeks are skipped (the
-        # "long run" is the test race) and so are weeks under 25 km (a long run above half of a tiny week is
-        # unavoidable); 3 runs per week allow 60 % (one run of three is the long run).
-        race_wk = bool(w.get("season_races"))  # B / C race week: its "long run" is the race (as a test race week)
-        if lk and tk and not w.get("race_week") and not w.get("test") and not race_wk and tk >= (LONG_SHARE_MIN_WEEK_KM_MARATHON if P["goal"] == "marathon" else LONG_SHARE_MIN_WEEK_KM):
-            share = LONG_SHARE_MAX_3_RUNS if P["runs"] <= 3 else LONG_SHARE_MAX
-            if lk > share * tk:
-                v.append(("long_gt_50pct", f"w{i + 1} long {lk} week {tk} runs/wk {P['runs']}"))
-        if lk and lk > MAX_LONG_KM[P["goal"]] and not race_wk:
-            v.append(("long_too_long", f"w{i + 1} {lk}"))
-        # Tolerance: a long run jump is accepted when the previous week was bounded by the ramp (its volume
-        # was cut, so the following week naturally rises back towards the intent).
-        if (lk and last_long and lk > last_long * 1.35 and lk - last_long > 3 and not w.get("recovery_week")
-                and not w.get("test") and not race_wk and not (i > 0 and _bounded_by_ramp(plan, i - 1))):
-            v.append(("long_jump", f"w{i + 1} {last_long}->{lk}"))
-        if lk and not w.get("recovery_week") and not w.get("test") and not race_wk and w["phase"] != "taper":
-            last_long = lk
-        if (w["phase"] != "taper" and not w.get("recovery_week") and not w.get("race_week")
-                and not w.get("test") and tk):
-            if prev_load and tk > prev_load * 1.2 and tk - prev_load > 5:
-                v.append(("volume_jump", f"w{i + 1} {prev_load}->{tk}"))
-            prev_load = tk
+    for s in (s for _, s in runs if s["kind"] != "R"):
+        tot = s.get("total_km")
+        if tot is None or tot <= 0 or (isinstance(tot, float) and math.isnan(tot)):
+            v.append(("bad_km", f"w{i + 1} {s.get('id')} {tot}"))
+        elif s.get("total_s") and not (climbs and s.get("climb")) and not pace_range[0] <= s["total_s"] / tot <= pace_range[1]:
+            v.append(("pace_insane", f"w{i + 1} {s.get('id')} {s['total_s'] / tot:.0f}s/km"))
+    return v
+
+
+def _volume_problems(P, w, i, runs):
+    """Planned volume against the sessions, the target and the cap (weeks outside taper, races and tests)."""
+    v = []
+    km = sum(s.get("total_km") or 0 for _, s in runs)
+    tk, pk, cap = w.get("target_km") or 0, w.get("planned_km") or 0, P["cap"]
+    if w["phase"] == "taper" or w.get("race_week") or any(s["kind"] in ("T", "R") for _, s in runs):
+        return v
+    if tk and abs(km - pk) > max(2, 0.08 * pk):
+        v.append(("planned_vs_sessions", f"w{i + 1} planned {pk} sessions {km:.1f}"))
+    # Tolerance: volume above the target / the cap only counts beyond 3 km (the minimum volume of the
+    # planned runs can exceed a small target by a few km, e.g. 3 runs per week).
+    if tk and pk > tk * 1.06 + 1 and pk - tk > CAP_EXCESS_KM:
+        v.append(("planned_gt_target" + ("_cap" if cap else ""), f"w{i + 1} target {tk} planned {pk}"))
+    if cap and (worst := max(tk, pk, km)) > cap * 1.05 and worst - cap > CAP_EXCESS_KM:
+        v.append(("cap_exceeded", f"w{i + 1} target {tk} planned {pk} sess {km:.1f} cap {cap}"))
+    return v
+
+
+def _layout_problems(P, w, i, runs):
+    """Too many runs, hard workouts on two days in a row."""
+    v = []
+    if w.get("race_week"):
+        return v
+    n_runs = len({dt for dt, s in runs})
+    if not w.get("test") and n_runs > P["runs"] + (1 if P["qd"] >= 1 else 0):
+        v.append(("too_many_runs", f"w{i + 1} {n_runs}>{P['runs']}"))
+    # Tolerance: with the 3-quality setting (qd == 1) a 3rd quality next to another quality day is an
+    # accepted trade-off, so adjacency is not reported for those plans.
+    if P["qd"] == 1:
+        return v
+    hard = [(dt, s) for dt, s in runs if s["kind"] in ("Q", "T", "L")]
+    for a, b in pairwise(sorted({dt for dt, _ in hard})):
+        if (date.fromisoformat(b) - date.fromisoformat(a)).days != 1:
+            continue
+        kinds = [s["kind"] for dt, s in hard if dt in (a, b)]
+        # Tolerance: a C race followed by the long run the next day (race Saturday, long run Sunday)
+        if any(s.get("season_race") == "C" for dt, s in runs if dt == a) and kinds[-1] == "L":
+            continue
+        v.append(("hard_adjacent", f"w{i + 1} {a}-{b} {kinds} runs/wk {P['runs']}"))
+    return v
+
+
+def _long_problems(P, plan, w, i, last_long):
+    """Share, length and progression of the long run; returns the problems and the long run to compare the next one with."""
+    v, lk, tk = [], w.get("long_km"), w.get("target_km") or 0
+    race_wk = bool(w.get("season_races"))  # B / C race week: its "long run" is the race (as a test race week)
+    if not lk or race_wk:
+        return v, last_long
+    # Tolerance: the long run share is checked on realistic weeks only: test race weeks are skipped (the
+    # "long run" is the test race) and so are weeks under 25 km (a long run above half of a tiny week is
+    # unavoidable); 3 runs per week allow 60 % (one run of three is the long run).
+    shortest = LONG_SHARE_MIN_WEEK_KM_MARATHON if P["goal"] == "marathon" else LONG_SHARE_MIN_WEEK_KM
+    share = LONG_SHARE_MAX_3_RUNS if P["runs"] <= 3 else LONG_SHARE_MAX
+    if tk and not w.get("race_week") and not w.get("test") and tk >= shortest and lk > share * tk:
+        v.append(("long_gt_50pct", f"w{i + 1} long {lk} week {tk} runs/wk {P['runs']}"))
+    if lk > MAX_LONG_KM[P["goal"]]:
+        v.append(("long_too_long", f"w{i + 1} {lk}"))
+    if w.get("recovery_week") or w.get("test"):
+        return v, last_long
+    # Tolerance: a long run jump is accepted when the previous week was bounded by the ramp (its volume
+    # was cut, so the following week naturally rises back towards the intent).
+    if last_long and lk > last_long * 1.35 and lk - last_long > 3 and not (i > 0 and _bounded_by_ramp(plan, i - 1)):
+        v.append(("long_jump", f"w{i + 1} {last_long}->{lk}"))
+    return v, last_long if w["phase"] == "taper" else lk
+
+
+def volume_jump(w, i, prev_load):
+    """Load week far above the previous one; returns the problems and the volume to compare the next one with."""
+    tk = w.get("target_km")
+    if not tk or w["phase"] == "taper" or w.get("recovery_week") or w.get("race_week") or w.get("test"):
+        return [], prev_load
+    jump = prev_load and tk > prev_load * 1.2 and tk - prev_load > 5
+    return [("volume_jump", f"w{i + 1} {prev_load}->{tk}")] if jump else [], tk
+
+
+def _taper_problems(weeks, race_date):
+    """Taper decreasing and under the peak."""
+    v = []
     tapers = [w["target_km"] for w in weeks if w["phase"] == "taper" and not w.get("race_week") and w.get("target_km")]
     # Tolerance: a race on Monday-Wednesday shifts the taper (extra race week counted in TAPER_FACTORS), known and
     # not fixed (known limitation). The weekday is the real one of the race date (start offset included).
-    early_race = date.fromisoformat(rd).weekday() in EARLY_RACE_WEEKDAYS
+    early_race = date.fromisoformat(race_date).weekday() in EARLY_RACE_WEEKDAYS
     if not early_race and any(b > a * 1.02 for a, b in pairwise(tapers)):
         v.append(("taper_not_decreasing", str(tapers)))
     loads = [w["target_km"] for w in weeks if w["phase"] != "taper" and w.get("target_km")]
     if loads and tapers and max(tapers) > max(loads):
         v.append(("taper_above_peak", f"{max(tapers)}>{max(loads)}"))
-    races = [(d["date"], s) for w in weeks for d in w["days"] for s in d["sessions"] if s["kind"] == "R"]
-    if not any(dt == rd for dt, _ in races):
+    return v
+
+
+def check(P, plan, race):
+    v = []
+    weeks = plan["weeks"]
+    rd = race["event_date"]
+    prev_load = last_long = None
+    for i, w in enumerate(weeks):
+        sess = [(d["date"], s) for d in w["days"] for s in d["sessions"]]
+        runs = [(dt, s) for dt, s in sess if s["kind"] in RUN_KINDS]
+        v += session_km_problems(runs, i) + _volume_problems(P, w, i, runs) + _layout_problems(P, w, i, runs)
+        v += [("session_after_race", f"{dt} {s['kind']}") for dt, s in sess if dt > rd and s["kind"] != "S"]
+        found, last_long = _long_problems(P, plan, w, i, last_long)
+        jump, prev_load = volume_jump(w, i, prev_load)
+        v += found + jump
+    v += _taper_problems(weeks, rd)
+    if not any(d["date"] == rd and s["kind"] == "R" for w in weeks for d in w["days"] for s in d["sessions"]):
         v.append(("no_race_on_date", rd))
     if P.get("season"):
         v += check_season(P, plan, race)
@@ -170,6 +202,55 @@ def check(P, plan, race):
 B_QUIET, C_QUIET, A_QUIET = 2, 1, 2  # days before a race without a hard workout (app.plan.season_races)
 MINI_TAPER_MAX = 0.8  # a B race week stays below this share of the last load week (0.7 of the load level)
 C_WEEK_MIN = 0.85  # a C race week (load week) keeps at least this share of the last load week
+
+
+def _placeable(P, weeks, by_date, race_date):
+    """(race, week index) of the B / C races the plan can hold: one per week, outside the taper, race week and past."""
+    seen = set()
+    for e in sorted(P["season"], key=lambda e: e["event_date"]):
+        i = by_date.get(e["event_date"], (None,))[0]
+        if i is None or e["event_date"] >= race_date:
+            continue
+        w = weeks[i]
+        if w["phase"] == "taper" or w.get("race_week") or w["monday"] in seen:
+            continue
+        seen.add(w["monday"])
+        yield e, i
+
+
+def _load_around(weeks, i):
+    """Volume of the load weeks before and after week `i`."""
+    def load(w):
+        return not w.get("recovery_week") and w.get("target_km")
+
+    return (next((w["target_km"] for w in reversed(weeks[:i]) if load(w)), None),
+            next((w["target_km"] for w in weeks[i + 1:] if load(w) and w["phase"] != "taper"), None))
+
+
+def _side_race_week(e, weeks, i):
+    """Mini-taper before a B race, no taper before a C race."""
+    w, (prev, nxt) = weeks[i], _load_around(weeks, i)
+    tk = w.get("target_km") or 0
+    level = max(prev or 0, nxt or 0)  # load level around the race week
+    # Tolerance: a B race in the first week of the plan has no achieved load before it to taper from
+    if e["priority"] == "B" and level and tk > MINI_TAPER_MAX * level + 1 and i > 0:
+        return [("no_mini_taper", f"w{i + 1} {tk} between {prev} and {nxt}")]
+    if (e["priority"] == "C" and prev and not w.get("recovery_week") and len(w.get("season_races") or []) == 1
+            and tk < C_WEEK_MIN * prev - 1):
+        return [("taper_before_c", f"w{i + 1} {tk} after {prev}")]
+    return []
+
+
+def _quiet_problems(quiet, by_date):
+    """Hard sessions in the quiet days before a race."""
+    v = []
+    for dt, n in quiet:
+        for k in range(1, n + 1):
+            before = (date.fromisoformat(dt) - timedelta(days=k)).isoformat()
+            hard = [s["kind"] for s in by_date.get(before, (None, []))[1] if s["kind"] in ("Q", "L")]
+            if hard:
+                v.append(("hard_before_race", f"{before} {hard} D-{k} of {dt}"))
+    return v
 
 
 def check_season(P, plan, race):
@@ -182,42 +263,15 @@ def check_season(P, plan, race):
     v = []
     weeks = plan["weeks"]
     by_date = {d["date"]: (i, d["sessions"]) for i, w in enumerate(weeks) for d in w["days"]}
-    placed = {dt for dt, (_, ss) in by_date.items() for s in ss if s.get("season_race")}
     quiet = [(race["event_date"], A_QUIET)]
-    first_b_per_week = {}
-    for e in sorted(P["season"], key=lambda e: e["event_date"]):
+    for e, i in _placeable(P, weeks, by_date, race["event_date"]):
         dt = e["event_date"]
-        i = by_date.get(dt, (None,))[0]
-        if i is None or dt >= race["event_date"]:
-            continue
-        w = weeks[i]
-        if w["phase"] == "taper" or w.get("race_week") or w["monday"] in first_b_per_week:
-            continue
-        first_b_per_week[w["monday"]] = e
-        if dt not in placed:
+        if not any(s.get("season_race") for s in by_date[dt][1]):
             v.append(("season_race_missing", f"{dt} {e['priority']}"))
             continue
         quiet.append((dt, B_QUIET if e["priority"] == "B" else C_QUIET))
-        prev = next((weeks[k]["target_km"] for k in range(i - 1, -1, -1)
-                     if not weeks[k].get("recovery_week") and weeks[k].get("target_km")), None)
-        nxt = next((weeks[k]["target_km"] for k in range(i + 1, len(weeks))
-                    if not weeks[k].get("recovery_week") and weeks[k]["phase"] != "taper" and weeks[k].get("target_km")),
-                   None)
-        tk = w.get("target_km") or 0
-        level = max(x for x in (prev, nxt, 0) if x is not None)  # load level around the race week
-        # Tolerance: a B race in the first week of the plan has no achieved load before it to taper from
-        if e["priority"] == "B" and level and tk > MINI_TAPER_MAX * level + 1 and i > 0:
-            v.append(("no_mini_taper", f"w{i + 1} {tk} between {prev} and {nxt}"))
-        if (e["priority"] == "C" and prev and not w.get("recovery_week") and len(w.get("season_races") or []) == 1
-                and tk < C_WEEK_MIN * prev - 1):
-            v.append(("taper_before_c", f"w{i + 1} {tk} after {prev}"))
-    for dt, n in quiet:
-        day = date.fromisoformat(dt)
-        for k in range(1, n + 1):
-            before = (day - timedelta(days=k)).isoformat()
-            hard = [s["kind"] for s in by_date.get(before, (None, []))[1] if s["kind"] in ("Q", "L")]
-            if hard:
-                v.append(("hard_before_race", f"{before} {hard} D-{k} of {dt}"))
+        v += _side_race_week(e, weeks, i)
+    v += _quiet_problems(quiet, by_date)
     season = Season.from_events([{**e, "priority": e["priority"]} for e in P["season"]]
                                 + [{"id": 0, "name": "A", "event_date": race["event_date"], "priority": "A",
                                     "kind": "road", "distance_km": race["distance_km"]}], date.fromisoformat(weeks[0]["monday"]))

@@ -11,29 +11,29 @@ class WeatherUnavailable(Exception):
     """Transient failure (network, server): to retry later, unlike missing data."""
 
 
-# WMO weather codes -> (label, icon)
+# WMO weather codes -> (label, icon of app/web/static/icons.js)
 WMO_LABELS: dict[int, tuple[str, str]] = {
-    0: ("clear sky", "☀️"),
-    1: ("mainly clear", "🌤️"),
-    2: ("partly cloudy", "⛅"),
-    3: ("overcast", "☁️"),
-    45: ("fog", "🌫️"),
-    48: ("freezing fog", "🌫️"),
-    51: ("light drizzle", "🌦️"),
-    53: ("drizzle", "🌦️"),
-    55: ("heavy drizzle", "🌧️"),
-    61: ("light rain", "🌧️"),
-    63: ("rain", "🌧️"),
-    65: ("heavy rain", "🌧️"),
-    71: ("light snow", "🌨️"),
-    73: ("snow", "🌨️"),
-    75: ("heavy snow", "❄️"),
-    80: ("light showers", "🌦️"),
-    81: ("showers", "🌧️"),
-    82: ("violent showers", "⛈️"),
-    95: ("thunderstorm", "⛈️"),
-    96: ("thunderstorm + hail", "⛈️"),
-    99: ("heavy thunderstorm + hail", "⛈️"),
+    0: ("clear sky", "sun"),
+    1: ("mainly clear", "part-sun"),
+    2: ("partly cloudy", "part-sun"),
+    3: ("overcast", "cloud"),
+    45: ("fog", "fog"),
+    48: ("freezing fog", "fog"),
+    51: ("light drizzle", "drizzle"),
+    53: ("drizzle", "drizzle"),
+    55: ("heavy drizzle", "rain"),
+    61: ("light rain", "rain"),
+    63: ("rain", "rain"),
+    65: ("heavy rain", "rain"),
+    71: ("light snow", "snow"),
+    73: ("snow", "snow"),
+    75: ("heavy snow", "snowflake"),
+    80: ("light showers", "drizzle"),
+    81: ("showers", "rain"),
+    82: ("violent showers", "storm"),
+    95: ("thunderstorm", "storm"),
+    96: ("thunderstorm + hail", "storm"),
+    99: ("heavy thunderstorm + hail", "storm"),
 }
 
 

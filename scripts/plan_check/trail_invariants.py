@@ -6,7 +6,6 @@ weekday, road hills refused or not, local climb, treadmill, weekend outings, mou
 are documented where they are applied.
 """
 
-import math
 from datetime import date, timedelta
 from itertools import pairwise
 
@@ -16,6 +15,7 @@ from app.plan.generator import build_plan
 from app.plan.trail_goals import TRAIL_GOALS, category_of
 from app.plan.trail_long import LONG_WEEK_SHARE
 from app.terrain.profile import MEANS, clean
+from invariants import session_km_problems  # same folder, on the path of its callers
 
 TODAY = date(2026, 11, 30)
 RUN_KINDS = {"E", "Q", "L", "T", "R"}
@@ -88,92 +88,120 @@ def _sessions(week):
     return [(d["date"], s) for d in week["days"] for s in d["sessions"]]
 
 
+def _descent_problems(w, i, runs, race_date, cutoff_days):
+    """Descent work too close to the race."""
+    v = []
+    left = (race_date - date.fromisoformat(w["monday"])).days
+    if (w.get("vertical") or {}).get("big_descent") and left < cutoff_days:
+        v.append(("descent_in_cutoff", f"w{i + 1} big descent {left} d before the race"))
+    for dt, s in runs:
+        if s.get("structure") == "downhill-reps" and (race_date - date.fromisoformat(dt)).days < cutoff_days:
+            v.append(("descent_in_cutoff", f"{dt} downhill reps"))
+    return v
+
+
+def _week_problems(P, w, i, runs, race_date):
+    """Number of runs, hours and D+ of a week before the race week."""
+    v = []
+    if w.get("race_week"):
+        return v
+    n_runs = len({dt for dt, _ in runs})
+    # Tolerance: the second day of a back-to-back weekend may take a rest day (one run more that week)
+    b2b = any(s.get("b2b") for _, s in runs)
+    # Tolerance: a race on Monday-Wednesday shifts the dated taper sessions (known limitation)
+    early_taper = w["phase"] == "taper" and race_date.weekday() in EARLY_RACE_WEEKDAYS
+    # Tolerance: the days of a shock weekend (mountain trip) are runs added by design
+    trip_days = sum(1 for _, s in runs if s.get("trip"))
+    if n_runs > P["runs"] + int(b2b) + trip_days and not early_taper:
+        v.append(("too_many_runs", f"w{i + 1} {n_runs}>{P['runs']}"))
+    if w.get("planned_hours") is None:
+        v.append(("no_hours", f"w{i + 1}"))
+    if not w.get("vertical"):
+        v.append(("no_vertical", f"w{i + 1}"))
+    return v
+
+
+def _long_effort_problems(trail, w, i, runs, load, best):
+    """Longest effort: length, share of the week, step from the longest one so far; returns the problems and the new longest."""
+    v = []
+    b2b = any(s.get("b2b") for _, s in runs)
+    hours = w.get("planned_hours") or 0
+    for s in (s for _, s in runs if s["kind"] == "L" and not s.get("b2b") and s.get("trail_hours")):
+        h = s["trail_hours"]
+        if h > trail.longest_hours[1] + STEP_TOLERANCE_H:
+            v.append(("long_effort_too_long", f"w{i + 1} {h} h > {trail.longest_hours[1]} h"))
+        # Tolerance: weeks under 4 h are not checked (a short week holds little more than its long run)
+        # Tolerance: a shock weekend (mountain trip) concentrates the week by design
+        if hours >= 4 and not b2b and not s.get("trip") and w["phase"] != "taper" and h > LONG_WEEK_SHARE * hours + 0.25:
+            v.append(("long_effort_share", f"w{i + 1} {h} h of {hours} h"))
+        if load and best and h > best * LADDER_STEP + STEP_TOLERANCE_H:
+            v.append(("long_effort_jump", f"w{i + 1} {best}->{h} h"))
+        if load:
+            best = max(best or 0, h)
+    return v, best
+
+
+def _plan_problems(trail, weeks, race):
+    """Back-to-back weekends, taper and race day of the whole plan."""
+    v = []
+    b2b_weeks = [i for i, w in enumerate(weeks) if any(s.get("b2b") for _, s in _sessions(w) if s["kind"] in RUN_KINDS)]
+    if len(b2b_weeks) > trail.back_to_back[1]:
+        v.append(("b2b_count", f"{len(b2b_weeks)} > {trail.back_to_back[1]}"))
+    v += [("b2b_outside_specific", f"w{i + 1} {weeks[i]['phase']}") for i in b2b_weeks if weeks[i]["phase"] != "specific"]
+    tapers = [w["planned_hours"] for w in weeks if w["phase"] == "taper" and not w.get("race_week")
+              and w.get("planned_hours")]
+    # Tolerance: a race on Monday-Wednesday shifts the taper (known limitation, as in invariants.check)
+    early = date.fromisoformat(race["event_date"]).weekday() in EARLY_RACE_WEEKDAYS
+    if not early and any(b > a * 1.02 for a, b in pairwise(tapers)):
+        v.append(("taper_not_decreasing", str(tapers)))
+    if not any(dt == race["event_date"] and s["kind"] == "R" for w in weeks for dt, s in _sessions(w)):
+        v.append(("no_race_on_date", race["event_date"]))
+    return v
+
+
 def check(P, plan, race):
     goal = plan["goal"]
     trail = TRAIL_GOALS[goal]
     rd = date.fromisoformat(race["event_date"])
     cutoff_days = lc.descent_cutoff_weeks(goal) * 7
     v = []
-    weeks = plan["weeks"]
-    prev_load = prev_gain = None
-    best_long = None
-    b2b_weeks = []
-    for i, w in enumerate(weeks):
-        sess = _sessions(w)
-        runs = [(dt, s) for dt, s in sess if s["kind"] in RUN_KINDS]
-        b2b = any(s.get("b2b") for _, s in runs)
-        if b2b:
-            b2b_weeks.append(i)
-        for dt, s in sess:
-            if s["kind"] in RUN_KINDS and s["kind"] != "R":
-                tot = s.get("total_km")
-                if tot is None or tot <= 0 or (isinstance(tot, float) and math.isnan(tot)):
-                    v.append(("bad_km", f"w{i + 1} {s.get('id')} {tot}"))
-                elif s.get("total_s") and not s.get("climb") and not PACE_S_PER_KM[0] <= s["total_s"] / tot <= PACE_S_PER_KM[1]:
-                    v.append(("pace_insane", f"w{i + 1} {s.get('id')} {s['total_s'] / tot:.0f}s/km"))
-            if date.fromisoformat(dt) > rd and s["kind"] != "S":
-                v.append(("session_after_race", f"{dt} {s['kind']}"))
-        if not w.get("race_week"):
-            # Tolerance: the second day of a back-to-back weekend may take a rest day (one run more that week)
-            n_runs = len({dt for dt, _ in runs})
-            # Tolerance: a race on Monday-Wednesday shifts the dated taper sessions (known limitation)
-            early_taper = w["phase"] == "taper" and rd.weekday() in EARLY_RACE_WEEKDAYS
-            # Tolerance: the days of a shock weekend (mountain trip) are runs added by design
-            trip_days = sum(1 for _, s in runs if s.get("trip"))
-            if n_runs > P["runs"] + (1 if b2b else 0) + trip_days and not early_taper:
-                v.append(("too_many_runs", f"w{i + 1} {n_runs}>{P['runs']}"))
-            if w.get("planned_hours") is None:
-                v.append(("no_hours", f"w{i + 1}"))
-            if not w.get("vertical"):
-                v.append(("no_vertical", f"w{i + 1}"))
-        vert = w.get("vertical") or {}
-        monday = date.fromisoformat(w["monday"])
-        if vert.get("big_descent") and (rd - monday).days < cutoff_days:
-            v.append(("descent_in_cutoff", f"w{i + 1} big descent {(rd - monday).days} d before the race"))
-        for dt, s in runs:
-            if s.get("structure") == "downhill-reps" and (rd - date.fromisoformat(dt)).days < cutoff_days:
-                v.append(("descent_in_cutoff", f"{dt} downhill reps"))
+    prev_load = prev_gain = best_long = None
+    for i, w in enumerate(plan["weeks"]):
+        runs = [(dt, s) for dt, s in _sessions(w) if s["kind"] in RUN_KINDS]
+        v += session_km_problems(runs, i, PACE_S_PER_KM, climbs=True)
+        v += [("session_after_race", f"{dt} {s['kind']}") for dt, s in _sessions(w)
+              if date.fromisoformat(dt) > rd and s["kind"] != "S"]
+        v += _week_problems(P, w, i, runs, rd) + _descent_problems(w, i, runs, rd, cutoff_days)
         load = w["phase"] != "taper" and not w.get("recovery_week") and not w.get("race_week")
-        tk = w.get("target_km")
+        tk, gain = w.get("target_km"), (w.get("vertical") or {}).get("gain_m")
         if load and tk:
             if prev_load and tk > prev_load * 1.2 and tk - prev_load > 5:
                 v.append(("volume_jump", f"w{i + 1} {prev_load}->{tk}"))
             prev_load = tk
-        if load and vert.get("gain_m"):
-            if prev_gain and vert["gain_m"] > prev_gain * GAIN_RAMP + 10:
-                v.append(("gain_jump", f"w{i + 1} {prev_gain}->{vert['gain_m']}"))
-            prev_gain = vert["gain_m"]
-        for _, s in runs:
-            if s["kind"] != "L" or s.get("b2b") or not s.get("trail_hours"):
-                continue
-            h = s["trail_hours"]
-            if h > trail.longest_hours[1] + STEP_TOLERANCE_H:
-                v.append(("long_effort_too_long", f"w{i + 1} {h} h > {trail.longest_hours[1]} h"))
-            # Tolerance: weeks under 4 h are not checked (a short week holds little more than its long run)
-            hours = w.get("planned_hours") or 0
-            # Tolerance: a shock weekend (mountain trip) concentrates the week by design
-            if (hours >= 4 and not b2b and not s.get("trip") and w["phase"] != "taper"
-                    and h > LONG_WEEK_SHARE * hours + 0.25):
-                v.append(("long_effort_share", f"w{i + 1} {h} h of {hours} h"))
-            if load and best_long and h > best_long * LADDER_STEP + STEP_TOLERANCE_H:
-                v.append(("long_effort_jump", f"w{i + 1} {best_long}->{h} h"))
-            if load:
-                best_long = max(best_long or 0, h)
-    if len(b2b_weeks) > trail.back_to_back[1]:
-        v.append(("b2b_count", f"{len(b2b_weeks)} > {trail.back_to_back[1]}"))
-    for i in b2b_weeks:
-        if weeks[i]["phase"] != "specific":
-            v.append(("b2b_outside_specific", f"w{i + 1} {weeks[i]['phase']}"))
-    tapers = [w["planned_hours"] for w in weeks if w["phase"] == "taper" and not w.get("race_week")
-              and w.get("planned_hours")]
-    # Tolerance: a race on Monday-Wednesday shifts the taper (known limitation, as in invariants.check)
-    if rd.weekday() not in EARLY_RACE_WEEKDAYS and any(b > a * 1.02 for a, b in pairwise(tapers)):
-        v.append(("taper_not_decreasing", str(tapers)))
-    if not any(dt == race["event_date"] and s["kind"] == "R" for w in weeks for dt, s in _sessions(w)):
-        v.append(("no_race_on_date", race["event_date"]))
+        if load and gain:
+            if prev_gain and gain > prev_gain * GAIN_RAMP + 10:
+                v.append(("gain_jump", f"w{i + 1} {prev_gain}->{gain}"))
+            prev_gain = gain
+        found, best_long = _long_effort_problems(trail, w, i, runs, load, best_long)
+        v += found
+    v += _plan_problems(trail, plan["weeks"], race)
     profile = terrain_of(P, rd)
-    if profile:
-        v += check_terrain(plan, profile, rd)
+    return v + check_terrain(plan, profile, rd) if profile else v
+
+
+def _means_problems(profile, long_days, w, i, dt, s):
+    """Means of a session against those of its day."""
+    v = []
+    means = pt.day_means(profile, dt)
+    checked = [s, *(a for a in s.get("alternatives") or [] if a.get("kind") == "Q")] if s["kind"] == "Q" else []
+    v += [("means_violation", f"w{i + 1} {dt} {x['id']} {sorted(means or [])}") for x in checked
+          if not (pt.allows(x, means) and pt.fits_terrain(x, means, profile))]
+    if not profile["road_hills"] and s.get("means") == "road_hills":
+        v.append(("road_hills_used", f"w{i + 1} {dt} {s['id']}"))
+    # Tolerance: the last weeks keep their dated long runs (D-14 / D-7) on their own day
+    if (s["kind"] == "L" and not s.get("b2b") and not s.get("trip") and long_days and w["phase"] != "taper"
+            and w["weeks_to_race"] > 2 and date.fromisoformat(dt).weekday() not in long_days):
+        v.append(("long_off_terrain", f"w{i + 1} {dt}"))
     return v
 
 
@@ -185,18 +213,7 @@ def check_terrain(plan, profile, race_date):
     long_days = [d for d in range(7) if any(m in profile["days"][str(d)] for m in pt.LONG_MEANS)]
     for i, w in enumerate(plan["weeks"]):
         for dt, s in _sessions(w):
-            means = pt.day_means(profile, dt)
-            checked = [s] + [a for a in s.get("alternatives") or [] if a.get("kind") == "Q"] if s["kind"] == "Q" else []
-            for x in checked:
-                if not (pt.allows(x, means) and pt.fits_terrain(x, means, profile)):
-                    v.append(("means_violation", f"w{i + 1} {dt} {x['id']} {sorted(means or [])}"))
-            if not profile["road_hills"] and s.get("means") == "road_hills":
-                v.append(("road_hills_used", f"w{i + 1} {dt} {s['id']}"))
-            # Tolerance: the last weeks keep their dated long runs (D-14 / D-7) on their own day
-            if (s["kind"] == "L" and not s.get("b2b") and not s.get("trip") and long_days and w["phase"] != "taper"
-                    and w["weeks_to_race"] > 2 and date.fromisoformat(dt).weekday() not in long_days):
-                v.append(("long_off_terrain", f"w{i + 1} {dt}"))
-        for t in w.get("trips", []):
-            if t["shock"] and (race_date - date.fromisoformat(t["start"])).days <= pt.SHOCK_LAST_DAYS:
-                v.append(("shock_too_close", f"w{i + 1} {t['start']}"))
+            v += _means_problems(profile, long_days, w, i, dt, s)
+        v += [("shock_too_close", f"w{i + 1} {t['start']}") for t in w.get("trips", [])
+              if t["shock"] and (race_date - date.fromisoformat(t["start"])).days <= pt.SHOCK_LAST_DAYS]
     return v

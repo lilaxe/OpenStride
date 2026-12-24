@@ -1,0 +1,101 @@
+/* Printable page of a plan (app/plan/print_page.py): A4 landscape, in a colour set of Light paper (colors.js). Lengths in em:
+   print.js sets the size of the text so that the weeks hold on one page. */
+@font-face {
+  font-family: "Inter";
+  font-weight: 100 900;
+  src: url("/static/fonts/inter-latin-wght.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-weight: 100 900;
+  src: url("/static/fonts/inter-latin-ext-wght.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF;
+}
+
+@page { size: A4 landscape; margin: 8mm; }
+
+* {
+  box-sizing: border-box;
+  print-color-adjust: exact; /* tints printed without ticking "background graphics" */
+  -webkit-print-color-adjust: exact;
+}
+
+:root { background: #fff; } /* the paper */
+
+body {
+  width: 281mm; /* the page between its margins: the size measured on screen is that of the paper */
+  margin: 0;
+  color: var(--text);
+  font: 8pt/1.28 "Inter", "Segoe UI", system-ui, sans-serif;
+}
+
+h1, p { margin: 0; }
+h1 { font-size: 15pt; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+i, em { font-style: normal; }
+
+header { display: flex; justify-content: space-between; align-items: end; gap: 8mm; margin-bottom: 1.2mm; font-size: 8pt; }
+header p, footer { color: var(--text-muted); }
+footer { margin-top: 0.8mm; font-size: 6.5pt; text-align: right; }
+.side { text-align: right; }
+.side .brand { color: var(--text); font-size: 7.5pt; font-weight: 700; letter-spacing: 0.09em; }
+.brand::after { content: ""; display: inline-block; margin-left: 0.4em; border: 0.32em solid transparent; border-top: 0; border-bottom: 0.52em solid var(--accent); }
+.legend { display: flex; flex-wrap: wrap; justify-content: end; gap: 0 3mm; }
+.legend span { display: inline-flex; align-items: center; gap: 0.35em; }
+
+table { width: calc(100% + 1.8mm); margin: 0 -0.9mm; border-spacing: 0.9mm; table-layout: fixed; }
+thead { display: table-header-group; }
+tr { height: 1px; break-inside: avoid; } /* height: a base for the tiles, which fill the row */
+th, td { height: inherit; padding: 0; text-align: left; vertical-align: top; font-weight: 400; }
+.week-col { width: 11.6em; }
+.rest-col { width: 9.5%; }
+thead th { padding: 0 0.6em; color: var(--text-muted); font-size: 0.88em; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+
+/* tiles of the plan (style.css, .plan-session): tint of the kind of workout, bar on the left */
+.week, .workout, .rest { padding: 0.42em 0.6em; border-radius: 0.8em; }
+.week { height: 100%; background: rgba(var(--ink-rgb), 0.06); color: var(--text-muted); }
+.week b { color: var(--text); }
+.week em { color: var(--accent); font-weight: 600; }
+.week.light em { color: var(--text-muted); }
+.day { display: flex; flex-direction: column; gap: 0.35em; height: 100%; }
+.rest { flex: 1; border: 0.2mm solid rgba(var(--ink-rgb), 0.12); color: var(--text-faint); font-size: 0.9em; }
+.workout {
+  flex: 1 0 auto;
+  display: flex;
+  gap: 0.55em;
+  border: 0.2mm solid color-mix(in srgb, var(--k) 30%, transparent);
+  border-left: 0.7mm solid var(--k);
+  border-radius: 0.4em 0.8em 0.8em 0.4em;
+  background: color-mix(in srgb, var(--k) 13%, transparent);
+  overflow-wrap: anywhere;
+}
+.workout b { font-weight: 600; }
+.workout b::after { content: "\A"; white-space: pre; } /* size and time on their own line... */
+.workout span { color: var(--text-muted); }
+.workout.strength b::after, .compact .workout b::after { content: none; } /* ...after the name for strength, and when the plan is long (without the time) */
+.compact .more { display: none; }
+.compact { line-height: 1.22; }
+.compact table { border-spacing: 0.9mm 0.6mm; }
+.compact .workout, .compact .week, .compact .rest { padding-block: 0.24em; }
+.compact .day { gap: 0.6mm; }
+
+.easy { --k: var(--data-green); }
+.long { --k: var(--data-blue); }
+.quality { --k: var(--data-amber); }
+.bike { --k: var(--data-teal); }
+.strength, .sport { --k: var(--text-faint); }
+.workout.strength, .workout.sport { background: none; }
+.race { --k: var(--accent); }
+.workout.race { background: var(--accent); color: var(--on-accent); }
+.workout.race span, .workout.race .icon { color: inherit; }
+
+.icon { color: var(--k); }
+.icon svg { width: 1.15em; height: 1.15em; margin-right: 0.25em; vertical-align: -0.22em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* box to tick; already ticked for a workout done */
+.box { flex: none; position: relative; width: 1.15em; height: 1.15em; margin-top: 0.05em; border: 0.25mm solid var(--text-muted); border-radius: 0.28em; background: #fff; }
+.box.done::after { content: ""; position: absolute; left: 0.32em; top: 0.04em; width: 0.3em; height: 0.62em; border: solid var(--accent); border-width: 0 0.17em 0.17em 0; transform: rotate(42deg); }
+
+@media screen {
+  body { margin: 8mm auto; }
+}

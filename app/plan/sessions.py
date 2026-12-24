@@ -1,6 +1,7 @@
 """Plan workouts: choice from the library, built workouts (race-week pace
 reminders, test races) and view of a workout in the plan."""
 
+import itertools
 import math
 import re
 
@@ -177,6 +178,11 @@ class Rotation:
         self.picks = 0  # picks made, clock of `category_last`
         self.category_last: dict[str, int] = {}  # category -> pick number of its last use
         self._undo: list[tuple[str, str | None, int | None, int]] = []  # (workout id, category, previous last use, picks)
+        self.unit = "km"  # of `size`, in the texts
+
+    def size(self, workout: dict) -> float:
+        """What a rendered workout takes of the week's budget: its km (a trail plan replaces it by the km-effort)."""
+        return workout["total_km"]
 
     @staticmethod
     def key(workout: dict) -> str:
@@ -218,49 +224,64 @@ class Rotation:
         if not candidates:
             return None
         rendered = [render_workout(light_warmup(w) if self.light else w, vdot, race_pace) for w in candidates]
+        rules = []
         if max_km is not None:
-            rendered = ([w for w in rendered if w["total_km"] <= max_km + BUDGET_TOLERANCE_KM]
-                        or [min(rendered, key=lambda w: w["total_km"])])
-        rules = [f"quality budget of the week: at most {max_km:.1f} km"] if max_km is not None else []
+            rendered = ([w for w in rendered if self.size(w) <= max_km + BUDGET_TOLERANCE_KM]
+                        or [min(rendered, key=self.size)])
+            rules.append(f"quality budget of the week: at most {max_km:.1f} {self.unit}")
+        # km at race (marathon) pace, or km of work
+        paced = {"mp_km": "marathon", "rp_km": race_intensity}.get(metric)
+        by_pace = metric in ("mp_km", "rp_km")
         kept = [w for w in rendered if w["id"] in self.prefer]
-        if kept and metric in ("mp_km", "rp_km") and max_over is not None:
-            intensity = race_intensity if metric == "rp_km" else "marathon"
-            kept = [w for w in kept if pace_km(w, intensity) <= goal + max_over]
+        if by_pace and max_over is not None:
+            kept = [w for w in kept if pace_km(w, paced) <= goal + max_over]
         if kept:
-            best = kept[0]
-            rules.append("kept from the previous version of the plan (still fits)")
+            best, rule = kept[0], "kept from the previous version of the plan (still fits)"
         elif shortest:
-            best = min(rendered, key=lambda w: (w["total_km"], self.used.get(self.key(w), 0)))
-            rules.append("shortest workout of the pool (3rd quality or recovery week)")
-        elif metric in ("mp_km", "rp_km"):
-            intensity = race_intensity if metric == "rp_km" else "marathon"
-            if max_over is not None:
-                # first the workouts run at this pace (pool completed by a neighbouring goal,
-                # e.g. 10 km workouts for a 5 km, without km at 5 km pace)
-                rendered = [w for w in rendered if pace_km(w, intensity) > 0] or rendered
-                rendered = [w for w in rendered if pace_km(w, intensity) <= goal + max_over] or rendered
-            gaps = {w["id"]: abs(pace_km(w, intensity) - goal) for w in rendered}
-            limit = max(min(gaps.values()), MP_TOLERANCE_KM)
-            close = [w for w in rendered if gaps[w["id"]] <= limit]
-            best = min(close, key=lambda w: self._rank(w, gaps[w["id"]]))
-            rules.append(f"least used structure among those within {limit:g} km of the target")
+            best = min(rendered, key=lambda w: (self.size(w), self.used.get(self.key(w), 0)))
+            rule = "shortest workout of the pool (3rd quality or recovery week)"
+        elif by_pace:
+            best, rule = self._closest_at_pace(rendered, paced, goal, max_over)
         else:
-            gaps = {w["id"]: abs(w["work_km"] - work_target(goal, w)) for w in rendered}
-            if self.alternate_categories and len({w.get("category") for w in rendered}) > 1:
-                limit = min(gaps.values()) + CATEGORY_KM_TOLERANCE
-                close = [w for w in rendered if gaps[w["id"]] <= limit]
-                best = min(close, key=lambda w: (self._category_rank(w), *self._rank(w, gaps[w["id"]])))
-                rules.append(f"category used least recently, among those within {CATEGORY_KM_TOLERANCE:g} km of the closest")
-            else:
-                best = min(rendered, key=lambda w: self._rank(w, gaps[w["id"]]))
-            rules.append("least used structure first, then the closest to the target")
-        target = None if shortest or not goal else goal if metric in ("mp_km", "rp_km") else work_target(goal, best)
+            best, rule = self._closest_work(rendered, goal, rules)
+        rules.append(rule)
+        target = None if shortest or not goal else goal if by_pace else work_target(goal, best)
         best["selection"] = selection(best, "total_km" if shortest else metric, target, rules, race_intensity)
         # how the week's quality volume leads to this target (workout detail bubble)
         if max_km is not None:
             best["selection"]["budget_km"] = round(max_km, 1)
         if target is not None and metric == "work_km":
             best["selection"].update(size_km=round(goal, 1), share=work_share(best), category=best.get("category"))
+        self._record(best, shortest)
+        return best
+
+    def _closest_at_pace(self, rendered: list[dict], intensity: str | None, goal: float,
+                         max_over: float | None) -> tuple[dict, str]:
+        """Least used workout among those whose km at `intensity` are the closest to `goal`, and the rule shown."""
+        if max_over is not None:
+            # first the workouts run at this pace (pool completed by a neighbouring goal,
+            # e.g. 10 km workouts for a 5 km, without km at 5 km pace)
+            rendered = [w for w in rendered if pace_km(w, intensity) > 0] or rendered
+            rendered = [w for w in rendered if pace_km(w, intensity) <= goal + max_over] or rendered
+        gaps = {w["id"]: abs(pace_km(w, intensity) - goal) for w in rendered}
+        limit = max(min(gaps.values()), MP_TOLERANCE_KM)
+        close = [w for w in rendered if gaps[w["id"]] <= limit]
+        return (min(close, key=lambda w: self._rank(w, gaps[w["id"]])),
+                f"least used structure among those within {limit:g} km of the target")
+
+    def _closest_work(self, rendered: list[dict], goal: float, rules: list[str]) -> tuple[dict, str]:
+        """Least used workout, then the closest to its work target, and the rule shown; a category rule is added to `rules`."""
+        gaps = {w["id"]: abs(w["work_km"] - work_target(goal, w)) for w in rendered}
+        rule = "least used structure first, then the closest to the target"
+        if not self.alternate_categories or len({w.get("category") for w in rendered}) <= 1:
+            return min(rendered, key=lambda w: self._rank(w, gaps[w["id"]])), rule
+        limit = min(gaps.values()) + CATEGORY_KM_TOLERANCE
+        close = [w for w in rendered if gaps[w["id"]] <= limit]
+        rules.append(f"category used least recently, among those within {CATEGORY_KM_TOLERANCE:g} km of the closest")
+        return min(close, key=lambda w: (self._category_rank(w), *self._rank(w, gaps[w["id"]]))), rule
+
+    def _record(self, best: dict, shortest: bool) -> None:
+        """Workout taken: its structure, its variant and its category count as used."""
         self.used[self.key(best)] = self.used.get(self.key(best), 0) + 1
         self.used_variant[best["id"]] = self.used_variant.get(best["id"], 0) + 1
         if self.alternate_categories and not shortest:
@@ -268,7 +289,6 @@ class Rotation:
             self._undo = [*self._undo[-7:], (best["id"], category, self.category_last.get(category), self.picks)]
             self.picks += 1
             self.category_last[category] = self.picks
-        return best
 
 
 METRIC_LABELS = {"total_km": "Total km", "work_km": "Work km", "mp_km": "Km at marathon pace", "rp_km": "Km at race pace"}
@@ -463,38 +483,33 @@ def _first_paces_only(texts: list[str]) -> list[str]:
     return [_PACE.sub(strip, t) for t in texts]
 
 
+def _chained(items: list[dict]) -> list[str]:
+    """One line per repeated group; reps that do not repeat (pyramid, Michigan) chained on one line."""
+    lines: list[str] = []
+    for group, run in itertools.groupby(items, key=lambda item: bool(item["group"])):
+        texts = [_text(item) for item in run]
+        lines += texts if group else [" → ".join(texts)]
+    return lines
+
+
 def steps(workout: dict) -> list[dict]:
     """Steps of a plan workout in short notation (20' Base endur. @4:26-4:46, 10 × 400 m 5K, r 1'):
     label kept for the warm-up and cool-down only, repeated blocks grouped."""
     blocks = workout["blocks"]
     if not all("short" in blk for blk in blocks):  # workout already seen (old plan): full text
         return [{"label": blk.get("label"), "text": blk["text"], "note": blk.get("note")} for blk in blocks]
-    head = blocks[0] if blocks and blocks[0].get("label") in WARMUP_LABELS else None
-    tail = blocks[-1] if len(blocks) > 1 and blocks[-1].get("label") in WARMUP_LABELS else None
-    body = blocks[1 if head else 0:len(blocks) - (1 if tail else 0)]
+    head = blocks[:1] if blocks and blocks[0].get("label") in WARMUP_LABELS else []
+    tail = blocks[-1:] if len(blocks) > 1 and blocks[-1].get("label") in WARMUP_LABELS else []
+    body = blocks[len(head):len(blocks) - len(tail)]
     items = [{"base": blk["short"], "rec": None, "is_rec": blk["intensity"] == "recovery", "group": False}
              for blk in body]
-    items = _collapse(_attach_recoveries(_collapse(items)))
-    # reps that do not repeat (pyramid, Michigan): chained on one line
-    lines: list[str] = []
-    run: list[str] = []
-    for item in items:
-        if item["group"]:
-            if run:
-                lines.append(" → ".join(run))
-                run = []
-            lines.append(_text(item))
-        else:
-            run.append(_text(item))
-    if run:
-        lines.append(" → ".join(run))
-    labels = ([WARMUP_LABELS[head["label"]]] if head else []) + [None] * len(lines) + (
-        [WARMUP_LABELS[tail["label"]]] if tail else [])
-    texts = _first_paces_only(([head["short"]] if head else []) + lines + ([tail["short"]] if tail else []))
+    lines = _chained(_collapse(_attach_recoveries(_collapse(items))))
+    labels = [WARMUP_LABELS[b["label"]] for b in head] + [None] * len(lines) + [WARMUP_LABELS[b["label"]] for b in tail]
+    texts = _first_paces_only([b["short"] for b in head] + lines + [b["short"] for b in tail])
     out = [{"label": lab, "text": t, "note": None} for lab, t in zip(labels, texts, strict=True)]
-    notes = [blk.get("note") for blk in body if blk.get("note")]
-    if notes and len(out) > (2 if tail else 1):
-        out[-2 if tail else -1]["note"] = notes[0]
+    note = next((blk["note"] for blk in body if blk.get("note")), None)
+    if note and len(out) > 1 + len(tail):
+        out[-1 - len(tail)]["note"] = note
     return out
 
 
@@ -616,17 +631,6 @@ def strides_run(max_km: float, vdot: float) -> dict:
     return render_workout({**src, "blocks": [{**src["blocks"][0], "duration_s": minutes * 60}, *src["blocks"][1:]]}, vdot)
 
 
-def easy_run(km: float, vdot: float, max_km: float | None = None) -> dict:
-    """Easy run adjusted to the wanted distance (duration rounded to 5 min, 20 min at least,
-    without exceeding `max_km`)."""
-    src = LIBRARY_BY_ID["easy-45"]
-    minutes = _easy_minutes(km, vdot, max_km)
-    block = {**src["blocks"][0], "duration_s": minutes * 60}
-    h, m = divmod(minutes, 60)
-    duration = f"{h} h {m:02d}" if h else f"{m} min"
-    return render_workout({**src, "name": f"Easy run {duration}", "blocks": [block]}, vdot)
-
-
 # Easy runs by function (see app.plan.easy_runs), by feel (RPE): endurance pace varies too much
 # from one runner to another (MAS 21: "theoretical" base endurance at 15 km/h, rarely run that way). The distance
 # is given, the time estimated from the % MAS range of the associated intensity.
@@ -645,13 +649,7 @@ EASY_ROLES = {
                 "cost, the day before a quality workout.",
                 [b("repetition", reps=6, s=20, rec=60, kind="walk", label="Strides")]),
 }
-STRIDES_EXTRA_S = 6 * (20 + 60)  # strides and recoveries, in addition to the easy run
 EASY_KM_STEP = 0.5  # easy-run distance rounded to the half kilometre
-
-
-def easy_role_rpe(role: str) -> str | None:
-    """Announced RPE of an easy run of this function ("1-2"), or None."""
-    return EASY_ROLES[role][0] if role in EASY_ROLES else None
 
 
 def role_easy_run(role: str, km: float, vdot: float, max_km: float | None = None, min_minutes: int = 20,
@@ -683,8 +681,8 @@ def role_easy_run(role: str, km: float, vdot: float, max_km: float | None = None
 
 def week_totals(days_sessions) -> dict:
     """Planned km and time of a week (time rounded to 5 min); `days_sessions` = lists
-    of workouts, one per day."""
-    sessions = [s for day in days_sessions for s in day]
+    of workouts, one per day. Other sports (app.plan.other_sports) are shown, not counted."""
+    sessions = [s for day in days_sessions for s in day if s["kind"] != "O"]
     return {
         "planned_km": round(sum(s.get("total_km", 0) for s in sessions)),
         "planned_time": fmt_duration(round(sum(s.get("total_s", 0) for s in sessions) / 300) * 300),

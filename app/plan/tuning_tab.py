@@ -11,7 +11,8 @@ from app.plan import dosing, generator, long_runs, needs, road_goals, volume  # 
 from app.plan.periodization import default_quality, quality_table
 from app.plan.tuning import (BY_KEY, MATRIX_GOALS, MATRIX_KEY, PACES_KEY, PARAMS, PHASES, QUALITY_CATEGORIES, TYPES_KEY, ZONES_KEY, Param,
                              default, fixed_paces, get, maintenance_types, pace_zone)
-from app.workouts.intensities import INTENSITIES, fmt_pace_s
+from app.fitness.vdot import fmt_pace_s
+from app.workouts.intensities import INTENSITIES
 
 ZONE_LIMITS = (0.4, 1.3)  # allowed range of a bound (fraction of MAS)
 PACE_LIMITS_S = (120, 720)  # 2:00 to 12:00 /km
@@ -271,40 +272,64 @@ def _fmt_value(value) -> str:
     return f"{value:g}" if isinstance(value, (int, float)) else str(value)
 
 
+def _changed(old: dict, new: dict, part: str) -> list[tuple]:
+    """(key, value before, value now) of the entries of a part of the snapshot that both hold and that differ."""
+    before = old.get(part) or {}
+    return [(key, before[key], value) for key, value in (new.get(part) or {}).items()
+            if before.get(key) is not None and before[key] != value]
+
+
+def _params_changes(old: dict, new: dict) -> list[dict]:
+    out = []
+    for key, before, value in _changed(old, new, "params"):
+        p = BY_KEY[key]
+        unit = f" {p.unit}" if p.unit and not p.unit.startswith("0 off") else ""
+        out.append({"label": p.label, "plan": f"{_fmt_value(before)}{unit}", "current": f"{_fmt_value(value)}{unit}"})
+    return out
+
+
+def _quality_changes(old: dict, new: dict) -> list[dict]:
+    """Quality workouts by phase, maintenance types."""
+    def cell(c) -> str:
+        return f"Q1 {', '.join(c[0]) or 'none'} / Q2 {', '.join(c[1]) or 'none'}"
+
+    def types(keys) -> str:
+        return ", ".join(mt.TYPES[t][0] for t in keys if t in mt.TYPES)
+
+    labels = dict(zip(PHASES, ("Base", "Build", "Specific", "Taper"), strict=True))
+    out = [{"label": f"{MATRIX['label']}, {labels[phase]}", "plan": cell(before), "current": cell(after)}
+           for phase, before, after in _changed(old, new, "matrix")]
+    before, after = old.get("types"), new.get("types")
+    if before is not None and after is not None and before != after:
+        out.append({"label": "Quality workout types", "plan": types(before), "current": types(after)})
+    return out
+
+
+def _pace_changes(old: dict, new: dict) -> list[dict]:
+    """Pace zones, paces fixed by the runner."""
+    def name(key: str) -> str:
+        return INTENSITIES[key][0] if key in INTENSITIES else key
+
+    def zone(z) -> str:
+        return f"{z[0] * 100:.0f}-{z[1] * 100:.0f} % MAS"
+
+    def pace(p) -> str:
+        return f"{fmt_pace_s(p[0])}-{fmt_pace_s(p[1])} /km" if p else "% of MAS"
+
+    out = [{"label": f"Pace zone, {name(key)}", "plan": zone(before), "current": zone(after)}
+           for key, before, after in _changed(old, new, "zones") if [round(v, 4) for v in before] != [round(v, 4) for v in after]]
+    if "paces" in old:
+        fixed, now = old["paces"] or {}, new.get("paces") or {}
+        out += [{"label": f"Fixed pace, {name(key)}", "plan": pace(fixed.get(key)), "current": pace(now.get(key))}
+                for key in sorted({*fixed, *now}) if fixed.get(key) != now.get(key)]
+    return out
+
+
 def snapshot_changes(old: dict | None, new: dict) -> list[dict]:
     """Differences between the snapshot a plan was generated with and the current one:
     [{label, plan, current}] in readable form."""
     old = old or {}
-    changes = []
-    for key, value in new.get("params", {}).items():
-        before = (old.get("params") or {}).get(key)
-        if before is not None and before != value:
-            p = BY_KEY[key]
-            unit = f" {p.unit}" if p.unit and not p.unit.startswith("0 off") else ""
-            changes.append({"label": p.label, "plan": f"{_fmt_value(before)}{unit}", "current": f"{_fmt_value(value)}{unit}"})
-    labels = dict(zip(PHASES, ("Base", "Build", "Specific", "Taper"), strict=True))
-    for phase, cell in (new.get("matrix") or {}).items():
-        before = (old.get("matrix") or {}).get(phase)
-        if before is not None and before != cell:
-            fmt = lambda c: f"Q1 {', '.join(c[0]) or 'none'} / Q2 {', '.join(c[1]) or 'none'}"  # noqa: E731
-            changes.append({"label": f"{MATRIX['label']}, {labels[phase]}", "plan": fmt(before), "current": fmt(cell)})
-    before, after = old.get("types"), new.get("types")
-    if before is not None and after is not None and before != after:
-        fmt = lambda types: ", ".join(mt.TYPES[t][0] for t in types if t in mt.TYPES)  # noqa: E731
-        changes.append({"label": "Quality workout types", "plan": fmt(before), "current": fmt(after)})
-    for key, zone in (new.get("zones") or {}).items():
-        before = (old.get("zones") or {}).get(key)
-        if before is not None and [round(v, 4) for v in before] != [round(v, 4) for v in zone]:
-            fmt = lambda z: f"{z[0] * 100:.0f}-{z[1] * 100:.0f} % MAS"  # noqa: E731
-            name = INTENSITIES[key][0] if key in INTENSITIES else key
-            changes.append({"label": f"Pace zone, {name}", "plan": fmt(before), "current": fmt(zone)})
-    for key in sorted(set(old.get("paces") or {}) | set(new.get("paces") or {})):
-        before, after = (old.get("paces") or {}).get(key), (new.get("paces") or {}).get(key)
-        if "paces" in old and before != after:
-            fmt = lambda p: f"{fmt_pace_s(p[0])}-{fmt_pace_s(p[1])} /km" if p else "% of MAS"  # noqa: E731
-            name = INTENSITIES[key][0] if key in INTENSITIES else key
-            changes.append({"label": f"Fixed pace, {name}", "plan": fmt(before), "current": fmt(after)})
-    return changes
+    return _params_changes(old, new) + _quality_changes(old, new) + _pace_changes(old, new)
 
 
 def dumps(overrides: dict | None) -> str:

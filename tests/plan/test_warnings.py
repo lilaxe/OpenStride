@@ -70,3 +70,12 @@ def test_back_to_back_weekend_is_not_flagged_as_consecutive_hard_workouts():
         _warn([week], date(2027, 1, 1))
     assert b2b["warnings"] == [] and shock["warnings"] == []
     assert plain["warnings"] == ["long run the day before a quality workout (Sat-Sun)"]
+
+
+def test_rendered_quality_does_not_break_weekly_cap():
+    """Three-run half plan with a positive adjustment stays within 35 km after session selection."""
+    plan, _ = build({**CAP_CASE, "start": 20, "level": "beginner", "qd": 1, "vdot": 62,
+                     "tgt": None, "lr": 14, "prior": 70, "adjust": 2, "rd": 4})
+    for w in plan["weeks"]:
+        if not w.get("race_week"):
+            assert sum(s.get("total_km", 0) for d in w["days"] for s in d["sessions"]) <= 35.001

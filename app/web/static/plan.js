@@ -7,22 +7,23 @@ const PLAN_SAVED_KEY = "plan-saved-id"; // displayed saved plan ("" = new plan)
 const PLAN_MANUAL = "manual"; // race entered by hand (date + distance)
 const PLAN_MAINTENANCE = "maintenance"; // fitness maintenance plan, without a race
 const PLAN_DEFAULT_KM = "21.1";
-// icon: type pictogram, to tell running, cycling and strength apart at a glance on the same day
-// Function of an easy run (app/plan/easy_runs.py ROLE_LABELS)
+// icon: type pictogram (icons.js), to tell running, cycling and strength apart at a glance on the same day
+// Function of an easy run (app/plan/easy_runs.py ROLES)
 // full names (label tooltip)
 const PLAN_EASY_ROLE_NAMES = {
   recovery: "recovery", assimilation: "assimilation", development: "aerobic development", strides: "stride maintenance",
 };
 
 const PLAN_KIND = {
-  Q: { label: "Quality", cls: "plan-q", get color() { return THEME.amber; }, icon: "⚡" },
-  L: { label: "Long", cls: "plan-l", get color() { return THEME.blue; }, icon: "\u{1F3C3}" },
-  E: { label: "Easy", cls: "plan-e", get color() { return THEME.green; }, icon: "\u{1F3C3}" },
-  V: { label: "Bike", cls: "plan-v", get color() { return THEME.teal; }, icon: "\u{1F6B4}" },
-  X: { label: "Cross-training", cls: "plan-v", get color() { return THEME.teal; }, icon: "\u{1F6B6}" },
-  S: { label: "Strength", cls: "plan-s", get color() { return THEME.violet; }, icon: "\u{1F3CB}" },
-  R: { label: "Race", cls: "plan-r", get color() { return THEME.white; }, icon: "\u{1F3C1}" },
-  T: { label: "Test race", cls: "plan-r", get color() { return THEME.white; }, icon: "\u{1F3C1}" },
+  Q: { label: "Quality", cls: "plan-q", get color() { return THEME.amber; }, icon: "quality" },
+  L: { label: "Long", cls: "plan-l", get color() { return THEME.blue; }, icon: "run" },
+  E: { label: "Easy", cls: "plan-e", get color() { return THEME.green; }, icon: "run" },
+  V: { label: "Bike", cls: "plan-v", get color() { return THEME.teal; }, icon: "ride" },
+  X: { label: "Cross-training", cls: "plan-v", get color() { return THEME.teal; }, icon: "hike" },
+  S: { label: "Strength", cls: "plan-s", get color() { return THEME.violet; }, icon: "strength" },
+  O: { label: "Sport", cls: "plan-o", get color() { return THEME.grey; }, icon: "other" }, // plan_sports.js
+  R: { label: "Race", cls: "plan-r", get color() { return THEME.white; }, icon: "race" },
+  T: { label: "Test race", cls: "plan-r", get color() { return THEME.white; }, icon: "race" },
 };
 // hex: suffixed with an opacity for recovery weeks; re-read at each render (theme)
 const planBarColor = () => THEME.blue;
@@ -36,6 +37,8 @@ const PLAN_MAINTENANCE_HINT = "maintenance (stable volume, quality workouts in t
 const PLAN_GOAL_LABELS = { "5k": "5 km", "10k": "10 km", half: "Half marathon", marathon: "Marathon" };
 // race distance of each plan type ("Distance" choice of the form)
 const PLAN_GOAL_KM = { "5k": 5, "10k": 10, half: 21.0975, marathon: 42.195 };
+// "Half marathon", "Trail M"
+const planGoalName = (goal) => PLAN_GOAL_LABELS[goal] || (goal.startsWith("trail-") ? `Trail ${goal.slice(6).toUpperCase()}` : goal);
 const PLAN_GOAL_OPTION = { "5k": "5 km", "10k": "10 km", half: "Half marathon (21.1 km)", marathon: "Marathon (42.2 km)" };
 
 let planChart = null;
@@ -65,8 +68,26 @@ function planSetSavedId(id) {
 }
 
 function planDateTime(iso) {
-  return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return fmtDate(new Date(iso), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
+
+// Plan opened while none was ever chosen on this computer: that of the next race, otherwise the last one updated
+function planFirstChoice(plans) {
+  const now = new Date();
+  const today = isoDate(now.getFullYear(), now.getMonth() + 1, now.getDate()); // performance.js
+  const coming = plans.filter((p) => p.race_date && p.race_date >= today).sort((a, b) => (a.race_date < b.race_date ? -1 : 1));
+  return coming[0] || plans[0];
+}
+
+function planNeverChosen() {
+  try {
+    return localStorage.getItem(PLAN_SAVED_KEY) === null;
+  } catch {
+    return false;
+  }
+}
+
+const planSavedLabel = (p) => `${p.name} — ${p.race_date ? planDate(p.race_date) : "maintenance"}`;
 
 // List of saved plans in the menu above the settings.
 async function planLoadSavedList() {
@@ -75,10 +96,11 @@ async function planLoadSavedList() {
   const plans = await res.json();
   planSavedCount = plans.length;
   document.getElementById("plan-delete-all-btn").hidden = !plans.length;
+  if (plans.length && planNeverChosen()) planSetSavedId(String(planFirstChoice(plans).id));
   const current = planSavedId();
   planFillSelect(
     document.getElementById("plan-saved"),
-    [["", "New plan (not saved)"], ...plans.map((p) => [String(p.id), `${p.name} — ${p.race_date ? planDate(p.race_date) : "maintenance"}`])],
+    [["", "New plan (not saved)"], ...plans.map((p) => [String(p.id), planSavedLabel(p)])],
     current,
   );
   if (document.getElementById("plan-saved").value !== current) planSetSavedId("");
@@ -172,6 +194,8 @@ function planRenderSavedBar(data) {
   document.getElementById("plan-save-box").hidden = Boolean(saved);
   document.getElementById("plan-saved-box").hidden = !saved;
   document.getElementById("plan-saved-box").classList.remove("is-pending");
+  const option = saved && [...document.getElementById("plan-saved").options].find((o) => o.value === String(saved.id));
+  if (option && option.textContent !== planSavedLabel(saved)) option.textContent = planSavedLabel(saved); // race moved, then updated
   const saveBtn = document.getElementById("plan-save-btn");
   saveBtn.disabled = !data.plan;
   document.getElementById("plan-setup").hidden = Boolean(saved); // settings: new plan only
@@ -283,6 +307,40 @@ function planSeasonOption(e, events) {
   return `${e.name}${e.priority ? ` (${e.priority})` : ""} — ${planDate(e.event_date)}${extra}`;
 }
 
+// Fields and boxes filled from the preferences: [id, preference, value without one]
+const PLAN_FIELDS = [["plan-date", "date", ""], ["plan-km", "km", PLAN_DEFAULT_KM], ["plan-kind", "kind", "road"], ["plan-gain", "gain", ""],
+  ["plan-loss", "loss", ""], ["plan-priority", "priority", "A"], ["plan-quality", "quality", "0"], ["plan-maint-weeks", "maintWeeks", "4"],
+  ["plan-mas", "mas", ""], ["plan-max-km", "maxKm", ""]];
+const PLAN_BOXES = [["plan-others", "others", true], ["plan-long", "longRun", true], ["plan-bike", "bike", false], ["plan-tests", "tests", true]];
+
+// Target time and share of MAS remembered for each race
+function planFillRaceFields(prefs, eventId) {
+  document.getElementById("plan-target").value = (prefs.targets || {})[eventId] || "";
+  document.getElementById("plan-race-pct").value = (prefs.racePct || {})[eventId] || "";
+}
+
+function planBindControls() {
+  const changed = () => {
+    planToggleManual();
+    planSavePrefs();
+    loadPlan();
+  };
+  ["plan-date", "plan-start", "plan-km", "plan-goal", "plan-runs", "plan-quality", "plan-maint-weeks", "plan-strength", "plan-long", "plan-bike", "plan-tests", "plan-kind", "plan-gain", "plan-loss", "plan-priority", "plan-others", "plan-target", "plan-mas", "plan-max-km", "plan-race-pct", "plan-sports", ...PLAN_LAYOUT_INPUTS].forEach((id) =>
+    document.getElementById(id).addEventListener("change", changed));
+  // target-time pace updated while typing
+  ["plan-target", "plan-km"].forEach((id) => document.getElementById(id).addEventListener("input", planShowTargetPace));
+  // changing race reloads the target time remembered for it
+  document.getElementById("plan-event").addEventListener("change", (e) => {
+    planSeasonTitle();
+    const prefs = planLoadPrefs();
+    planFillRaceFields(prefs, e.target.value);
+    planEnduranceSet((prefs.endurance || {})[e.target.value] || "");
+    changed();
+  });
+  planEnduranceBind(); // plan_endurance.js
+  planControlsReady = true;
+}
+
 function planInitControls(data) {
   const prefs = planLoadPrefs();
   planSeasonEvents = data.events;
@@ -297,15 +355,10 @@ function planInitControls(data) {
     prefs.event ?? (data.events.length ? String((data.events.find((e) => e.priority === "A") || data.events[0]).id) : PLAN_MAINTENANCE),
   );
   planSeasonTitle();
-  const dateInput = document.getElementById("plan-date");
-  dateInput.min = planIsoDate(1);
-  dateInput.value = prefs.date || "";
-  document.getElementById("plan-km").value = prefs.km || PLAN_DEFAULT_KM;
-  document.getElementById("plan-kind").value = prefs.kind || "road";
-  document.getElementById("plan-gain").value = prefs.gain || "";
-  document.getElementById("plan-loss").value = prefs.loss || "";
-  document.getElementById("plan-priority").value = prefs.priority || "A";
-  document.getElementById("plan-others").checked = prefs.others ?? true;
+  document.getElementById("plan-date").min = planIsoDate(1);
+  PLAN_FIELDS.forEach(([id, key, usual]) => { document.getElementById(id).value = prefs[key] || usual; });
+  PLAN_BOXES.forEach(([id, key, usual]) => { document.getElementById(id).checked = prefs[key] ?? usual; });
+  document.getElementById("plan-strength").value = planStrengthPref(prefs);
   const startInput = document.getElementById("plan-start");
   // start possible in a past week (12 at most, like the server): past weeks
   // compared with completed runs
@@ -318,44 +371,12 @@ function planInitControls(data) {
     [["", data.recent.runs_per_week ? `Auto (${data.recent.runs_per_week})` : "Auto"], ...[2, 3, 4, 5, 6].map((n) => [String(n), String(n)]),
       ["7", "7 (5 km to half marathon; 6 at most otherwise)"]],
     prefs.runs ?? "");
-  document.getElementById("plan-quality").value = prefs.quality || "0";
-  document.getElementById("plan-maint-weeks").value = prefs.maintWeeks || "4";
-  document.getElementById("plan-strength").value = planStrengthPref(prefs);
-  document.getElementById("plan-long").checked = prefs.longRun ?? true;
-  document.getElementById("plan-bike").checked = prefs.bike ?? false;
-  document.getElementById("plan-tests").checked = prefs.tests ?? true;
-  document.getElementById("plan-mas").value = prefs.mas || "";
-  document.getElementById("plan-max-km").value = prefs.maxKm || "";
   planLayoutInit(prefs); // plan_layout.js
   const eventId = document.getElementById("plan-event").value;
-  document.getElementById("plan-target").value = (prefs.targets || {})[eventId] || "";
-  document.getElementById("plan-race-pct").value = (prefs.racePct || {})[eventId] || "";
-  if (!planControlsReady) planEnduranceSet((prefs.endurance || {})[eventId] || "");
-
-  if (!planControlsReady) {
-    ["plan-date", "plan-start", "plan-km", "plan-goal", "plan-runs", "plan-quality", "plan-maint-weeks", "plan-strength", "plan-long", "plan-bike", "plan-tests", "plan-kind", "plan-gain", "plan-loss", "plan-priority", "plan-others", "plan-target", "plan-mas", "plan-max-km", "plan-race-pct", ...PLAN_LAYOUT_INPUTS].forEach((id) =>
-      document.getElementById(id).addEventListener("change", () => {
-        planToggleManual();
-        planSavePrefs();
-        loadPlan();
-      }),
-    );
-    // target-time pace updated while typing
-    ["plan-target", "plan-km"].forEach((id) => document.getElementById(id).addEventListener("input", planShowTargetPace));
-    // changing race reloads the target time remembered for it
-    document.getElementById("plan-event").addEventListener("change", (e) => {
-      planSeasonTitle();
-      const prefs = planLoadPrefs();
-      document.getElementById("plan-target").value = (prefs.targets || {})[e.target.value] || "";
-      document.getElementById("plan-race-pct").value = (prefs.racePct || {})[e.target.value] || "";
-      planEnduranceSet((prefs.endurance || {})[e.target.value] || "");
-      planToggleManual();
-      planSavePrefs();
-      loadPlan();
-    });
-    planEnduranceBind(); // plan_endurance.js
-    planControlsReady = true;
-  }
+  planFillRaceFields(prefs, eventId);
+  if (planControlsReady) return;
+  planEnduranceSet((prefs.endurance || {})[eventId] || "");
+  planBindControls();
 }
 
 function planIsoDate(daysAhead = 0) {
@@ -386,12 +407,14 @@ function planToggleManual() {
   document.getElementById("plan-others-box").hidden = event === PLAN_MAINTENANCE;
   document.getElementById("plan-tests-box").hidden = event === PLAN_MAINTENANCE;
   // maintenance: the weekly volume to hold; a race: the cap of its biggest week
-  document.querySelector("#plan-max-km-box .pf-title").textContent = event === PLAN_MAINTENANCE ? "Km / wk" : "Max km / wk";
+  const trailPlan = fromRace ? planLastData && planLastData.plan && planVolumeUnit(planLastData.plan) !== "km" : trailEntry;
+  document.querySelector("#plan-max-km-box .pf-title").textContent = event === PLAN_MAINTENANCE ? "Km / wk"
+    : trailPlan ? "Max km-effort" : "Max km / wk";
   const maxBox = document.getElementById("plan-max-km-box");
   maxBox.dataset.raceTitle ??= maxBox.title;
   maxBox.title = event === PLAN_MAINTENANCE
     ? "Weekly volume to hold. Reached by 10 % a week from your recent volume. Empty: your recent volume, raised if it is too low for the number of runs."
-    : maxBox.dataset.raceTitle;
+    : trailPlan ? `${maxBox.dataset.raceTitle} Trail: in km-effort per week (km + D+ / 100).` : maxBox.dataset.raceTitle;
   const trail = document.getElementById("plan-kind").value === "trail";
   document.getElementById("plan-gain-box").hidden = !trail;
   document.getElementById("plan-loss-box").hidden = !trail;
@@ -449,68 +472,86 @@ function planStrengthPref(prefs) {
   return prefs.strengthN || (prefs.strength === false ? "0" : "2");
 }
 
-function planQuery() {
-  const params = new URLSearchParams();
-  const prefs = planLoadPrefs();
-  const get = (id, pref) => (planControlsReady ? document.getElementById(id).value : pref) || "";
-  const event = get("plan-event", prefs.event);
-  const goal = get("plan-goal", prefs.goal);
-  const runs = get("plan-runs", prefs.runs);
-  const manual = event === PLAN_MANUAL;
-  let distanceKm = null;
-  if (event === PLAN_MAINTENANCE) {
-    params.set("maintenance", true);
-    params.set("maintenance_weeks", get("plan-maint-weeks", prefs.maintWeeks) || "4");
-  } else if (manual) {
-    const raceDate = get("plan-date", prefs.date);
-    // chosen distance (5 km… marathon), otherwise free distance ("Other")
-    distanceKm = PLAN_GOAL_KM[goal] || parseFloat(get("plan-km", prefs.km) || PLAN_DEFAULT_KM) || null;
-    if (raceDate) params.set("race_date", raceDate);
-    if (distanceKm) params.set("race_km", distanceKm);
-    const kind = get("plan-kind", prefs.kind) || "road";
-    params.set("race_kind", kind);
-    if (kind === "trail") {
-      params.set("race_gain_m", parseFloat(get("plan-gain", prefs.gain)) || 0);
-      const loss = parseFloat(get("plan-loss", prefs.loss));
-      if (loss >= 0) params.set("race_loss_m", loss);
-    }
-    params.set("race_priority", get("plan-priority", prefs.priority) || "A");
-  } else if (event) params.set("event_id", event);
-  const start = get("plan-start", prefs.start);
-  if (start && event !== PLAN_MAINTENANCE) params.set("start_date", start);
-  if (goal) params.set("goal", goal);
+// Setting of the plan: its field once the tab is ready, the saved preference before
+const planSetting = (id, pref) => (planControlsReady ? document.getElementById(id).value : pref) || "";
+const planBoxSetting = (id, pref) => (planControlsReady ? document.getElementById(id).checked : pref);
+
+// Race entered by hand; returns its distance
+function planQueryCustomRace(params, prefs, goal) {
+  const raceDate = planSetting("plan-date", prefs.date);
+  // chosen distance (5 km… marathon), otherwise free distance ("Other")
+  const distanceKm = PLAN_GOAL_KM[goal] || parseFloat(planSetting("plan-km", prefs.km) || PLAN_DEFAULT_KM) || null;
+  if (raceDate) params.set("race_date", raceDate);
+  if (distanceKm) params.set("race_km", distanceKm);
+  const kind = planSetting("plan-kind", prefs.kind) || "road";
+  params.set("race_kind", kind);
+  if (kind === "trail") {
+    params.set("race_gain_m", parseFloat(planSetting("plan-gain", prefs.gain)) || 0);
+    const loss = parseFloat(planSetting("plan-loss", prefs.loss));
+    if (loss >= 0) params.set("race_loss_m", loss);
+  }
+  params.set("race_priority", planSetting("plan-priority", prefs.priority) || "A");
+  return distanceKm;
+}
+
+// Number of runs, volume, strength and options of the weeks
+function planQueryWeeks(params, prefs) {
+  const runs = planSetting("plan-runs", prefs.runs);
   if (runs) params.set("runs_per_week", runs);
-  const quality = get("plan-quality", prefs.quality);
+  const quality = planSetting("plan-quality", prefs.quality);
   if (quality && quality !== "0") params.set("quality_delta", quality);
-  const mas = parseFloat(get("plan-mas", prefs.mas));
+  const mas = parseFloat(planSetting("plan-mas", prefs.mas));
   if (mas >= 8 && mas <= 26) params.set("mas", mas);
-  const maxKm = parseFloat(get("plan-max-km", prefs.maxKm));
+  const maxKm = parseFloat(planSetting("plan-max-km", prefs.maxKm));
   if (maxKm >= 15 && maxKm <= 250) params.set("max_week_km", maxKm);
-  const checked = (id, pref) => (planControlsReady ? document.getElementById(id).checked : pref);
   const strengthN = planControlsReady ? document.getElementById("plan-strength").value : planStrengthPref(prefs);
   params.set("strength", strengthN !== "0");
   if (strengthN !== "0" && strengthN !== "2") params.set("strength_per_week", strengthN);
-  if (!checked("plan-long", prefs.longRun ?? true)) params.set("long_run", false);
-  params.set("bike_easy", checked("plan-bike", prefs.bike ?? false));
-  params.set("test_races", checked("plan-tests", prefs.tests ?? true));
-  if (!checked("plan-others", prefs.others ?? true)) params.set("other_races", false);
-  planLayoutParams(params, prefs); // plan_layout.js
+  if (!planBoxSetting("plan-long", prefs.longRun ?? true)) params.set("long_run", false);
+  params.set("bike_easy", planBoxSetting("plan-bike", prefs.bike ?? false));
+  params.set("test_races", planBoxSetting("plan-tests", prefs.tests ?? true));
+  if (!planBoxSetting("plan-others", prefs.others ?? true)) params.set("other_races", false);
+}
 
+// Target time, share of MAS held; distanceKm: that of a race entered by hand
+function planQueryTarget(params, prefs, event, distanceKm) {
   const input = document.getElementById("plan-target");
   const text = planControlsReady ? input.value : (prefs.targets || {})[event] || "";
-  const race = manual ? null : planSelectedRace();
-  const seconds = planParseTime(text, manual ? distanceKm : race && race.distance_km);
+  const race = event === PLAN_MANUAL ? { distance_km: distanceKm } : planSelectedRace();
+  const seconds = planParseTime(text, race && race.distance_km);
   input.classList.toggle("plan-invalid", Number.isNaN(seconds));
   if (seconds) params.set("target_s", seconds);
+  if (event === PLAN_MAINTENANCE) return;
   const endurance = planControlsReady ? planEnduranceValue() : (prefs.endurance || {})[event];
-  if (endurance && event !== PLAN_MAINTENANCE) params.set("endurance_pct", endurance);
+  if (endurance) params.set("endurance_pct", endurance);
   const racePct = parseFloat(planControlsReady ? document.getElementById("plan-race-pct").value : (prefs.racePct || {})[event]);
-  if (racePct >= 60 && racePct <= 100 && event !== PLAN_MAINTENANCE) params.set("race_pct", racePct);
+  if (racePct >= 60 && racePct <= 100) params.set("race_pct", racePct);
+}
+
+function planQuery() {
+  const params = new URLSearchParams();
+  const prefs = planLoadPrefs();
+  const event = planSetting("plan-event", prefs.event);
+  const goal = planSetting("plan-goal", prefs.goal);
+  let distanceKm = null;
+  if (event === PLAN_MAINTENANCE) {
+    params.set("maintenance", true);
+    params.set("maintenance_weeks", planSetting("plan-maint-weeks", prefs.maintWeeks) || "4");
+  } else if (event === PLAN_MANUAL) distanceKm = planQueryCustomRace(params, prefs, goal);
+  else if (event) params.set("event_id", event);
+  const start = planSetting("plan-start", prefs.start);
+  if (start && event !== PLAN_MAINTENANCE) params.set("start_date", start);
+  if (goal) params.set("goal", goal);
+  planQueryWeeks(params, prefs);
+  planLayoutParams(params, prefs); // plan_layout.js
+  planQueryTarget(params, prefs, event, distanceKm);
   return params.toString();
 }
 
+const PLAN_DAY = { day: "2-digit", month: "2-digit" }; // 25/04: the year goes without saying
+
 function planDate(iso, opts = { day: "2-digit", month: "2-digit", year: "numeric" }) {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", opts);
+  return fmtDate(new Date(`${iso}T00:00:00`), opts);
 }
 
 // Displayed plan: the chosen saved plan, otherwise the plan computed with the settings.
@@ -555,7 +596,7 @@ function planRender(data) {
     document.getElementById("plan-shock").hidden = true;
     document.getElementById("plan-chain").hidden = true;
   }
-  ["plan-summary", "plan-note", "plan-phase-legend", "plan-export-btn"].forEach(
+  ["plan-summary", "plan-note", "plan-phase-legend", "plan-export-btn", "plan-print-btn"].forEach(
     (i) => (document.getElementById(i).hidden = !hasPlan),
   );
   document.querySelector(".plan-chart-box").hidden = !hasPlan;
@@ -602,266 +643,6 @@ function planRender(data) {
   planRenderWeeks(data);
 }
 
-// Trail plan whose weeks lack D+ (app/plan/urban.py): what the race asks for, what fits in the weeks, what the plan
-// added for it and what is left to the runner. Enough D+: a single line.
-const PLAN_DPLUS_OK = 0.8;
-
-function planDplusShort(plan) {
-  const g = plan.urban && plan.urban.gauges;
-  return Boolean(g && g.climb != null && g.climb < PLAN_DPLUS_OK);
-}
-
-// One load: name and state, bar, what the plan does about it
-function planLoad(name, share, value, note) {
-  const ok = share >= PLAN_DPLUS_OK;
-  const item = el("div", `plan-load${ok ? "" : " is-short"}`);
-  const top = el("div", "plan-load-top");
-  top.append(el("span", null, name), el("strong", null, value));
-  const bar = el("div", "plan-load-bar");
-  const fill = el("span");
-  fill.style.width = `${Math.min(Math.round(share * 100), 100)}%`;
-  bar.appendChild(fill);
-  item.append(top, bar, el("p", "plan-load-note", note));
-  return item;
-}
-
-function planRenderCoverage(plan) {
-  const box = document.getElementById("plan-coverage");
-  const g = plan.urban && plan.urban.gauges;
-  box.hidden = !g || g.climb == null;
-  box.replaceChildren();
-  if (box.hidden) return;
-  const { circuits, climbs, estimated } = plan.urban;
-  const short = planDplusShort(plan);
-  const n = (k, what) => `${k} ${what}${k === 1 ? "" : "s"}`;
-  box.classList.toggle("is-short", short);
-
-  const head = el("div", "plan-dplus-head");
-  const title = el("h4", null, short ? "This plan lacks D+" : "Enough D+ for this race");
-  title.appendChild(helpOn(planInfoBubble("Build and specific weeks, recovery weeks left out. D+: what the workouts really climb with "
-    + "what each day gives access to (Tuning › Terrain), climbing sessions included. Leg strength: weeks with a trail "
-    + "strength workout or the climbing circuit. Descents: share of the D− asked. 80 % or more is enough."), "help-strength-dplus"));
-  head.appendChild(title);
-  const missing = Math.max(g.asked_m_week - g.placed_m_week, 0);
-  if (g.asked_m_week != null) {
-    const p = el("p", "plan-dplus-lead");
-    if (short) {
-      p.append(el("strong", null, `${fmtElevation(missing)} missing a week: `),
-        document.createTextNode(`the race asks for ${fmtElevation(g.asked_m_week)}, ${estimated
-          ? "your recent runs climb" : "your terrain allows"} ${fmtElevation(g.placed_m_week)}. `),
-        helpLink("What the plan adds and why", "help-strength-dplus"));
-    } else p.textContent = `${fmtElevation(g.placed_m_week)} a week for ${fmtElevation(g.asked_m_week)} asked.`;
-    head.appendChild(p);
-  }
-  box.appendChild(head);
-
-  const pct = (x) => `${Math.round(x * 100)} %`;
-  const row = el("div", "plan-loads");
-  row.appendChild(planLoad("Climbing", g.climb, pct(g.climb),
-    climbs ? `${n(climbs, "easy run")} turned into climbing (stairs, treadmill)` : short ? "No stairs or treadmill in your week" : "Covered by your runs"));
-  row.appendChild(planLoad("Leg strength", g.strength.weeks / g.strength.of, `${g.strength.weeks} / ${g.strength.of} weeks`,
-    circuits ? `${n(circuits, "climbing circuit")} added to the strength sessions` : "Trail strength once a week"));
-  if (g.descent != null) {
-    row.appendChild(planLoad("Descents", g.descent, pct(g.descent),
-      g.descent < PLAN_DPLUS_OK ? (circuits ? "Step-downs of the circuit protect, only real descents count here" : "Only real descents count here") : "Covered by your runs"));
-  }
-  box.appendChild(row);
-  if (!short) return;
-
-  const todo = el("div", "plan-dplus-todo");
-  todo.appendChild(el("h5", null, "What you can do"));
-  const step = (text, note, button) => {
-    const line = el("div", "plan-dplus-step");
-    const body = el("div");
-    body.append(el("strong", null, text), el("span", null, note));
-    line.append(body, button);
-    todo.appendChild(line);
-  };
-  const free = (plan.shock_suggestions || [])[0];
-  if (free) {
-    const add = el("button", "wk-secondary", "Add to Calendar");
-    add.type = "button";
-    add.addEventListener("click", async () => {
-      add.disabled = true;
-      if (await planAddShockWeekend(free)) loadPlan();
-      else add.disabled = false;
-    });
-    step(`Hill weekend on ${planDate(free.start, { day: "numeric", month: "short" })}: +${fmtElevation(free.gain_m)}`,
-      `${free.days} days, ${free.weeks_before} weeks before the race. The most effective, climbs and descents.`, add);
-  }
-  const terrain = el("button", "wk-secondary", "Open Terrain");
-  terrain.type = "button";
-  terrain.addEventListener("click", () => openTab("tuning", "terrain-card"));
-  step(estimated ? "Describe your terrain" : "More days with stairs or a treadmill",
-    estimated ? "Stairs, treadmill, hills by weekday: the plan then turns easy runs into climbing sessions."
-      : "Tick them by weekday: 30 min of climbing is 200 to 360 m of D+.", terrain);
-  const help = el("button", "wk-secondary", "See the table");
-  help.type = "button";
-  help.addEventListener("click", () => openTab("strength", "strength-dplus"));
-  step("Replace 100 m of D+", "8 min on a stair machine or a 15 % treadmill, 15 min of stairs. Strength adds leg endurance, no metres.", help);
-  box.appendChild(todo);
-}
-
-// Two macrocycles in one plan (app/plan/chain.py): the earlier A race, the transition (races too close: Warnings)
-// Season plan (app/plan/chain.py): each race with its own preparation, the transitions between them.
-function planRenderSeason(season) {
-  const box = document.getElementById("plan-chain");
-  box.replaceChildren();
-  box.hidden = !season;
-  if (!season) return;
-  const day = (iso) => planDate(iso, { day: "numeric", month: "short" });
-  const span = (w) => (w[0] === w[1] ? `W${w[0]}` : `W${w[0]}-W${w[1]}`);
-  box.appendChild(el("p", "plan-coverage-head", `Season plan: ${season.races.length} races, each with its own preparation`));
-  const list = el("ul", "plan-season-list");
-  season.races.forEach((r, i) => {
-    const what = r.finish_only ? "no preparation (run for the finish, inside the recovery)"
-      : `preparation ${span(r.weeks)} (${r.kind === "trail" ? "trail" : "road"})`;
-    const item = el("li", r.main ? "plan-season-main" : null, `${r.priority} · ${r.name} (${day(r.date)}): ${what}`);
-    // the recovery after the race on the same line (muted), wrapped below only when the card is too narrow
-    const t = season.transitions.find((x) => x.after === r.name);
-    if (t && i < season.races.length - 1) {
-      item.appendChild(el("span", "plan-season-transition",
-        ` · then recovery ${span(t.weeks)}: easy running, ${t.shares.map((s) => Math.round(s * 100)).join(" → ")} % of the peak`));
-    }
-    list.appendChild(item);
-  });
-  box.appendChild(list);
-}
-
-// A plan option named by a warning (strength...): Update › new options of a saved plan, else the plan form box
-function planShowOption(option) {
-  if (planLastData && planLastData.saved) {
-    planUpdateMenu("options"); // plan_edit.js
-    document.querySelector(`#plan-update-panel [data-option="${option}"]`)?.focus();
-    return;
-  }
-  const input = document.getElementById(option === "long_run" ? "plan-long" : `plan-${option}`);
-  input?.scrollIntoView({ block: "center" });
-  input?.focus();
-}
-
-function planWarningsSorted(items) {
-  const rank = Object.keys(ADVICE_LEVELS); // ui_states.js
-  return items.sort((a, b) => rank.indexOf(a.level) - rank.indexOf(b.level));
-}
-
-// Every warning of the plan in one list, most urgent first; nothing is applied. Sources: the choices behind the plan
-// (app/plan/season_advice.py), the trail safety gates (app/season/safety.py) and, for a plan saved before the
-// vertical had its own advice, the coverage alert (app/plan/terrain.py).
-function planWarnings(data) {
-  const plan = data.plan;
-  const items = [...(plan.advice || [])];
-  (data.safety ? data.safety.gates : []).forEach((g) => items.push({
-    level: "alert", title: g.kind === "experience" ? "Race experience missing" : "Too many very long A races",
-    text: [g.message, g.suggestion].filter(Boolean).join(" "),
-  }));
-  if (planDplusShort(plan)) { // said by the D+ panel, with the free weekend it proposes
-    return planWarningsSorted(items.filter((a) => a.topic !== "vertical" && !(a.topic === "shock" && a.title === "Shock weekend missing")));
-  }
-  const cov = plan.vertical_coverage;
-  if (cov && cov.alert && !items.some((a) => a.topic === "vertical")) {
-    items.push({ level: "warn", title: "Not enough D+ on your terrain", text: cov.alert, options: cov.substitutes });
-  }
-  return planWarningsSorted(items);
-}
-
-function planAdviceAction(action) {
-  const btn = el("button", "wk-secondary advice-action", action.label);
-  btn.type = "button";
-  btn.addEventListener("click", () => {
-    if (action.tab) openTab(action.tab, action.anchor);
-    else planShowOption(action.option);
-  });
-  return btn;
-}
-
-function planRenderAdvice(data) {
-  const box = document.getElementById("plan-advice");
-  box.replaceChildren();
-  const items = planWarnings(data);
-  box.hidden = !items.length;
-  if (box.hidden) return;
-  const count = (level, text) => {
-    const n = items.filter((a) => a.level === level).length;
-    return n ? `${n} ${text}${level === "info" && n > 1 ? "s" : ""}` : null;
-  };
-  const head = el("h4", "plan-advice-head", "Warnings");
-  head.append(el("span", "plan-advice-count",
-    [count("alert", "to act on"), count("warn", "to check"), count("info", "note")].filter(Boolean).join(" · ")), helpLink("Help", "pp-stage-7"));
-  const list = el("div", "advice-list");
-  items.forEach((a) => list.appendChild(adviceRow({ ...a, action: a.action ? planAdviceAction(a.action) : null })));
-  box.append(head, list, el("p", "plan-safety-note", "Advice only: the plan is built anyway and the decision is yours."));
-}
-
-// Trail plan: free weekends proposed as shock weekends (app/plan/terrain.py). Nothing is added without a click;
-// an accepted one becomes a dated trip of the Calendar tab, which the plan then places.
-function planRenderShockSuggestions(all, skipped = 0) { // skipped: already proposed by the D+ panel
-  const suggestions = (all || []).slice(skipped);
-  const box = document.getElementById("plan-shock");
-  box.replaceChildren();
-  box.hidden = !(suggestions && suggestions.length);
-  if (box.hidden) return;
-  // same form as the Warnings below: a heading, one row per weekend, its action at the right
-  const head = el("h4", "plan-advice-head", skipped ? "Other free weekends for hills" : "Suggested shock weekends");
-  head.append(el("span", "plan-advice-count", `${suggestions.length} free weekend${suggestions.length === 1 ? "" : "s"}, added only on request`), helpLink("Help", "help-plan-terrain-title"));
-  box.appendChild(head);
-  const list = el("div", "advice-list");
-  box.appendChild(list);
-  suggestions.forEach((s) => {
-    const add = el("button", "wk-secondary advice-action", "Add to Calendar");
-    add.type = "button";
-    add.title = "Adds it to Calendar › Shock weekends and mountain trips; the plan places it (saved plan: Update)";
-    add.addEventListener("click", async () => {
-      add.disabled = true;
-      if (await planAddShockWeekend(s)) loadPlan();
-      else add.disabled = false;
-    });
-    const row = adviceRow({
-      level: "info", action: add,
-      title: `${planDate(s.start, { day: "numeric", month: "short" })} · ${s.days} days`,
-      text: `≈ ${s.hours} h` + (s.gain_m ? ` · D+ ${fmtElevation(s.gain_m)}` : "") + ` · ${s.weeks_before} weeks before ${s.race || "the race"}`,
-    });
-    const mark = row.querySelector(".advice-mark");
-    mark.textContent = "⛰";
-    mark.title = "Free weekend";
-    mark.setAttribute("aria-label", "Free weekend");
-    row.classList.add("advice-idea");
-    list.appendChild(row);
-  });
-}
-
-async function planAddShockWeekend(s) {
-  const current = await fetch("/api/terrain");
-  if (!current.ok) return false;
-  const { profile } = await current.json();
-  const trip = { start: s.start, days: s.days, place: "Shock weekend", gain_m: s.gain_m };
-  const res = await fetch("/api/terrain", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ profile: { ...profile, trips: [...profile.trips, trip] } }),
-  });
-  if (res.ok) markCoachStale();
-  return res.ok;
-}
-
-// Race week of a trail plan: mandatory-gear checklist and, for XL-XXL, the medical-clearance prompt
-function planRaceWeekChecklist(safety) {
-  const rw = safety && safety.race_week;
-  const box = el("div", "plan-race-week-check");
-  if (!rw) return box;
-  box.appendChild(el("p", "plan-race-week-head", "Mandatory gear (generic trail list)"));
-  const ul = el("ul", "plan-race-week-list");
-  rw.gear.forEach((t) => ul.appendChild(el("li", null, t)));
-  box.appendChild(ul);
-  box.appendChild(el("p", "plan-safety-note", rw.gear_note));
-  if (rw.medical) {
-    const m = el("p", "plan-coverage-alert", rw.medical.text);
-    m.title = "Heat illness, exercise-associated hyponatremia and acute kidney injury are the usual medical risks of long trail efforts.";
-    box.appendChild(m);
-  }
-  return box;
-}
-
 // Export of the upcoming workouts (.zip: .fit per running workout, plan.ics, plan.txt), app/plan/export.py
 function planExportUrl() {
   const savedId = planSavedId();
@@ -877,20 +658,26 @@ document.getElementById("plan-export-btn").addEventListener("click", () => {
   a.remove();
 });
 
+document.getElementById("plan-print-btn").addEventListener("click", () => {
+  const savedId = planSavedId();
+  const colours = `colours=${printTheme()}`; // accent.js
+  window.open(savedId ? `/api/plan/saved/${savedId}/print?${colours}` : `/api/plan/print?${planQuery()}&${colours}`, "_blank");
+});
+
 // Goal "Auto": shows the goal kept for the distance (e.g. "Auto → Half marathon").
 function planShowAutoGoal(data) {
   const select = document.getElementById("plan-goal");
   const goal = data.plan && data.plan.goal;
   const race = data.race;
   select.dataset.autoLabel = goal && !data.plan.maintenance
-    ? `Auto (${PLAN_GOAL_LABELS[goal] || (goal.startsWith("trail-") ? `Trail ${goal.slice(6).toUpperCase()}` : goal)})`
+    ? `Auto (${planGoalName(goal)})`
     : "Auto (from the race)";
   // race distance in the hover (the option shows the plan type only)
   const baseTitle = (select.dataset.baseTitle ??= select.title);
   select.title = race && race.distance_km ? `Race distance: ${String(race.distance_km)} km. ${baseTitle}` : baseTitle;
   // empty weekly cap: peak week of the computed plan, as an example
   const weeks = (data.plan && data.plan.weeks) || [];
-  const peak = Math.round(Math.max(0, ...weeks.map((w) => w.planned_km || 0)));
+  const peak = Math.round(Math.max(0, ...weeks.map((w) => planWeekVolume(w) || 0)));
   document.getElementById("plan-max-km").placeholder = peak ? `auto (${peak})` : "auto";
   planToggleManual();
 }
@@ -904,15 +691,22 @@ function planStat(value, unit, label, title = "") {
   return card;
 }
 
-// Running km planned over the whole plan (past weeks of a saved plan included).
-function planTotalKm(plan) {
-  return Math.round(plan.weeks.reduce((sum, w) => sum + (w.planned_km || 0), 0));
-}
+// Volume of a week in its own unit: km-effort (km + D+ / 100) in a trail week (app/plan/effort.py), km on the road
+const planWeekVolume = (w) => w.planned_effort_km ?? w.planned_km;
+const planWeekDone = (w) => w.done_effort_km ?? w.done_km;
+const planVolumeUnit = (plan) => (plan.weeks.some((w) => w.planned_effort_km != null) ? "km-effort" : "km");
 
-function planTotalLabel(plan) {
-  const done = plan.weeks.reduce((sum, w) => sum + (w.days.some((d) => d.past) ? w.done_km || 0 : 0), 0);
+// Volume planned over the whole plan (past weeks of a saved plan included); its km and D+ on hover for a trail
+function planTotalStat(plan) {
+  const sum = (read) => plan.weeks.reduce((a, w) => a + (read(w) || 0), 0);
+  const unit = planVolumeUnit(plan);
+  const total = Math.round(sum(planWeekVolume));
+  const km = sum((w) => w.planned_km);
+  const done = Math.round(sum((w) => (w.days.some((d) => d.past) ? planWeekDone(w) : 0)));
   const what = plan.maintenance ? "over the cycle" : "in total";
-  return done > 0 ? `${what} · ${Math.round(done)} run` : what;
+  const title = [unit === "km" ? null : `${fmtKm(km, 0)} and ${fmtElevation((total - km) * 100)} of D+ in the workouts`,
+    plan.maintenance ? null : "Race not counted"].filter(Boolean).join(". ");
+  return planStat(total, unit, done > 0 ? `${what} · ${done} run` : what, title);
 }
 
 // Maintenance: what is missing in the last weeks and what the cycle does about it
@@ -970,7 +764,7 @@ function planRenderSummary(data) {
       ? [planStat(plan.weeks.length, "weeks", "maintenance cycle (recovery week every 4 weeks)")]
       : [planSuccessStat(data) || planTrailStat(data) || planStat(race.days_left, "days", `before ${race.name}`),
         planStat(plan.weeks.length, "weeks", `of preparation · D‑${race.days_left}`, `Preparation of ${plan.weeks.length} weeks, ${race.days_left} days before ${race.name}`)]),
-    planStat(planTotalKm(plan), "km", planTotalLabel(plan), plan.maintenance ? "" : "Race not counted"),
+    planTotalStat(plan),
     ...(plan.meta && plan.meta.mp_target_km
       ? [planStat(plan.meta.mp_km_last10w, "km", `at marathon pace · last 10 wk`,
         `Km at marathon pace over the last 10 weeks; published plans scaled to your peak: ${plan.meta.mp_target_km}-${plan.meta.mp_max_km} km`)]
@@ -1002,7 +796,6 @@ function planMaintenanceVolume(plan) {
 // shown (tiles, estimate) are not repeated; the detail and sources are in
 // "How this plan is computed" (plan_explain.js).
 function planPoints(plan) {
-  const goal = PLAN_GOAL_LABELS[plan.goal] || plan.goal;
   const meta = plan.meta || {};
   if (plan.maintenance) {
     return [
@@ -1016,7 +809,7 @@ function planPoints(plan) {
       planFocusText(plan.maintenance_focus).trim() || null,
     ];
   }
-  const points = [`${goal} goal, ${plan.runs_per_week} runs per week.`];
+  const points = [`${planGoalName(plan.goal)} goal, ${plan.runs_per_week} runs per week.`];
   const prep = meta.prep_weeks;
   if (prep && prep.short) points.push(`Short preparation: ${prep.default} weeks recommended (${prep.min} at least), shortened specific block.`);
   else if (prep && prep.long) points.push(`Long preparation (${prep.default} weeks recommended): the extra weeks go to the base, the specific block does not lengthen.`);
@@ -1039,7 +832,7 @@ function planPoints(plan) {
 }
 
 // Under the chart for a maintenance cycle only; a race plan shows them at the top of
-// "How is this plan computed?" (plan_explain.js), to keep the page short.
+// "How this plan is computed" (plan_explain.js), to keep the page short.
 function planRenderPoints(plan) {
   const ul = document.getElementById("plan-note");
   ul.hidden = !plan.maintenance;
@@ -1196,288 +989,53 @@ function planRenderEstimateBody(box, data) {
 }
 
 let planChartPlan = null; // plan shown by the chart (tooltip and click callbacks)
-// Y scale kept while the same plan is shown (planChartScaleKey): a change of setting (intensity, runs per
-// week...) moves the bars on fixed axes, the scale only grows when a week no longer fits
-let planChartYMax = null;
-let planChartScaleKey = null;
-
-function planChartScale(plan, datasets) {
-  const key = planLastData && planLastData.saved ? `saved-${planLastData.saved.id}` : `new-${plan.goal}`;
-  const bars = datasets.filter((d) => d.type === "bar");
-  const top = Math.max(0, ...plan.weeks.map((_, i) => bars.reduce((a, d) => a + (Number(d.data[i]) || 0), 0)),
-    ...plan.weeks.map((w) => Number(w.done_km) || 0));
-  const needed = Math.ceil((top * 1.05) / 10) * 10;
-  planChartYMax = key === planChartScaleKey && planChartYMax ? Math.max(planChartYMax, needed) : needed;
-  planChartScaleKey = key;
-  return planChartYMax;
-}
-
-// Weekly chart. Re-rendered in place (Chart.js update): after a change of setting the bars move from
-// their previous height instead of growing again from zero, so that what changed can be seen.
-// A click on a bar goes to its week; on a family of a single workout (a threshold workout, the long
-// run...), the workout's detail opens too.
-// A week is over once all its days are past: its bars are lighter and its done figure is drawn
-function planWeekOver(w) {
-  return w.days.every((d) => d.past);
-}
-
-// Bar colour of a week (hex colour + alpha): dimmed in a recovery week (`recovery` alpha), lighter once the week
-// is over (recovery weeks lighter still)
-function planWeekBar(color, w, recovery = "66") {
-  if (planWeekOver(w)) return color + (w.recovery_week ? "38" : "73");
-  return color + (w.recovery_week ? recovery : "");
-}
-
-// Done figure of the weeks that are over: a dot on the value, dotted line from one week to the next (the current
-// week is not drawn: its figure so far would read as a shortfall)
-function planDoneLine(label, values, plan) {
-  return {
-    type: "line", label, data: plan.weeks.map((w, k) => (planWeekOver(w) ? values[k] : null)), spanGaps: false,
-    borderColor: THEME.white, backgroundColor: THEME.white, borderWidth: 1.5, borderDash: [4, 4],
-    pointRadius: 4, pointHoverRadius: 5, pointBorderColor: THEME.surface, pointBorderWidth: 1.5,
-    order: -1, // drawn over the bars (Chart.js draws higher orders first)
-  };
-}
-
-// Trail plan: weekly D+ planned (bars) against done (dots), under the volume chart; hidden without D+ targets
-let planVerticalChart = null;
-
-function planRenderVerticalChart(plan) {
-  const box = document.getElementById("plan-vertical-box");
-  const show = plan.weeks.some((w) => w.vertical && w.vertical.gain_m);
-  box.hidden = !show;
-  if (planVerticalChart) planVerticalChart.destroy();
-  planVerticalChart = null;
-  if (!show) return;
-  const planned = plan.weeks.map((w) => (w.vertical ? w.vertical.gain_m : 0));
-  const done = plan.weeks.map((w) => (w.days.some((d) => d.past) && w.vertical_done ? w.vertical_done.gain_m : null));
-  const top = Math.max(...planned, ...done.map((v) => v || 0), 1);
-  const step = [100, 250, 500, 1000, 2000].find((s) => top / s <= 5) || 2000;
-  planVerticalChart = new Chart(document.getElementById("chart-plan-vertical"), {
-    type: "bar",
-    data: {
-      labels: plan.weeks.map((w) => `W${w.index}`),
-      datasets: [
-        { type: "bar", label: "Planned D+", data: planned,
-          backgroundColor: plan.weeks.map((w) => planWeekBar(planBarColor(), w)) },
-        planDoneLine("Done D+", done, plan),
-      ],
-    },
-    options: chartStyleScales({
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: { mode: "index", callbacks: { label: (item) => `${item.dataset.label}: ${fmtElevation(item.raw)}` } },
-      },
-      scales: {
-        x: { type: "category", ticks: { color: THEME.text }, grid: { color: THEME.grid } },
-        y: { min: 0, max: Math.ceil(top / step) * step, ticks: { color: THEME.text, stepSize: step },
-          grid: { color: THEME.grid }, title: { display: true, text: "m D+", color: THEME.text },
-          afterFit: (axis) => { axis.width = 52; } }, // same axis width as the volume chart: weeks aligned
-      },
-    }),
-  });
-  document.getElementById("plan-vertical-legend").replaceChildren(
-    planLegendItem(planBarColor(), "planned D+"), planLegendItem(THEME.white, "dots = D+ actually climbed (weeks over)", "plan-legend-dots"));
-}
-
-// km of the race(s) a week ends with (not in its planned volume), stacked on its bar
-function planWeekRaceKm(w) {
-  return w.days.flatMap((d) => d.sessions || []).reduce((a, x) => a + (x.kind === "R" && x.race_km ? x.race_km : 0), 0);
-}
-
-function planRenderChart(plan) {
-  const ctx = document.getElementById("chart-plan");
-  planChartPlan = plan;
-  const labels = plan.weeks.map((w) => `W${w.index}`);
-  const stacked = planIntensityDatasets(plan); // plan_intensity.js: bars per intensity
-  const raceKm = plan.weeks.map((w) => planWeekRaceKm(w) || null);
-  const datasets = [
-    ...(stacked || [{
-      type: "bar",
-      label: "Planned running (km)",
-      data: plan.weeks.map((w) => w.planned_km),
-      backgroundColor: plan.weeks.map((w) => planWeekBar(planBarColor(), w)),
-      stack: "km",
-    }]),
-    // the race on top of its week's bar (same stack), neutral grey: dark on a light theme, light on a dark one
-    { type: "bar", label: "Race", data: raceKm, backgroundColor: plan.weeks.map((w) => planWeekBar(THEME.text, w, "")), borderColor: THEME.surface,
-      borderWidth: { top: 1 }, borderSkipped: "start", stack: "km" }, // drawn like the intensity segments
-    { ...planDoneLine("Done (km)", plan.weeks.map((w) => w.done_km), plan), stack: "done" }, // not stacked on the bars
-  ];
-  const same = planChart && planChart.canvas === ctx && planChart.data.datasets.length === datasets.length
-    && planChart.data.datasets.every((d, k) => d.label === datasets[k].label);
-  const yMax = planChartScale(plan, datasets);
-  if (same) {
-    planChart.data.labels = labels;
-    datasets.forEach((d, k) => Object.assign(planChart.data.datasets[k], d));
-    planChart.options.scales.y.max = yMax;
-    planChart.update();
-    return;
-  }
-  if (planChart) planChart.destroy();
-  planChart = new Chart(ctx, {
-    type: "bar",
-    data: { labels, datasets },
-    options: chartStyleScales({
-      responsive: true,
-      maintainAspectRatio: false,
-      onClick: (evt) => planChartClick(evt),
-      onHover: (evt, items) => { evt.native.target.style.cursor = items.length ? "pointer" : ""; },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          mode: "index",
-          filter: (item) => item.raw !== null && item.raw !== 0,
-          callbacks: {
-            title: (items) => {
-              const w = planChartPlan.weeks[items[0].dataIndex];
-              return `W${w.index} · ${w.phase}${w.recovery_week ? " (recovery)" : ""} · ${w.planned_km} km · ${w.planned_time}`;
-            },
-            label: (item) => `${item.dataset.label}: ${planIntensityNum(item.raw)} km`,
-            footer: () => "Click: go to the week",
-          },
-        },
-      },
-      scales: {
-        x: { type: "category", stacked: true, ticks: { color: THEME.text }, grid: { color: THEME.grid } },
-        y: { stacked: true, min: 0, max: yMax, ticks: { color: THEME.text }, grid: { color: THEME.grid },
-          title: { display: true, text: "km", color: THEME.text }, afterFit: (axis) => { axis.width = 52; } }, // fixed width: the plot does not shift
-      },
-    }),
-  });
-}
-
-function planChartClick(evt) {
-  const hit = planChart.getElementsAtEventForMode(evt, "nearest", { intersect: true }, true)[0]
-    || planChart.getElementsAtEventForMode(evt, "index", { intersect: false }, true)[0];
-  if (!hit) return;
-  const plan = planChartPlan;
-  const key = planChart.data.datasets[hit.datasetIndex].key;
-  const mix = plan.meta && plan.meta.intensity;
-  const dates = key && mix && mix.weeks[hit.index] && mix.weeks[hit.index].dates ? mix.weeks[hit.index].dates[key] || [] : [];
-  planGoToWeek(plan.weeks[hit.index], dates.length === 1 ? dates[0] : null, key);
-}
-
-// Opens and scrolls to a week of the plan; `date`: also opens the detail of its workout of the family `key`
-// (endurance: the long run; the others: the quality workout or test race)
-function planGoToWeek(week, date, key) {
-  const box = document.getElementById("plan-weeks");
-  const node = [...box.querySelectorAll("details.plan-week")].find((x) => x.dataset.monday === week.monday);
-  if (!node) return;
-  node.open = true;
-  node.scrollIntoView({ behavior: "smooth", block: "start" });
-  if (!date) return;
-  const day = week.days.find((d) => d.date === date);
-  const kinds = key === "easy" ? ["L"] : ["Q", "T", "L"];
-  const s = day && day.sessions.find((x) => kinds.includes(x.kind));
-  if (s) setTimeout(() => planOpenSessionDetail(s, date), 450); // plan_session.js, after the scroll
-}
-
-function planLegendItem(color, label, extraClass = "") {
-  const item = el("span", `zone-legend-item ${extraClass}`);
-  const swatch = el("i");
-  swatch.style.background = color;
-  if (extraClass === "plan-legend-dots") { // dotted line with a dot, drawn like the series (style.css)
-    swatch.style.background = "";
-    swatch.style.color = color;
-  }
-  item.appendChild(swatch);
-  item.appendChild(document.createTextNode(label));
-  return item;
-}
-
-// Phases of the plan in order with their weeks ("base W1-W4 → build W5-W8 → ..."): consecutive weeks of the same
-// phase make one block (a season plan lists the phases of each preparation)
-function planPhaseBlocks(plan) {
-  const blocks = [];
-  plan.weeks.forEach((w) => {
-    const last = blocks[blocks.length - 1];
-    if (last && last.phase === w.phase) last.to = w.index;
-    else blocks.push({ phase: w.phase, from: w.index, to: w.index });
-  });
-  return blocks.map((b) => `${b.phase} ${b.from === b.to ? `W${b.from}` : `W${b.from}-W${b.to}`}`).join(" → ");
-}
-
-// "Phases: base W1-W4 → ..." on a line of its own (the maintenance hint for a plan without a race)
-function planPhaseLine(plan) {
-  const line = el("span", "plan-phase-blocks");
-  line.append(el("span", "plan-legend-title", "Phases: "), plan.maintenance ? PLAN_MAINTENANCE_HINT : planPhaseBlocks(plan));
-  return line;
-}
-
-function planRenderLegends(plan) {
-  const phases = document.getElementById("plan-phase-legend");
-  phases.replaceChildren(
-    Object.assign(planPhaseLine(plan), { title: plan.maintenance ? ""
-      : Object.entries(PLAN_PHASE_HINTS).map(([p, h]) => `${p}: ${h}`).join("\n") }),
-    ...(planIntensityDatasets(plan)
-      ? Object.values(PLAN_INTENSITY).map((g) => planLegendItem(g.color, g.label))
-      : [planLegendItem(planBarColor(), "planned km")]),
-    ...(plan.weeks.some((w) => planWeekRaceKm(w)) ? [planLegendItem(THEME.text, "race")] : []),
-    el("span", null, "dimmed colours = recovery week"),
-    ...(plan.bike_easy || plan.hours_per_week ? [el("span", null, "bars = running km (the week's time includes cycling and strength)")] : []),
-  );
-}
-
 function planSteps(steps) {
   const ol = el("ol", "wk-steps");
   steps.forEach((b) => {
     const li = el("li");
     if (b.label) li.appendChild(el("span", "wk-step-label", `${b.label}: `));
-    li.appendChild(document.createTextNode(b.text));
+    li.appendChild(document.createTextNode(together(b.text)));
     if (b.note) li.appendChild(el("span", "wk-step-note", ` (${b.note})`));
     ol.appendChild(li);
   });
   return ol;
 }
 
-// Workout in the day column: short tile (type, name, total). A click opens the detail
-// window (plan_session.js): steps, alternatives, export, and for a past day what was done
-// compared with the plan. `date`: day of the workout.
-function planSession(s, date = null) {
-  const kind = PLAN_KIND[s.kind] || PLAN_KIND.E;
-  const hasSteps = Boolean(s.steps && s.steps.length);
-  const box = el("div", `plan-session ${kind.cls}` + (s.extra != null ? " plan-session-extra" : "") + (hasSteps ? " plan-session-open" : ""));
-  const head = el("div", "plan-session-head");
+// Type line of a tile: icon and name (B / C race of the season, Calendar: its priority instead of "Test race", its rule on the tile)
+function planSessionTag(s, kind) {
   const tag = el("span", "plan-session-kind");
-  tag.appendChild(el("span", "plan-session-icon", kind.icon));
-  // B / C race of the season (Calendar): its priority instead of "Test race", its rule on the tile (goals_season.js)
+  tag.appendChild(textIcon(s.kind === "O" ? planSport(s.sport)[2] : kind.icon)); // icons.js
   const label = s.season_race_label || (s.season_race ? `${s.season_race} race` : kind.label);
-  tag.title = label;
-  tag.appendChild(document.createTextNode(label + (s.extra != null ? " · extra" : "")));
-  if (s.season_race) tag.title = s.season_race_label
+  tag.appendChild(document.createTextNode(label + (s.extra != null && s.kind !== "O" ? " · extra" : "")));
+  tag.title = !s.season_race ? label : s.season_race_label
     ? "A race closer than the spacing minimum to the next one: run at controlled effort, like a C race"
-    : `${s.season_race}: ${SEASON_RULES[s.season_race]}`;
-  // four fixed lines, the same on every planned tile: type (colour), title, subtitle (bold), duration
-  // and distance; statuses and chips go on the type line, so the tile never grows
-  const kindRow = el("span", "plan-session-kind-row");
-  kindRow.appendChild(tag);
-  // easy run / long run adapted to perceived effort (app/plan/easy_runs.py)
-  if ((s.kind === "E" || s.kind === "L") && s.adapted) {
-    const chip = el("span", `plan-easy-role is-${s.adapted}`, s.adapted === "fatigue" ? "Lightened" : s.kind === "E" ? "Longer" : "Progression");
-    chip.title = s.adapted === "fatigue" ? "Lightened based on your latest RPE (fatigue)"
-      : s.kind === "E" ? "Lengthened: your latest workouts are well absorbed" : "Slightly longer blocks: your latest workouts are well absorbed";
-    kindRow.appendChild(chip);
-  }
-  head.appendChild(kindRow);
-  const [title, subtitle] = planTitleParts(s.name, s);
-  const t = el("span", "plan-session-title", title);
-  const sub = el("strong", "plan-session-detail", subtitle);
-  t.title = sub.title = s.name;
-  const total = el("span", "wk-total", s.total_text || "\u00a0");
-  total.title = s.total_text || "";
-  head.append(t, sub, total);
-  if (s.gain_m) {
-    const climb = climbRateOf(s.gain_m, s.total_s, s.climb_m_h);
-    const line = el("span", "plan-session-climb", `D+ ${fmtElevation(s.gain_m)}`
-      + (s.descent_m ? ` · D− ${fmtElevation(s.descent_m)}` : "") + (climb ? ` · ${fmtClimbRate(climb.rate)}` : ""));
-    if (climb) line.title = `${climb.label}: ${fmtClimbRate(climb.rate)}`;
-    head.appendChild(line);
-  }
-  box.appendChild(head);
-  if (!hasSteps) return box;
+    : `${s.season_race}: ${SEASON_RULES[s.season_race]}`; // goals_season.js
+  return tag;
+}
+
+// Easy run / long run adapted to perceived effort (app/plan/easy_runs.py)
+function planAdaptedChip(s) {
+  if (!["E", "L"].includes(s.kind) || !s.adapted) return null;
+  const [text, title] = s.adapted === "fatigue" ? ["Lightened", "Lightened based on your latest RPE (fatigue)"]
+    : s.kind === "E" ? ["Longer", "Lengthened: your latest workouts are well absorbed"]
+      : ["Progression", "Slightly longer blocks: your latest workouts are well absorbed"];
+  const chip = el("span", `plan-easy-role is-${s.adapted}`, text);
+  chip.title = title;
+  return chip;
+}
+
+// D+, D− and climbing speed of a tile, or the climbing its strength is worth
+function planClimbLine(s) {
+  if (!s.gain_m) return s.equiv_m ? el("span", "plan-session-climb", `Energy ≈ ${fmtElevation(s.equiv_m)}`) : null;
+  const climb = climbRateOf(s.gain_m, s.total_s, s.climb_m_h);
+  const line = el("span", "plan-session-climb", `D+ ${fmtElevation(s.gain_m)}`
+    + (s.descent_m ? ` · D− ${fmtElevation(s.descent_m)}` : "") + (climb ? ` · ${fmtClimbRate(climb.rate)}` : ""));
+  if (climb) line.title = `${climb.label}: ${fmtClimbRate(climb.rate)}`;
+  return line;
+}
+
+// The tile opens the detail of its workout
+function planSessionOpens(box, s, date) {
   box.tabIndex = 0;
   box.setAttribute("role", "button");
   box.title = (s.description ? `${s.description}
@@ -1494,7 +1052,46 @@ function planSession(s, date = null) {
       open(e);
     }
   });
+}
+
+// Workout in the day column: short tile (type, name, total). A click opens the detail
+// window (plan_session.js): steps, alternatives, export, and for a past day what was done
+// compared with the plan. `date`: day of the workout.
+function planSession(s, date = null) {
+  const kind = PLAN_KIND[s.kind] || PLAN_KIND.E;
+  const hasSteps = Boolean(s.steps && s.steps.length);
+  const box = el("div", `plan-session ${kind.cls}` + (s.extra != null ? " plan-session-extra" : "") + (hasSteps ? " plan-session-open" : ""));
+  const head = el("div", "plan-session-head");
+  // four fixed lines, the same on every planned tile: type (colour), title, subtitle (bold), duration
+  // and distance; statuses and chips go on the type line, so the tile never grows
+  const kindRow = el("span", "plan-session-kind-row");
+  kindRow.append(...[planSessionTag(s, kind), planAdaptedChip(s)].filter(Boolean));
+  const [title, subtitle] = planTitleParts(s.name, s);
+  const t = el("span", "plan-session-title", title);
+  const sub = el("strong", "plan-session-detail", subtitle);
+  t.title = sub.title = s.name;
+  const total = el("span", "wk-total", s.total_text || "\u00a0");
+  total.title = s.total_text || "";
+  head.append(...[kindRow, t, sub, total, planClimbLine(s)].filter(Boolean));
+  box.appendChild(head);
+  if (hasSteps) planSessionOpens(box, s, date);
   return box;
+}
+
+const planCapital = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+
+// Title and subtitle of an easy run or a long run, null for another name
+function planRunTitle(name, s) {
+  if (s.kind === "E" && /^easy run/i.test(name)) {
+    const rest = name.replace(/^easy run\s*/i, "").replace(/^\+\s*/, "+ ");
+    return [rest ? `Easy run ${rest}` : "Easy run", planCapital(PLAN_EASY_ROLE_NAMES[s.role]) || "Base endurance"];
+  }
+  if (s.kind === "L" && /long run/i.test(name)) {
+    const progressive = /^progressive/i.test(name);
+    const rest = name.replace(/^(progressive\s+)?long run\s+[\d.,]+\s*km/i, "").replace(/^[\s:,]+/, "").replace(/^including\s+/i, "");
+    return ["Long run", planCapital(rest) || (progressive ? "Progressive" : "Steady")];
+  }
+  return null;
 }
 
 // Title and subtitle of a planned tile; the subtitle is never empty:
@@ -1502,29 +1099,22 @@ function planSession(s, date = null) {
 // easy run "Easy run" / "Assimilation · RPE 1-2"; long run "Long run" / "Steady", "Progressive",
 // "2 × 3 km VT1", "Brisk finish 3 km"; strength "Leg strength" / "Gym".
 function planTitleParts(name, s = {}) {
-  const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+  if (s.kind === "O") return [name, s.extra != null ? "This week only" : "Every week"];
   const fallback = s.category || (PLAN_KIND[s.kind] || {}).label || "";
-  if (s.kind === "E" && /^easy run/i.test(name)) {
-    const rest = name.replace(/^easy run\s*/i, "").replace(/^\+\s*/, "+ ");
-    return [rest ? `Easy run ${rest}` : "Easy run", cap(PLAN_EASY_ROLE_NAMES[s.role]) || "Base endurance"];
-  }
-  if (s.kind === "L" && /long run/i.test(name)) {
-    const progressive = /^progressive/i.test(name);
-    const rest = name.replace(/^(progressive\s+)?long run\s+[\d.,]+\s*km/i, "").replace(/^[\s:,]+/, "").replace(/^including\s+/i, "");
-    return ["Long run", cap(rest) || (progressive ? "Progressive" : "Steady")];
-  }
+  const run = planRunTitle(name, s);
+  if (run) return run;
   const colon = name.indexOf(": ");
-  if (colon > 0) return [name.slice(0, colon), cap(name.slice(colon + 2))];
+  if (colon > 0) return [name.slice(0, colon), planCapital(name.slice(colon + 2))];
   const reps = name.search(/\d+(?:[.,]\d+)?\s*×/);
   if (reps === 0) {
     if (/^[^(]*×\s*\(/.test(name)) return [fallback || name, name]; // "6 × (3' at X / 1' at Y)": several paces
     const at = name.match(/^(.*?)\s+at\s+([^(]+?)\s*(\(.*\))?$/);
-    if (at) return [cap(at[2]), at[1] + (at[3] ? ` ${at[3]}` : "")];
+    if (at) return [planCapital(at[2]), at[1] + (at[3] ? ` ${at[3]}` : "")];
     return [fallback || name, name];
   }
   if (reps > 0) return [name.slice(0, reps).replace(/[\s,—–-]+$/, ""), name.slice(reps)];
   const paren = name.match(/^(.+?)\s*\((.+)\)$/);
-  if (paren) return [paren[1], cap(paren[2])];
+  if (paren) return [paren[1], planCapital(paren[2])];
   return [name, fallback && fallback !== name ? fallback : "\u00a0"];
 }
 
@@ -1561,9 +1151,13 @@ function planTrackingParts(s, t) {
   const mark = t.status === "done" ? "✓" : "½";
   const delta = `${sign(t.delta_pct)}${Math.abs(t.delta_pct)} %`;
   const p = t.at_pace;
+  // trail: judged on its km or on its km-effort, whichever is the closest to the plan (app/plan/tracking.py)
+  const e = t.km_effort;
+  const km = `${t.done_km} / ${t.planned_km} km`;
+  const effort = e && `${e.done} / ${e.planned} km-effort`;
   const parts = p
     ? [`${mark} ${p.done_km}/${p.planned_km} km at pace`, `${t.done_km} km`]
-    : [`${mark} ${t.done_km} / ${t.planned_km} km (${delta})`];
+    : [`${mark} ${e && e.judged ? effort : km} (${delta})`, ...(e ? [e.judged ? km : effort] : [])];
   // road week: a run with more than 200 m of D+ counts in km-effort (distance + 1 km per 100 m of D+)
   if (t.effort) parts.push(`${fmtKm(t.effort.distance_km)} + D+ ${fmtElevation(t.effort.gain_m)} as km-effort`);
   if (s.kind === "Q" && t.pace_delta_s != null) parts.push(`pace ${sign(t.pace_delta_s)}${Math.abs(t.pace_delta_s)} s/km`);
@@ -1578,11 +1172,11 @@ function planTrackingParts(s, t) {
   });
   if (t.moved_days) parts.push(t.moved_days < 0 ? "a day early" : "a day late");
   const what = p ? "of the planned km at pace (reps at the planned pace or faster; a slightly slow rep counts in part, nothing beyond 5 % slower; warm-up, recoveries and cool-down not counted)"
-    : "of the planned distance";
+    : e ? "of the planned km or km-effort (km + D+ / 100)" : "of the planned distance";
   const more = parts.slice(1);
   if (p) more.push(`km at pace ${delta} vs plan`, `total ${t.done_km} / ${t.planned_km} km`);
-  const effort = t.effort && !p ? " Km-effort: the distance plus 1 km per 100 m of D+ beyond 200 m of D+." : "";
-  const why = (t.status === "done" ? `Done: at least 75 % ${what}.` : `Partial: between 25 % and 75 % ${what}.`) + effort;
+  const climb = t.effort && !p ? " Km-effort: the distance plus 1 km per 100 m of D+ beyond 200 m of D+." : "";
+  const why = (t.status === "done" ? `Done: at least 75 % ${what}.` : `Partial: between 25 % and 75 % ${what}.`) + climb;
   return { summary: parts[0], more, why };
 }
 
@@ -1595,95 +1189,106 @@ function planTrackingLine(s, t) {
   return line;
 }
 
-// Tags of a week row: recovery, trail (big descent, trips), season (double peak, B race dose), own intensity,
-// interruption (cross-training, return ramp), race week, current week, adherence, number of workouts, warnings.
-function planWeekTags(w, plan, current) {
-  const tags = el("span", "plan-week-tags");
-  const forcedRec = (plan.recovery_weeks || {})[w.monday];
-  if (w.recovery_week) tags.appendChild(el("span", "wk-tag wk-tag-muted", forcedRec ? "recovery (moved)" : "recovery"));
-  if (w.vertical && w.vertical.big_descent) {
-    const tag = el("span", "wk-tag", "big descent");
-    tag.title = `Trail: one outing this week comes down about ${w.vertical.descent_m} m (descent schedule: primer 10-12 weeks out, then every 3 weeks, none in the last 2-3 weeks)`;
-    tags.appendChild(tag);
-  }
+function planWeekTag(text, title = "", cls = "") {
+  const tag = el("span", cls ? `wk-tag ${cls}` : "wk-tag", text);
+  if (title) tag.title = title;
+  return tag;
+}
+
+// Big descent, and D+ that the runs of the week lack
+function planVerticalTags(w) {
   const v = w.vertical;
-  if (v && v.coverage < PLAN_DPLUS_OK && v.gain_m > v.placed_m && ["build", "specific"].includes(w.phase) && !w.recovery_week && !w.race_week) {
+  if (!v) return [];
+  const tags = [];
+  if (v.big_descent) {
+    tags.push(planWeekTag("big descent", `Trail: one outing this week comes down about ${v.descent_m} m (descent schedule: primer 10-12 weeks out, then every 3 weeks, none in the last 2-3 weeks)`));
+  }
+  const planned = w.dplus && w.dplus.planned;
+  const lacking = planned ? planned.missing_m : v.gain_m - v.placed_m;
+  if (v.coverage < PLAN_DPLUS_OK && lacking >= 10 && ["build", "specific"].includes(w.phase) && !w.recovery_week && !w.race_week) {
     const added = w.days.flatMap((d) => d.sessions).filter((s) => s.climb || s.id === "climbing-circuit")
-      .map((s) => (s.climb ? "a climbing session" : "the climbing circuit"));
-    const tag = el("span", "wk-tag wk-tag-warn", `D+ −${fmtElevation(v.gain_m - v.placed_m)}`);
-    tag.title = `${fmtElevation(v.gain_m)} asked, ${fmtElevation(v.placed_m)} placed with your terrain.`
-      + (added.length ? ` The plan added ${added.join(" and ")}.` : "");
-    tags.appendChild(tag);
-  }
-  (w.trips || []).forEach((t) => { // mountain trip of the terrain profile (Calendar tab)
-    const tag = el("span", t.shock ? "wk-tag" : "wk-tag wk-tag-muted", t.shock ? "shock weekend" : "mountain trip");
-    tag.title = `${t.place}, ${t.days} day${t.days > 1 ? "s" : ""}: ${t.shock
-      ? "shock weekend (long days at low intensity; no quality the day before, rest the day after)"
-      : t.reason}`;
-    tags.appendChild(tag);
-  });
-  if ((w.season_races || []).some((r) => r.endsWith("(A)"))) { // earlier A race of a double peak
-    const tag = el("span", "wk-tag", "double peak");
-    tag.title = "Earlier A race sharing the block with the plan's race: short taper (week at about 65 %), nothing hard in the 72 h before, then a recovery week and the build resumes";
-    tags.appendChild(tag);
-  }
-  if ((w.season_doses || []).length) { // maintenance dose of a B race of the other family (road / trail)
-    const tag = el("span", "wk-tag wk-tag-muted", "B race dose");
-    tag.title = w.season_doses.join("\n");
-    tags.appendChild(tag);
-  }
-  const ownAdjust = (plan.week_adjust || {})[w.monday];
-  if (ownAdjust !== undefined) {
-    const t = el("span", "wk-tag wk-tag-muted", `intensity ${ownAdjust > 0 ? "+" : ""}${ownAdjust}`);
-    t.title = "Intensity specific to this week (Edit mode), instead of the plan's.";
-    tags.appendChild(t);
-  }
-  if (w.cross_training) { // interruption: cross-training instead of runs, in the metabolic and vertical channels
-    const ct = w.cross_training;
-    const tag = el("span", "wk-tag wk-tag-muted", "cross-training");
-    tag.title = `Interruption: ${fmtDuration(ct.minutes * 60)} of cross-training in ${ct.sessions} session${ct.sessions > 1 ? "s" : ""}`
-      + (ct.gain_m ? `, ${fmtElevation(ct.gain_m)} D+ from the climbing modes` : "")
-      + ". It counts in the planned time and hours, and the D+ in the vertical channel.";
-    tags.appendChild(tag);
-  }
-  if (w.return_ramp) tags.appendChild(el("span", "wk-tag wk-tag-muted", `return ${Math.round(w.return_ramp * 100)} %`));
-  if (w.race_week) tags.appendChild(el("span", "wk-tag", "race week"));
-  if (current) tags.appendChild(el("span", "wk-tag", "this week"));
-  const adh = w.adherence;
-  if (adh && adh.count) {
-    const tag = el("span", "wk-tag wk-tag-muted", `${adh.done}/${adh.count} done · ${adh.km_pct} % km`);
-    tag.title = planAdherenceTitle(adh);
-    tags.appendChild(tag);
-  }
-  if (w.runs && w.runs !== plan.runs_per_week && !w.race_week) tags.appendChild(el("span", "wk-tag wk-tag-muted", `${w.runs} workouts`));
-  if ((w.warnings || []).length) {
-    const warn = el("span", "wk-tag wk-tag-warn", `⚠ ${w.warnings.length}`);
-    warn.title = w.warnings.join("\n");
-    tags.appendChild(warn);
+      .map((s) => (s.climb ? "a climbing session" : `the climbing circuit${s.equiv_m ? ` (energy ≈ ${fmtElevation(s.equiv_m)})` : ""}`));
+    tags.push(planWeekTag(`D+ −${fmtElevation(lacking)}`,
+      `${fmtElevation(v.gain_m)} asked${planned ? `: ${planDplusText(planned)}` : `, ${fmtElevation(v.placed_m)} placed with your terrain`}.`
+      + (added.length ? ` The plan added ${added.join(" and ")}.` : ""), "wk-tag-warn"));
   }
   return tags;
 }
 
-// Total of a week row (planned time and km, D+ of a trail week, done so far) with its tooltip.
+// Mountain trips of the terrain profile (Tuning tab), earlier A race, dose of a B race
+function planSeasonTags(w) {
+  const tags = (w.trips || []).map((t) => planWeekTag(t.shock ? "shock weekend" : "mountain trip",
+    `${t.place}, ${t.days} day${t.days > 1 ? "s" : ""}: ${t.shock
+      ? "shock weekend (long days at low intensity; no quality the day before, rest the day after)"
+      : t.reason}`, t.shock ? "" : "wk-tag-muted"));
+  if ((w.season_races || []).some((r) => r.endsWith("(A)"))) { // earlier A race of a double peak
+    tags.push(planWeekTag("double peak", "Earlier A race sharing the block with the plan's race: short taper (week at about 65 %), nothing hard in the 72 h before, then a recovery week and the build resumes"));
+  }
+  // maintenance dose of a B race of the other family (road / trail)
+  if ((w.season_doses || []).length) tags.push(planWeekTag("B race dose", w.season_doses.join("\n"), "wk-tag-muted"));
+  return tags;
+}
+
+// Interruption: cross-training instead of runs, in the metabolic and vertical channels
+function planCrossTag(ct) {
+  return planWeekTag("cross-training", `Interruption: ${fmtDuration(ct.minutes * 60)} of cross-training in ${ct.sessions} session${ct.sessions > 1 ? "s" : ""}`
+    + (ct.gain_m ? `, ${fmtElevation(ct.gain_m)} D+ from the climbing modes` : "")
+    + ". It counts in the planned time and hours, and the D+ in the vertical channel.", "wk-tag-muted");
+}
+
+// Runs done against planned, number of workouts of its own, warnings
+function planFollowTags(w, plan) {
+  const tags = [];
+  const adh = w.adherence;
+  if (adh && adh.count) tags.push(planWeekTag(`${adh.done}/${adh.count} done · ${adh.km_pct} % km`, planAdherenceTitle(adh), "wk-tag-muted"));
+  if (w.runs && w.runs !== plan.runs_per_week && !w.race_week) tags.push(planWeekTag(`${w.runs} workouts`, "", "wk-tag-muted"));
+  if ((w.warnings || []).length) tags.push(planWeekTag(`⚠ ${w.warnings.length}`, w.warnings.join("\n"), "wk-tag-warn"));
+  return tags;
+}
+
+// Tags of a week row: recovery, trail (big descent, trips), season (double peak, B race dose), own intensity,
+// interruption (cross-training, return ramp), race week, current week, adherence, number of workouts, warnings.
+function planWeekTags(w, plan, current) {
+  const tags = el("span", "plan-week-tags");
+  if (w.recovery_week) tags.append(planWeekTag((plan.recovery_weeks || {})[w.monday] ? "recovery (moved)" : "recovery", "", "wk-tag-muted"));
+  tags.append(...planVerticalTags(w), ...planSeasonTags(w));
+  const ownAdjust = (plan.week_adjust || {})[w.monday];
+  if (ownAdjust !== undefined) {
+    tags.append(planWeekTag(`intensity ${ownAdjust > 0 ? "+" : ""}${ownAdjust}`, "Intensity specific to this week (Edit mode), instead of the plan's.", "wk-tag-muted"));
+  }
+  if (w.cross_training) tags.append(planCrossTag(w.cross_training));
+  if (w.return_ramp) tags.append(planWeekTag(`return ${Math.round(w.return_ramp * 100)} %`, "", "wk-tag-muted"));
+  if (w.race_week) tags.append(planWeekTag("race week"));
+  if (current) tags.append(planWeekTag("this week"));
+  tags.append(...planFollowTags(w, plan));
+  return tags;
+}
+
+// "77 km-effort (63 km + 1,400 m D+)" of a trail week, "52 km" on the road
+function planVolumeText(w) {
+  if (w.planned_effort_km == null) return `${w.planned_km} km`;
+  const runs = w.days.flatMap((d) => d.sessions || []).filter((s) => s.kind !== "X"); // no cross-training: not run
+  const gain = runs.reduce((a, s) => a + (s.gain_m || 0), 0);
+  return `${w.planned_effort_km} km-effort (${w.planned_km} km${gain ? ` + ${fmtElevation(gain)} D+` : ""})`;
+}
+
+// Total of a week row (volume, D+ target of a trail week, time, done so far) with its tooltip.
 function planWeekTotal(w) {
+  const trail = w.planned_effort_km != null;
   const vd = w.vertical_done; // trail: D+ / D- done this week (V2-3.8)
-  const climbed = (gain, loss) => (gain != null ? ` · D+ ${fmtElevation(gain)}` : "")
-    + (loss != null && gain != null ? ` · D− ${fmtElevation(loss)}` : "");
-  const done = w.days.some((d) => d.past)
-    ? ` · done ${w.done_km} km${vd ? climbed(vd.gain_m, vd.descent_m) : ""}` : "";
-  // trail: the volume is set in hours (V2-3.2), km follow
+  const climbed = vd && vd.gain_m ? ` + ${fmtElevation(vd.gain_m)} D+` : "";
+  const run = trail ? `${w.done_effort_km} km-effort (${w.done_km} km${climbed})` : `${w.done_km} km`;
+  const done = w.days.some((d) => d.past) ? ` · done ${run}` : "";
   // race week: the race is not in the planned volume; its distance is shown beside it
   const race = w.days.flatMap((d) => d.sessions || []).find((x) => x.kind === "R" && x.race_km);
   const raceText = race ? ` + race ${fmtKm(race.race_km)}` : "";
-  const total = w.planned_hours != null
-    ? `≈ ${w.planned_time} running · ${w.planned_km} km${raceText}`
-      + `${w.vertical && w.vertical.gain_m ? climbed(w.vertical.gain_m, w.vertical.descent_m) : ""}${done}`
-    : `${w.planned_km} km running${raceText} · ≈ ${w.planned_time}${done}`;
-  const tot = el("span", "wk-total", total);
-  if (w.planned_hours != null) tot.title = "Trail: the week's volume is set in hours, the km follow at your easy pace"
-    + (w.vertical ? `; D+ target ${fmtElevation(w.vertical.gain_m)}, D- ${fmtElevation(w.vertical.descent_m)}` : "")
-    + (w.vertical && w.vertical.placed_m != null
-      ? `; placed with your terrain ${fmtElevation(w.vertical.placed_m)} (${Math.round(w.vertical.coverage * 100)} %)` : "");
+  const v = w.vertical;
+  const target = v && v.gain_m ? ` · D+ target ${fmtElevation(v.gain_m)}` : "";
+  const tot = el("span", "wk-total", `${planVolumeText(w)}${trail ? "" : " running"}${raceText} · ≈ ${w.planned_time}${target}${done}`);
+  if (trail) tot.title = ["1 km-effort = 1 km, or 100 m of D+ in a workout. The time is an estimate at your easy effort.",
+    v && v.gain_m ? `Target of the week, all runs: D+ ${fmtElevation(v.gain_m)}, D− ${fmtElevation(v.descent_m)}.` : null,
+    v && v.placed_m != null ? `Placed with your terrain, easy runs included: ${fmtElevation(v.placed_m)} (${Math.round(v.coverage * 100)} %).` : null,
+    vd && vd.descent_m != null ? `D− run: ${fmtElevation(vd.descent_m)}.` : null].filter(Boolean).join("\n");
   return tot;
 }
 
@@ -1768,6 +1373,8 @@ function planRenderWeeks(data) {
     week.dataset.monday = w.monday;
     week.appendChild(planWeekSummary(w, plan, current));
 
+    const split = planDplusSplit(w);
+    if (split) week.appendChild(split);
     const grid = el("div", "plan-days");
     w.days.forEach((d) => grid.appendChild(planDayCell(d, data)));
     week.appendChild(grid);
@@ -1817,8 +1424,9 @@ function planRenderTuningLinks(data) {
   lead.title = data.saved ? "Rules this plan was computed with. After a change in Tuning: Update › Tuning." : "Rules this plan is computed with, set in the Tuning tab.";
   box.appendChild(lead);
   planTuningTargets(data.plan).forEach(([label, anchor, what]) => {
-    const b = el("button", "plan-tuning-link", label);
+    const b = el("button", "plan-tuning-link");
     b.type = "button";
+    b.append(textIcon(tnAnchorIcon(anchor)), label); // tuning.js
     b.title = `${what}. Opens Tuning.`;
     b.addEventListener("click", () => openTab("tuning", anchor, data.plan.maintenance ? "maintenance" : ["5k", "10k", "half", "marathon"].find((g) => g === data.plan.goal)));
     if (data.plan.maintenance && label === "Quality workouts") b.append(el("span", null, planTypeLabels(data.plan.maintenance_types)));

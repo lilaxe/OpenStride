@@ -29,13 +29,12 @@ from datetime import date, timedelta
 from app.plan import feedback as fb
 from app.plan import long_runs as lr
 from app.plan import sessions as ss
+from app.plan.effort import retotal
 from app.plan.intensity import session_km
 from app.workouts.intensities import pace_overrides
 from app.workouts.render import RacePace
 
 ROLES = ("recovery", "assimilation", "development", "strides")
-ROLE_LABELS = {"recovery": "Recovery", "assimilation": "Assimilation",
-               "development": "Aerobic development", "strides": "Stride maintenance"}
 # share of the remaining volume of an easy run, relative (a development easy run carries more)
 ROLE_WEIGHTS = {"recovery": 0.6, "assimilation": 1.0, "strides": 1.0, "development": 1.4}
 # Shortest easy run worth running, in minutes (at the athlete's easy pace): below
@@ -117,6 +116,27 @@ def _place(s: dict) -> str:
     return PLACE_LABELS.get(s["kind"]) or f"\"{s.get('name', 'the workout')}\""
 
 
+def _role(prev: dict | None, nxt: dict | None, light_week: bool, light_prev: bool, load_share: float) -> dict:
+    """Function of an easy run between the hard workouts `prev` (the day before) and `nxt` (the day after).
+    `light_prev`: `prev` is a light quality workout; `load_share`: its load compared with the hardest of the week."""
+    cut = NEXT_HARD_CUT if nxt else 0.0
+    after_txt = f" and before {_place(nxt)}" if nxt else ""
+    if prev and prev["kind"] in RECOVERY_AFTER:
+        return {"role": "recovery", "factor": RECOVERY_FACTOR - cut, "context": f"Recovery after {_place(prev)}{after_txt}"}
+    if prev and not light_prev:
+        # day after quality: the hardest of the week -> the shortest
+        lo, hi = ASSIM_AFTER_FACTOR
+        return {"role": "assimilation", "factor": hi - (hi - lo) * load_share - cut, "after_quality": True,
+                "context": f"Assimilation after {_place(prev)}{after_txt}"}
+    if nxt and nxt["kind"] in QUALITY_KINDS:
+        return {"role": "assimilation", "factor": None, "context": f"Day before {_place(nxt)}"}
+    if light_week:
+        return {"role": "assimilation", "factor": None, "context": "Recovery week"}
+    return {"role": "development", "factor": None,
+            "context": f"Aerobic development, after a light workout ({_place(prev)})" if prev
+            else "Aerobic development, away from quality workouts"}
+
+
 def assign_roles(easy_days: list[int], sessions_by_day: dict[int, list[dict]], light_week: bool,
                  strides: bool, vdot: float, goal: str | None) -> dict[int, dict]:
     """Function of each easy run of the week: {day: {"role", "factor" (fixed duration, × minimum, or
@@ -132,35 +152,13 @@ def assign_roles(easy_days: list[int], sessions_by_day: dict[int, list[dict]], l
         """Light quality workout on `day` (several in the week, this one at most LIGHT_QUALITY_SHARE of the hardest)."""
         return len(q_loads) > 1 and day in q_loads and top_q > 0 and q_loads[day] <= LIGHT_QUALITY_SHARE * top_q
 
-    out = {}
-    for d in easy_days:
-        prev, nxt = hard.get(d - 1), hard.get(d + 1)
-        cut = NEXT_HARD_CUT if nxt else 0.0
-        after_txt = f" and before {_place(nxt)}" if nxt else ""
-        if prev and prev["kind"] in RECOVERY_AFTER:
-            out[d] = {"role": "recovery", "factor": RECOVERY_FACTOR - cut,
-                      "context": f"Recovery after {_place(prev)}{after_txt}"}
-        elif prev and not light(d - 1):
-            # day after quality: the hardest of the week -> the shortest
-            r = q_loads.get(d - 1, top_q) / top_q if top_q else 1.0
-            lo, hi = ASSIM_AFTER_FACTOR
-            out[d] = {"role": "assimilation", "factor": hi - (hi - lo) * r - cut, "after_quality": True,
-                      "context": f"Assimilation after {_place(prev)}{after_txt}"}
-        elif nxt and nxt["kind"] in QUALITY_KINDS:
-            out[d] = {"role": "assimilation", "factor": None, "context": f"Day before {_place(nxt)}"}
-        elif light_week:
-            out[d] = {"role": "assimilation", "factor": None, "context": "Recovery week"}
-        elif prev:
-            out[d] = {"role": "development", "factor": None,
-                      "context": f"Aerobic development, after a light workout ({_place(prev)})"}
-        else:
-            out[d] = {"role": "development", "factor": None,
-                      "context": "Aerobic development, away from quality workouts"}
+    out = {d: _role(hard.get(d - 1), hard.get(d + 1), light_week, light(d - 1),
+                    q_loads.get(d - 1, top_q) / top_q if top_q else 1.0) for d in easy_days}
     if strides:
-        eve = [d for d, x in out.items() if x["role"] == "assimilation" and x["factor"] is None
-               and (h := hard.get(d + 1)) and h["kind"] in QUALITY_KINDS]
+        eve = next((x for d, x in out.items() if x["role"] == "assimilation" and x["factor"] is None
+                    and (h := hard.get(d + 1)) and h["kind"] in QUALITY_KINDS), None)
         if eve:
-            out[eve[0]]["role"] = "strides"
+            eve["role"] = "strides"
     return out
 
 
@@ -301,14 +299,16 @@ def adapt_upcoming(plan: dict, today: date, min_minutes: int = 25) -> dict:
                 state["changed"].append(day["date"])
                 touched = True
         if touched:
-            week.update(ss.week_totals([d["sessions"] for d in week["days"]]))
+            retotal(week)
     return state
 
 
 def _adapted_long(plan: dict, week: dict, s: dict, state: dict) -> dict | None:
     """Long run adapted to perceived effort, same distance: accumulated fatigue -> entirely easy;
     RPE too high -> intense part halved (removed if too short); workouts well
-    absorbed -> varied formats slightly longer (race pace unchanged). None: unchanged."""
+    absorbed -> varied formats slightly longer (race pace unchanged). None: unchanged (a trail one is already easy)."""
+    if s.get("trail_hours"):
+        return None
     run = lr.LongRun(**s["long_spec"])
     if run.variant == "test" or (run.variant == "easy" and not (state["state"] == "fatigue" and state["severe"])):
         return None

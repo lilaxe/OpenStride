@@ -266,12 +266,6 @@ button.range-reset:hover {
   margin-bottom: 12px;
 }
 
-.card-sub {
-  margin: 4px 0 0;
-  font-size: var(--fs-sm);
-  color: var(--text-faint);
-}
-
 .card-foot {
   display: flex;
   justify-content: space-between;
@@ -457,6 +451,8 @@ button.range-reset:hover {
 /* ---------- Latest activities ---------- */
 
 .link-btn {
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -475,10 +471,14 @@ button.range-reset:hover {
   text-underline-offset: 3px;
 }
 
+.recent-card {
+  container-type: inline-size;
+}
+
 .recent-table-head,
 .recent-list li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 62px 58px 12px;
+  grid-template-columns: minmax(0, 1fr) 62px 58px 20px;
   align-items: center;
   gap: 12px;
 }
@@ -558,9 +558,6 @@ button.range-reset:hover {
 
 .recent-meta {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: var(--fs-xs);
   color: var(--text-faint);
 }
@@ -575,9 +572,72 @@ button.range-reset:hover {
   color: var(--text-muted);
 }
 
-.recent-chevron {
-  color: var(--text-faint);
-  font-size: 16px;
+/* narrow card (window of about 1200 px): room for the name, the weather under the distance */
+@container (max-width: 340px) {
+  .recent-table-head,
+  .recent-list li {
+    grid-template-columns: minmax(0, 1fr) 62px 20px;
+    row-gap: 2px;
+  }
+
+  .recent-table-head span:nth-child(3),
+  .recent-weather.is-none {
+    display: none;
+  }
+
+  .recent-activity,
+  .recent-open,
+  .recent-dist:has(+ .is-none) {
+    grid-row: 1 / 3;
+  }
+
+  .recent-dist {
+    align-self: end;
+  }
+
+  .recent-dist:has(+ .is-none) {
+    align-self: center;
+  }
+
+  .recent-weather {
+    grid-area: 2 / 2;
+    align-self: start;
+    font-size: var(--fs-xs);
+  }
+
+  .recent-open {
+    grid-column: 3;
+  }
+}
+
+/* detail of the activity; the rest of its row shows its track */
+.recent-open {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 -4px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+}
+
+.recent-open svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.recent-open:hover {
+  background: rgba(var(--ink-rgb), 0.08);
+  box-shadow: none;
+  color: var(--text);
 }
 
 /* Card of the clicked outing (chart, map or list) */
@@ -705,16 +765,16 @@ button.range-reset:hover {
 }
 
 .map-expand-btn .ico-close,
-.map-card.map-expanded .map-expand-btn .ico-open {
+.is-enlarged .map-expand-btn .ico-open {
   display: none;
 }
 
-.map-card.map-expanded .map-expand-btn .ico-close {
+.is-enlarged .map-expand-btn .ico-close {
   display: inline;
 }
 
-/* enlarged map (dashboard.js, mapSetExpanded): the card covers the page, the sidebar stays visible */
-.map-card.map-expanded {
+/* enlarged map or chat (ui_states.js, setEnlarged): the card covers the page, the sidebar stays visible */
+:is(.map-card, .coach-tile).is-enlarged {
   position: fixed;
   top: 16px;
   right: 16px;
@@ -726,40 +786,227 @@ button.range-reset:hover {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
 }
 
-.map-card.map-expanded .map-wrap {
+.map-card.is-enlarged .map-wrap {
   min-height: 0;
 }
 
 @media (max-width: 999px) {
   /* no sidebar: tabs in a floating bar at the bottom, kept clear */
-  .map-card.map-expanded {
+  :is(.map-card, .coach-tile).is-enlarged {
     left: 16px;
     bottom: 88px;
   }
 }
 
+/* --- controls on the maps: panels of the application (font, colours of the theme, corners), 12 px from the edge --- */
+
+.map-box-3d.maplibregl-map {
+  font-family: inherit;
+}
+
+.map-box-3d :is(.maplibregl-ctrl-top-left, .maplibregl-ctrl-bottom-left) > .maplibregl-ctrl {
+  margin-left: 12px;
+}
+
+.map-box-3d :is(.maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-right) > .maplibregl-ctrl {
+  margin-right: 12px;
+}
+
+.map-box-3d :is(.maplibregl-ctrl-top-left, .maplibregl-ctrl-top-right) > .maplibregl-ctrl {
+  margin-top: 8px;
+}
+
+.map-box-3d :is(.maplibregl-ctrl-top-left, .maplibregl-ctrl-top-right) > .maplibregl-ctrl:first-child {
+  margin-top: 12px;
+}
+
+.map-box-3d :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) > .maplibregl-ctrl {
+  margin-bottom: 8px;
+}
+
+.map-box-3d :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) > .maplibregl-ctrl:last-child {
+  margin-bottom: 12px;
+}
+
+.map-box-3d :is(.maplibregl-ctrl-group, .map3d-base):not(:empty) {
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: var(--popover-solid);
+  color: var(--text);
+  box-shadow: 0 2px 10px rgba(var(--shadow-rgb), 0.2);
+}
+
 .map-box-3d .maplibregl-ctrl.map3d-base select {
-  padding: 5px 8px;
+  height: 28px;
+  padding: 0 12px;
+  vertical-align: top;
   border: 0;
-  border-radius: 4px;
-  background: #ffffff;
-  color: #1d2421;
-  font: inherit;
-  font-size: 12px;
+  border-radius: 9px;
+  background-color: transparent;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.map-box-3d .map3d-base {
-  border-radius: 4px;
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
+.map-box-3d .map3d-hint {
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: var(--popover-solid);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 16px;
 }
 
-.map-box-3d .map3d-hint {
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.78);
-  color: #333;
-  font-size: 11px;
+/* buttons one above the other: zoom, lock, whole track */
+.map-box-3d .maplibregl-ctrl-group button {
+  border-radius: 0;
+  color: inherit;
+}
+
+.map-box-3d .maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--card-border);
+}
+
+.map-box-3d .maplibregl-ctrl-group button:first-child {
+  border-radius: 9px 9px 0 0;
+}
+
+.map-box-3d .maplibregl-ctrl-group button:last-child {
+  border-radius: 0 0 9px 9px;
+}
+
+.map-box-3d .maplibregl-ctrl-group button:only-child {
+  border-radius: 9px;
+}
+
+.map-box-3d .maplibregl-ctrl-group button:not(:disabled, .active):hover {
+  background: rgba(var(--ink-rgb), 0.07);
+}
+
+/* signs of MapLibre, redrawn in the line and the colour of the application's icons */
+.map-box-3d.maplibregl-map .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  border-radius: inherit;
+  background: currentColor;
+  -webkit-mask: var(--sign) center / 18px no-repeat;
+  mask: var(--sign) center / 18px no-repeat;
+}
+
+.map-box-3d .maplibregl-ctrl-zoom-in {
+  --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+}
+
+.map-box-3d .maplibregl-ctrl-zoom-out {
+  --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+}
+
+.map-box-3d .maplibregl-ctrl-compass {
+  --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l4 8H8z' fill='%23000'/%3E%3Cpath d='M12 21l4-8H8z' opacity='0.4'/%3E%3C/svg%3E");
+}
+
+/* pad: turn, tilt, height */
+.map-box-3d .map3d-pad {
+  display: grid;
+  grid-template-columns: auto 29px 29px;
+  font-size: var(--fs-xs);
+  user-select: none;
+}
+
+.map-box-3d .map3d-pad[hidden] {
+  display: none;
+}
+
+.map3d-pad span:not(.text-ico) {
+  align-self: center;
+  padding: 0 8px 0 10px;
+}
+
+.map3d-pad button {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 27px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--card-border);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.map3d-pad button:nth-child(3) {
+  border-radius: 0 9px 0 0;
+}
+
+.map3d-pad button:last-child {
+  border-radius: 0 0 9px;
+}
+
+.map3d-pad button:hover {
+  background: rgba(var(--ink-rgb), 0.07);
+}
+
+.map3d-pad button:active {
+  background: rgba(var(--ink-rgb), 0.16);
+}
+
+.map3d-overlays {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 8px 10px;
+  font-size: var(--fs-sm);
+  line-height: 16px;
+}
+
+.map3d-overlays label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.map3d-overlays input {
+  margin: 0;
+}
+
+/* lock, whole track: a group of buttons like the zoom, above it */
+.map3d-tools button {
+  font-size: 14px;
+}
+
+.map-box-3d .map3d-tools button.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.map3d-tools button:disabled .text-ico {
+  opacity: 0.35;
+}
+
+/* credits and scale */
+.map-box-3d .maplibregl-ctrl-attrib.maplibregl-compact {
+  background: var(--popover-solid);
+  color: var(--text-muted);
+}
+
+.map-box-3d .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+.map-box-3d.maplibregl-map .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button {
+  --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 11v5M12 8v.1'/%3E%3C/svg%3E");
+  background: var(--text);
+  -webkit-mask: var(--sign) center / 20px no-repeat;
+  mask: var(--sign) center / 20px no-repeat;
+}
+
+.map-box-3d .maplibregl-ctrl-scale {
+  border-color: var(--text-muted);
+  border-radius: 0 0 3px 3px;
+  background: var(--popover-solid);
+  color: var(--text);
 }
 
 .map-box-3d.map3d-rotating,
@@ -804,12 +1051,11 @@ button.range-reset:hover {
   }
 }
 
-/* card of the selected activity: double-click = detail (activity_detail.js).
-   Fixed minimum height, also when empty: the list below must not move between two clicks */
+/* card of the selected activity. Fixed minimum height: the list below must not move between two clicks (a double-click
+   opens the detail too) */
 .activity-focus {
   box-sizing: border-box;
   min-height: 96px;
-  cursor: pointer;
   user-select: none;
 }
 

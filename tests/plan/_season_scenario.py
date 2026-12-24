@@ -18,7 +18,7 @@ def _weeks(plan: dict) -> list:
 
 def run() -> dict:
     from app.goals import service as goals
-    from app.plan import saved
+    from app.plan import saved, saved_edits
 
     monday = TODAY - timedelta(days=TODAY.weekday())
     race_day = monday + timedelta(weeks=14, days=6)
@@ -63,10 +63,10 @@ def run() -> dict:
         q_day = next(d for i, d in enumerate(days[:-1]) if [s["kind"] for s in d["sessions"]] == ["Q"]
                      and not days[i + 1]["sessions"])
         target = (date.fromisoformat(q_day["date"]) + timedelta(days=1)).isoformat()
-        out["edit_refused"] = saved.set_overrides(db, plan_id, {target: {"kind": "Q", "from": q_day["date"]}}, TODAY)
+        out["edit_refused"] = saved_edits.set_overrides(db, plan_id, {target: {"kind": "Q", "from": q_day["date"]}}, TODAY)
         out["diff_after_edit"] = compared()
         out["edited_days"] = [q_day["date"], target]
-        saved.reset_overrides(db, plan_id, TODAY)
+        saved_edits.reset_overrides(db, plan_id, TODAY)
 
         goals.delete_event(db, event["id"])
         out["change_after_delete"] = saved.load_plan(db, plan_id, TODAY)["saved"]["season_change"]

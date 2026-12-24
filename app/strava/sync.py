@@ -7,6 +7,7 @@ from datetime import date, datetime, timezone
 from app.db.database import SessionLocal
 from app.db.models import Activity
 from app.fitness.activity_category import keep_category
+from app.fitness.deleted_activities import deleted_ids
 from app.sources import sync_progress
 from app.sources.sync_state import drop_imported_duplicates, history_start, mark_synced, purge_other_sources
 from app.strava.client import list_activities
@@ -69,8 +70,11 @@ def sync_activities() -> int:
     new = seen = 0
     sync_progress.update(0, 0, "activities")
     try:
+        deleted = deleted_ids(db)
         try:
             for raw in list_activities(after_epoch):
+                if raw["id"] in deleted:
+                    continue
                 new += db.get(Activity, raw["id"]) is None
                 seen += 1
                 latest_day = max(latest_day, (raw.get("start_date_local") or start)[:10])

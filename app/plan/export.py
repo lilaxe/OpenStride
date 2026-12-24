@@ -19,7 +19,7 @@ from app.workouts.fit_export import workout_fit
 
 RUN_KINDS = ("E", "Q", "L")  # running workouts exported as .fit
 KIND_LABELS = {"E": "Easy run", "Q": "Quality", "L": "Long run", "T": "Test race", "V": "Bike",
-               "S": "Strength", "X": "Cross-training"}
+               "S": "Strength", "X": "Cross-training", "O": "Other sport"}
 
 
 def _slug(text: str, size: int = 40) -> str:

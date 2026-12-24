@@ -1,7 +1,7 @@
 """Course of a race read from a file (.gpx, .tcx, .fit, .kml); stored by app.goals.courses.
 
 Unlike an activity (app.imports.parse), a course often has no time and may be a route (`rtept`) instead of a track:
-only the positions and altitudes are read. Points are thinned to MAX_POINTS; the distance and D+ / D- are those of the
+only the positions and altitudes are read. Points are thinned to `max_points`; the distance and D+ / D- are those of the
 full track.
 """
 
@@ -66,11 +66,11 @@ def _fit(data: bytes) -> list[Point]:
 READERS = {"gpx": _gpx, "tcx": _tcx, "kml": _kml, "fit": _fit}
 
 
-def _thin(points: list[list]) -> list[list]:
-    """At most MAX_POINTS points evenly spaced along the course, both ends kept."""
-    if len(points) <= MAX_POINTS:
+def _thin(points: list[list], max_points: int) -> list[list]:
+    """At most `max_points` points evenly spaced along the course, both ends kept."""
+    if len(points) <= max_points:
         return points
-    step = points[-1][2] / (MAX_POINTS - 2)
+    step = points[-1][2] / (max_points - 2)
     kept, due = [], 0.0
     for p in points[:-1]:
         if p[2] >= due:
@@ -79,7 +79,7 @@ def _thin(points: list[list]) -> list[list]:
     return [*kept, points[-1]]
 
 
-def build(points: list[Point]) -> dict:
+def build(points: list[Point], max_points: int = MAX_POINTS) -> dict:
     """{"points": [[lat, lng, metres from the start, altitude | None]], "distance_km", "elevation_gain_m",
     "elevation_loss_m"} of a track; D+ and D- None without altitudes."""
     if any(not (-90 <= lat <= 90 and -180 <= lng <= 180) for lat, lng, _ in points):  # also refuses NaN
@@ -93,11 +93,11 @@ def build(points: list[Point]) -> dict:
         prev = (lat, lng)
         track.append([round(lat, 6), round(lng, 6), round(total, 1), None if alt is None else round(alt, 1)])
     climb = gain_loss([p[3] for p in track])
-    return {"points": _thin(track), "distance_km": round(total / 1000, 2),
+    return {"points": _thin(track, max_points), "distance_km": round(total / 1000, 2),
             "elevation_gain_m": round(climb[0]) if climb else None, "elevation_loss_m": round(climb[1]) if climb else None}
 
 
-def read_file(name: str, data: bytes) -> dict:
+def read_file(name: str, data: bytes, max_points: int = MAX_POINTS) -> dict:
     """Course of a file, see `build`; ImportFileError (message for the user) when there is none."""
     ext = name.lower().rsplit(".", 1)[-1] if "." in name else ""
     if ext not in READERS:
@@ -108,4 +108,4 @@ def read_file(name: str, data: bytes) -> dict:
         points = READERS[ext](data)
     except Exception as e:  # corrupt file: ElementTree / fitparse / number errors
         raise ImportFileError(f"unreadable {ext.upper()} file ({type(e).__name__})") from e
-    return build(points)
+    return build(points, max_points)

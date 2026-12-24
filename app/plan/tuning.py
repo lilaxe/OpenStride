@@ -302,8 +302,8 @@ PARAMS: tuple[Param, ...] = (
 TRAIL_PARAMS: tuple[Param, ...] = (
     # ----- Trail (2.0.0, V2-3.10): trail goals only -----
     _p(key="trail_long_week_share", applies=TRAIL_GOALS, group="Long efforts", label="Long effort, share of the week",
-       kind="float", unit="x week hours", lo=0.4, hi=0.8, advised=(0.5, 0.7),
-       definition="Longest single effort vs. the week's hours (back-to-back weekends go beyond)",
+       kind="float", unit="x week volume", lo=0.4, hi=0.8, advised=(0.5, 0.7),
+       definition="Longest single effort vs. the week, in km-effort (back-to-back weekends go beyond)",
        higher="Longer long efforts in small weeks",
        lower="Long efforts kept shorter, more weekday running",
        source="Koop (Training Essentials for Ultrarunning); application rule [assumption]"),

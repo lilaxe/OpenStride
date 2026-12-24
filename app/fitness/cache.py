@@ -12,13 +12,15 @@ the cache (results identical to a direct computation).
 
 import threading
 import time
+import weakref
 from collections.abc import Callable
 from datetime import date, timedelta
 
-from sqlalchemy import event, func
+from sqlalchemy import event, func, inspect
 from sqlalchemy.orm import Session
 
 from app.fitness.copying import fast_copy
+from app.db.database import commits
 from app.db.models import Activity, ActivityStream, AthleteZones
 from app.fitness import aerobic_fitness, footing_heat, history, recent_runs_level
 from app.fitness.vdot import vdot_from_mas
@@ -26,7 +28,7 @@ from app.fitness.vdot import vdot_from_mas
 _lock = threading.Lock()
 _marker: tuple | None = None
 _values: dict[tuple, object] = {}
-_computing: dict[tuple, threading.Lock] = {}  # only one computation at a time per key
+_computing = weakref.WeakValueDictionary()  # only one computation at a time per key
 
 
 _generation = 0  # raised by invalidate(): the markers already read are read again
@@ -42,6 +44,24 @@ def data_marker(db: Session) -> tuple:
     generation, now, marker = _generation, time.monotonic(), _read_marker(db)
     db.info["data_marker"] = (generation, now, marker)
     return marker
+
+
+@event.listens_for(Session, "before_flush")
+def _weather_changed(session: Session, *_args) -> None:
+    if any(isinstance(a, Activity) and inspect(a).attrs.weather_temp_c.history.has_changes()
+           for a in session.dirty):
+        session.info["invalidate_heat"] = True
+
+
+@event.listens_for(Session, "after_commit")
+def _after_commit(session: Session) -> None:
+    if session.info.pop("invalidate_heat", False):
+        invalidate()
+
+
+@event.listens_for(Session, "after_rollback")
+def _after_rollback(session: Session) -> None:
+    session.info.pop("invalidate_heat", None)
 
 
 @event.listens_for(Session, "after_flush")
@@ -67,6 +87,7 @@ def invalidate() -> None:
         _generation += 1
         _marker = None
         _values.clear()
+        _last_shared.clear()
 
 
 def _lookup(marker: tuple, key: tuple) -> tuple[bool, object]:
@@ -100,15 +121,34 @@ def cached(db: Session, key: tuple, compute: Callable[[], object]) -> object:
     return value
 
 
-def _heat_env(db: Session, today: date) -> dict:
+SAME_MOMENT_S = 10.0
+_last_shared: dict[tuple, tuple[int, float, object]] = {}
+
+
+def same_moment(key: tuple, compute: Callable[[], object]) -> object:
+    """Value of `compute()` shared by the requests of one display: computed once, reused for SAME_MOMENT_S at most and
+    only while nothing is saved in the database (settings included). A single value is kept."""
+    with _lock:
+        key_lock = _computing.setdefault(("same_moment", *key), threading.Lock())
+    with key_lock:
+        saved = commits()
+        kept = _last_shared.get(key)
+        if kept is None or kept[0] != saved or time.monotonic() - kept[1] > SAME_MOMENT_S:
+            kept = (saved, time.monotonic(), compute())
+            _last_shared.clear()
+            _last_shared[key] = kept
+        return fast_copy(kept[2])
+
+
+def heat_env(db: Session, today: date) -> dict:
     """Heat effect of the runner's easy runs, cached weather only: the same for every level computation of the day."""
-    return cached(db, ("heat_env", today), lambda: footing_heat.footing_heat(db, today, fetch_weather=False))
+    return cached(db, ("heat_env", today), lambda: footing_heat.footing_heat(db, today))
 
 
 def _race_reference(db: Session, today: date) -> dict:
     """Level of the reference race (app.fitness.aerobic_fitness), cached."""
     return cached(db, ("race_reference", today),
-                  lambda: aerobic_fitness.fitness_reference(db, today, _heat_env(db, today)))
+                  lambda: aerobic_fitness.fitness_reference(db, today, heat_env(db, today)))
 
 
 def fitness_reference(db: Session, today: date) -> dict:
@@ -116,7 +156,7 @@ def fitness_reference(db: Session, today: date) -> dict:
     enough runs with a heart rate, that of the reference race (app.fitness.aerobic_fitness, `runs` None). Heat correction
     calibrated on the runner's easy-run sensitivity (app.fitness.footing_heat, cached weather only)."""
     def compute() -> dict:
-        level = recent_runs_level.recent_runs_level(db, today, _heat_env(db, today))
+        level = recent_runs_level.recent_runs_level(db, today, heat_env(db, today))
         if level is None:
             return {**_race_reference(db, today), "runs": None}
         return {"vdot": round(vdot_from_mas(level["mas"]), 1), "method": f"last {level['runs_used']} runs",
@@ -135,11 +175,11 @@ def level_series(db: Session, today: date, ends: tuple[date, ...]) -> list[float
     def compute() -> list[float | None]:
         if not ends:
             return []
-        heat_env = _heat_env(db, today)
+        heat = heat_env(db, today)
         since = ends[0] - timedelta(weeks=recent_runs_level.MAX_AGE_WEEKS)
-        levels = recent_runs_level.run_levels(db, since, ends[-1], heat_env)
+        levels = recent_runs_level.run_levels(db, since, ends[-1], heat)
         found = [recent_runs_level.level_on(levels, day) for day in ends]
-        races = aerobic_fitness.level_series(db, list(ends), heat_env) if None in found else found
+        races = aerobic_fitness.level_series(db, list(ends), heat) if None in found else found
         return [round(vdot_from_mas(x["mas"]), 1) if x else race for x, race in zip(found, races, strict=True)]
     return cached(db, ("level_series", today, ends), compute)
 

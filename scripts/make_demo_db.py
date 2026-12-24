@@ -19,7 +19,7 @@ import math
 import os
 import random
 import sys
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -169,7 +169,7 @@ def make_run(rng: random.Random, run_id: int, day: date, spec: dict, fitness: fl
         average_heartrate=round(hr), max_heartrate=round(min(MAX_HR, hr * 1.12)),
         average_cadence=round(rng.uniform(84, 90), 1), workout_type=1 if kind == "race" else None,
         start_lat=points[0][0], start_lng=points[0][1], summary_polyline=encode_polyline(points),
-        raw_json=json.dumps(raw), synced_at=datetime.now(),
+        raw_json=json.dumps(raw), synced_at=datetime.now(timezone.utc),
         weather_temp_c=round(month_temp + rng.uniform(-3, 3), 1), weather_precip_mm=round(max(rng.gauss(0, 0.4), 0), 1),
         weather_wind_kmh=round(rng.uniform(3, 20), 1), weather_code=rng.choice([0, 1, 2, 3, 61]),
         weather_fetched_at=datetime.now(),
@@ -195,7 +195,7 @@ def make_trail_race(act_id: int, day: date) -> models.Activity | None:
         total_elevation_gain=9950, average_speed=trail["km"] * 1000 / moving, max_speed=4.2,
         average_heartrate=128, max_heartrate=171, average_cadence=78.0, workout_type=1,
         start_lat=points[0][0], start_lng=points[0][1], summary_polyline=encode_polyline(points),
-        raw_json=json.dumps(raw), synced_at=datetime.now(), weather_temp_c=14.0, weather_precip_mm=0.0,
+        raw_json=json.dumps(raw), synced_at=datetime.now(timezone.utc), weather_temp_c=14.0, weather_precip_mm=0.0,
         weather_wind_kmh=9.0, weather_code=1, weather_fetched_at=datetime.now(),
     )
 
@@ -278,7 +278,7 @@ def add_done_quality(db, rng: random.Random, plan_row, today: date) -> int:
                 distance_m=round(dist), moving_time_s=round(moving), elapsed_time_s=round(moving * 1.01),
                 total_elevation_gain=round(dist / 1000 * 5), average_speed=dist / moving, max_speed=dist / moving * 1.4,
                 average_heartrate=round(hr), max_heartrate=round(max(x["max_hr"] for x in laps)), average_cadence=88.0,
-                raw_json=json.dumps(quality_raw(laps, moving)), synced_at=datetime.now()))
+                raw_json=json.dumps(quality_raw(laps, moving)), synced_at=datetime.now(timezone.utc)))
             db.add(models.ActivityLaps(activity_id=act_id, laps_json=json.dumps(laps), fetched_at=datetime.now()))
             done += 1
     return done
@@ -339,7 +339,7 @@ def make_cross(rng: random.Random, act_id: int, day: date, kind: str) -> models.
         distance_m=round(speed * minutes * 60), moving_time_s=minutes * 60, elapsed_time_s=minutes * 60,
         total_elevation_gain=round(rng.uniform(e_lo, e_hi)) if e_hi else 0, average_speed=speed, max_speed=speed * 1.4,
         average_heartrate=round(rng.uniform(h_lo, h_hi)), max_heartrate=round(rng.uniform(h_hi + 15, h_hi + 35)),
-        raw_json=json.dumps(raw), synced_at=datetime.now(),
+        raw_json=json.dumps(raw), synced_at=datetime.now(timezone.utc),
     )
 
 

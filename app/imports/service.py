@@ -10,19 +10,17 @@ import gzip
 import io
 import json
 import zipfile
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.db.models import Activity, ActivityLaps, ActivityStream
+from app.db.identity import WINDOW, compatible
+from app.db.models import Activity, ActivityLaps, ActivityStream, DeletedActivity
 from app.garmin.fit import encode_polyline
 from app.imports.parse import ImportFileError, parse_file
 
 SOURCE = "import"
 SUPPORTED = (".fit", ".tcx", ".gpx")
-# Two activities starting less than this apart are the same one (a run imported, then synced from the watch).
-DUPLICATE_WINDOW_S = 120
-
 # File sport -> (type, sport_type), Strava vocabulary (like app.garmin.mapping.TYPE_MAP)
 _SPORTS = {
     "running": ("Run", "Run"),
@@ -86,14 +84,22 @@ def expand(name: str, data: bytes):
                     continue
                 base = member.filename.rsplit("/", 1)[-1]
                 if base.lower().endswith(SUPPORTED + (".gz",)):
-                    yield from expand(base, archive.read(member))
+                    try:
+                        yield from expand(base, archive.read(member))
+                    except (OSError, EOFError, zipfile.BadZipFile):
+                        yield base, None
     else:
         yield name, data
 
 
-def _duplicate_of(db: Session, start: datetime) -> Activity | None:
-    window = timedelta(seconds=DUPLICATE_WINDOW_S)
-    return (db.query(Activity).filter(Activity.start_date >= start - window, Activity.start_date <= start + window).first())
+def _duplicate_of(db: Session, parsed: dict) -> Activity | None:
+    start = parsed["start"]
+    kind, _ = activity_type(parsed["sport"], parsed["sub_sport"])
+    candidate = Activity(type=kind, start_date=start, distance_m=parsed["distance_m"],
+                         moving_time_s=parsed["moving_time_s"], elapsed_time_s=parsed["elapsed_time_s"])
+    rows = db.query(Activity).filter(Activity.start_date.between(start - WINDOW, start + WINDOW))
+    # several matches: the file is one of them, a further copy would count the run once more
+    return min((a for a in rows if compatible(candidate, a)), key=lambda a: abs(a.start_date - start), default=None)
 
 
 def add_activity(db: Session, parsed: dict, id_: int, source: str, name: str | None, raw: dict,
@@ -150,7 +156,7 @@ def add_activity(db: Session, parsed: dict, id_: int, source: str, name: str | N
     return type_, sport_type
 
 
-def import_file(db: Session, name: str, data: bytes) -> dict:
+def import_file(db: Session, name: str, data: bytes, *, commit: bool = True) -> dict:
     """Parse and store one activity file. Return {"file", "status", ...}: status "imported",
     "duplicate" (same start as an activity already in the database) or "error" (with "reason").
     Commits only on success."""
@@ -160,15 +166,18 @@ def import_file(db: Session, name: str, data: bytes) -> dict:
     except ImportFileError as e:
         return {**result, "status": "error", "reason": str(e)}
 
-    existing = _duplicate_of(db, parsed["start"])
+    existing = _duplicate_of(db, parsed)
     if existing is not None:
         return {**result, "status": "duplicate", "reason": f"already in the database ({existing.name or existing.id})"}
 
-    type_, sport_type = add_activity(db, parsed, activity_id(parsed["start"]), SOURCE, name=parsed["name"],
-                                     raw={"imported_from": name, "sport": parsed["sport"], "sub_sport": parsed["sub_sport"]})
     id_ = activity_id(parsed["start"])
+    while db.get(Activity, id_) is not None:
+        id_ -= 1
+    type_, sport_type = add_activity(db, parsed, id_, SOURCE, name=parsed["name"],
+                                     raw={"imported_from": name, "sport": parsed["sport"], "sub_sport": parsed["sub_sport"]})
     distance = parsed["distance_m"]
-    db.commit()
+    db.query(DeletedActivity).filter(DeletedActivity.activity_id == id_).delete()  # deleted, then imported again
+    db.commit() if commit else db.flush()
     return {
         **result,
         "status": "imported",
@@ -182,16 +191,17 @@ def import_file(db: Session, name: str, data: bytes) -> dict:
 
 def import_upload(db: Session, name: str, data: bytes) -> list[dict]:
     """Import an upload (file, .gz or .zip of files): one result per activity file."""
-    try:
-        files = list(expand(name, data))
-    except (OSError, zipfile.BadZipFile, EOFError) as e:
-        return [{"file": name, "status": "error", "reason": f"unreadable archive ({type(e).__name__})"}]
-    if not files:
-        return [{"file": name, "status": "error", "reason": "no .fit, .tcx or .gpx file inside"}]
     results = []
-    for file_name, content in files:
-        if not file_name.lower().endswith(SUPPORTED):
-            results.append({"file": file_name, "status": "error", "reason": "unsupported file type: expected .fit, .tcx or .gpx"})
-        else:
-            results.append(import_file(db, file_name, content))
-    return results
+    try:
+        for file_name, content in expand(name, data):
+            if content is None or not file_name.lower().endswith(SUPPORTED):
+                reason = "unreadable archive member" if content is None else "unsupported file type: expected .fit, .tcx or .gpx"
+                results.append({"file": file_name, "status": "error", "reason": reason})
+            else:
+                results.append(import_file(db, file_name, content, commit=False))
+            if len(results) % 50 == 0:
+                db.commit()
+    except (OSError, zipfile.BadZipFile, EOFError) as e:
+        results.append({"file": name, "status": "error", "reason": f"unreadable archive ({type(e).__name__})"})
+    db.commit()
+    return results or [{"file": name, "status": "error", "reason": "no .fit, .tcx or .gpx file inside"}]

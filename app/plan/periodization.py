@@ -213,19 +213,6 @@ def specific_start(frames: list[WeekFrame]) -> int:
     return next((f.index for f in frames if f.phase in (SPECIFIC, TAPER)), max(len(frames) - 1, 0))
 
 
-def phase_ranges(frames: list[WeekFrame]) -> list[dict]:
-    """Phases and their weeks (numbered from 1), for the plan summary."""
-    ranges: list[dict] = []
-    for f in frames:
-        if ranges and ranges[-1]["phase"] == f.phase:
-            ranges[-1]["to_week"] = f.index + 1
-        else:
-            ranges.append({"phase": f.phase, "from_week": f.index + 1, "to_week": f.index + 1})
-    for r in ranges:
-        r["weeks"] = r["to_week"] - r["from_week"] + 1
-    return ranges
-
-
 def default_quality(goal: str, phase: str) -> tuple[list[str], list[str]]:
     """Categories (Q1, Q2) of a phase: the table of the goal's profile."""
     q1, q2 = goal_profile(goal).quality[phase]

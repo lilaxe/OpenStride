@@ -43,7 +43,7 @@ function planFillInterruption() {
   document.getElementById("int-clear").hidden = !it;
   const fmt = (iso) => planDate(iso, { day: "2-digit", month: "2-digit" });
   document.getElementById("plan-interruption-status").textContent = it
-    ? `${it.cause} · from ${fmt(it.start)} ${it.end ? `to ${fmt(it.end)}` : "(open-ended)"}`
+    ? `${it.cause} · from ${fmt(it.start)}${it.end ? ` to ${fmt(it.end)}` : it.expected_days ? `, about ${it.expected_days} days` : " (open-ended)"}`
     : "none declared";
   if (it) document.getElementById("plan-interruption-box").open = true;
 }
@@ -64,7 +64,9 @@ async function planSendInterruption(method, body) {
   msg.hidden = true;
   planInterruptionState = await res.json();
   planFillInterruption();
-  loadPlan(); // the draft plan follows at once; a saved plan flags the pending update
+  await loadPlan(); // the draft plan follows at once; a saved plan flags the pending update
+  const pending = document.getElementById("int-pending");
+  if (!pending.hidden) pending.scrollIntoView({ behavior: "smooth", block: "nearest" }); // the notice of the tab pushed it down
 }
 
 // "Expected days" only applies to an open-ended break
@@ -79,7 +81,8 @@ function planInterruptionDecision(block) {
   const d = block.decision;
   box.appendChild(el("p", "plan-interruption-line", `Interruption from ${planDate(block.start, { day: "2-digit", month: "2-digit" })} to `
     + `${planDate(block.end, { day: "2-digit", month: "2-digit" })}${block.open_ended ? ` (open-ended: ${block.declared.expected_days || 14} days from today, extended at each update)` : ""}: `
-    + `cross-training instead of runs, then ${block.ramp.weeks} weeks of return from ${Math.round(block.ramp.start_share * 100)} % of the volume.`));
+    + `cross-training instead of runs, then ${block.ramp.weeks} weeks of return from ${Math.round(block.ramp.start_share * 100)} % of the volume`
+    + `${block.easy_days ? `, the first ${block.easy_days} days without fast running` : ""}.`));
   if (!d) return box;
   const head = el("p", "plan-interruption-line");
   head.append(el("strong", null, `Goal: ${d.title}. `), document.createTextNode(PLAN_INTERRUPTION_NOTES[d.outcome]));
@@ -91,7 +94,24 @@ function planInterruptionDecision(block) {
   return box;
 }
 
+// A saved plan has the break at its next update only: said where it is entered, the notice of the tab being far above.
+function planInterruptionPending(saved) {
+  const box = document.getElementById("int-pending");
+  const change = saved && saved.interruption_change;
+  box.hidden = !change;
+  if (!change) return;
+  const update = el("button", "plan-action-btn", "Update…");
+  update.type = "button";
+  update.addEventListener("click", () => {
+    planUpdateMenu("runs"); // plan_edit.js: panel at the top of the tab
+    document.getElementById("plan-update-panel").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  const declared = planInterruptionState && planInterruptionState.interruption;
+  box.replaceChildren(el("span", null, declared ? "Saved, not in the plan yet." : "Cleared, still in the plan."), update);
+}
+
 function planRenderInterruption(data) {
+  planInterruptionPending(data.saved);
   const box = document.getElementById("int-decision");
   const block = data.plan && data.plan.interruption;
   box.hidden = !block;

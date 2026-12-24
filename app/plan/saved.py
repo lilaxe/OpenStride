@@ -47,36 +47,47 @@ from sqlalchemy.orm import Session
 from app.db.database import SessionLocal
 from app.db.models import Activity, RaceEvent, SavedPlan, SavedPlanVersion
 from app.fitness import physio_settings
-from app.fitness.copying import fast_copy
 from app.fitness.activity_types import RIDE_TYPES, RUN_TYPES
 from app.fitness.cache import cached
 from app.fitness.level import current_level
 from app.fitness.race_prediction import share_today
 from app.fitness.vdot import mas_kmh, vo2max_leger
-from app.fitness.laps import EASY_INTENSITIES
 from app.goals.service import event_to_dict, upcoming_events
 from app.plan import double_threshold
 from app.plan import feedback as fb
 from app.plan import overrides as ov
-from app.plan import urban
+from app.plan import dplus, urban
+from app.plan.terrain import COVERAGE_ALERT
 from app.plan import versions
 from app.plan.easy_runs import adapt_plan
-from app.plan.goal_profile import MAINTENANCE, PROFILES
-from app.plan.sessions import week_totals
-from app.plan.intensity import plan_intensity
 from app.plan.live_estimate import live_estimate
 from app.plan.meta import plan_meta
-from app.plan.periodization import race_frames
-from app.plan.placement import STRENGTH_PER_WEEK
-from app.plan import quality_shift, tracking, tuning, tuning_store, tuning_tab
-from app.plan import sessions as ss
-from app.plan import interruption
+from app.plan.placement import refresh_circuits
+from app.strength import journal
+from app.plan import tracking, tuning, tuning_store, tuning_tab
 from app.plan.trail_goals import is_trail_goal
-from app.plan.week_layout import parse_days
-from app.terrain import store as terrain_store
-from app.plan.service import MAX_PAST_START_WEEKS, attach_done, base_payload, plan_payload, race_safety, race_trail_estimate, season_anchors, season_side_races, start_point, warm_cache
-from app.plan.volume import ADAPT_WEEKS, adapt_volumes
+from app.plan.service import MAX_PAST_START_WEEKS, attach_done, base_payload, plan_payload, race_safety, race_trail_estimate, start_point, warm_cache
 from app.wellness.readiness import get_readiness
+from app.plan.saved_changes import (
+    interruption_note,
+    season_note,
+    shift_note,
+    interruption_change,
+    race_change,
+    season_change,
+    trip_change,
+)
+from app.plan.saved_options import current_monday, options_label, with_options, options_state
+from app.plan.saved_progress import (
+    adapted_trajectory,
+    fill_past_volumes,
+    keep_done_circuit,
+    merge_weeks,
+    updated_quality_shift,
+    run_days,
+    stored_quality,
+)
+from app.plan.saved_view import completed_circuits, displayed, frozen_tuning, overrides_of, undo_steps
 
 # payload fields specific to the plan (the rest, races in particular, is re-read at each load);
 # fitness and history serve the explanation of the computation ("How this plan is computed")
@@ -137,17 +148,37 @@ def _resolved_params(db: Session, params: dict) -> dict:
     return p
 
 
+# settings entered for the distance of the race: they mean nothing for another one
+DISTANCE_PARAMS = ("goal", "target_s", "race_pct", "endurance_pct")
+DISTANCE_CHANGE = 0.05  # beyond this share of the distance, another race: the settings above are dropped
+
+
+def _with_race(params: dict, race: dict) -> dict:
+    """Settings brought in step with a race: date, distance, name, kind, D+; the settings entered for its former
+    distance are dropped when it changes."""
+    p = {k: v for k, v in params.items() if k not in RACE_TRAIL_KEYS}
+    old, new = p.get("race_km"), race.get("distance_km")
+    if old and new and abs(new - old) > DISTANCE_CHANGE * old:
+        for key in DISTANCE_PARAMS:
+            p.pop(key, None)
+    return {**p, "race_date": race["event_date"], "race_km": new, "race_name": race["name"], **_race_trail(race)}
+
+
+def _following_race(db: Session, params: dict) -> dict:
+    """Settings following the race of Calendar if it still exists (unchanged otherwise)."""
+    event = db.get(RaceEvent, params["event_id"]) if params.get("event_id") else None
+    return _with_race(params, event_to_dict(event)) if event else params
+
+
 def _payload_for(db: Session, params: dict, week_offset: int = 0, today: date | None = None,
                  **context) -> dict:
     """Plan recomputed for resolved settings, following the race if it still exists.
     `context`: plan_payload arguments specific to recomputation (frozen trajectory, starting
     volume floor, history and fitness already computed)."""
-    p = dict(params)
+    p = _following_race(db, dict(params))
     event = db.get(RaceEvent, p["event_id"]) if p.get("event_id") else None
-    if event:  # the race still exists: its current date / distance / target are followed
-        e = event_to_dict(event)
-        p.update(race_date=e["event_date"], race_km=e["distance_km"], race_name=e["name"], race_target=e["target"],
-                 **_race_trail(e))
+    if event:
+        p["race_target"] = event.target
     p.pop("event_id", None)
     p["tuning_overrides"] = p.pop("tuning", None) or {}  # a plan saved before the tuning existed: the defaults
     p.pop("maintenance_types", None)  # now part of the tuning
@@ -166,6 +197,22 @@ def _summary(row: SavedPlan) -> dict:
     return {"id": row.id, "name": row.name, "race_name": params.get("race_name"),
             "race_date": params.get("race_date"), "created_at": row.created_at.isoformat(timespec="seconds"),
             "updated_at": row.updated_at.isoformat(timespec="seconds"), "params": params}
+
+
+def planned_strength(db: Session, day: date) -> list[dict]:
+    """Strength workouts the saved plans hold in the week of `day`, once each, those of that day first: what an activity
+    tagged as strength can be."""
+    monday = (day - timedelta(days=day.weekday())).isoformat()
+    found: dict[str, dict] = {}
+    for row in db.query(SavedPlan).all():
+        shown, _ = displayed(json.loads(row.payload_json), overrides_of(row), date.today(), db)
+        days = next((w["days"] for w in shown["plan"]["weeks"] if w["monday"] == monday), [])
+        for d in sorted(days, key=lambda d: d["date"] != day.isoformat()):
+            for s in d["sessions"]:
+                if s["kind"] == "S":
+                    found.setdefault(s["id"], {"session_id": s["id"], "name": s["name"], "date": d["date"],
+                                                   "equiv_m": dplus.session_equiv(s)})
+    return list(found.values())
 
 
 def list_plans(db: Session) -> list[dict]:
@@ -196,6 +243,7 @@ def create_plan(db: Session, name: str, params: dict) -> dict | None:
         resolved["race_name"] = payload["race"]["name"]
     resolved["tuning_snapshot"] = _tuning_snapshot(resolved, payload["plan"].get("goal"))
     resolved["followed"] = _data_state(db, resolved, payload["plan"].get("goal"), date.today())
+    _date_break(payload["plan"], {}, date.today())
     now = datetime.now()
     payload_json = json.dumps(_stored(payload))
     row = SavedPlan(name=name.strip(), params_json=json.dumps(resolved), payload_json=payload_json,
@@ -217,14 +265,17 @@ def _data_state(db: Session, params: dict, goal: str | None, today: date) -> dic
     level = None if params.get("mas") else current_level(db, today)
     share = None if params.get("endurance_pct") or params.get("maintenance") or not goal else (
         share_today(db, goal, today, (params.get("race_pct") or 0) / 100 or None)["predicted"])
-    return {"runs": n, "last_run": last.isoformat() if last else None, "week": _current_monday(today),
-            "vdot": level["vdot"] if level else None, "share": share}
+    return {"runs": n, "last_run": last.isoformat() if last else None, "week": current_monday(today),
+            "vdot": level["vdot"] if level else None, "share": share,
+            **({"trail_volume": "km-effort"} if goal and is_trail_goal(goal) else {})}  # rules the volume follows
 
 
-def _mark_followed(db: Session, row: SavedPlan, today: date) -> None:
-    """Record the data the current version is in step with, without commit."""
+def _mark_followed(db: Session, row: SavedPlan, today: date, plan: dict | None = None) -> None:
+    """Record the data the current version is in step with, without commit. `plan`: that version, when it is not stored
+    in the row yet (its goal changes with the distance of the race)."""
     params = json.loads(row.params_json)
-    params["followed"] = _data_state(db, params, json.loads(row.payload_json)["plan"].get("goal"), today)
+    plan = plan or json.loads(row.payload_json)["plan"]
+    params["followed"] = _data_state(db, params, plan.get("goal"), today)
     row.params_json = json.dumps(params)
 
 
@@ -240,6 +291,8 @@ def _follow_reason(before: dict | None, after: dict) -> str:
     """What changed in the data, start of the summary of an automatic version."""
     if not before:
         return "Level and endurance of the Analysis tab"
+    if before.get("trail_volume") != after.get("trail_volume"):
+        return "Trail volume now counted in km-effort (km + D+ / 100)"
     new = after["runs"] - before["runs"]
     if new > 0:
         return f"{new} new run{'s' if new > 1 else ''}"
@@ -297,196 +350,10 @@ def _live_level(db: Session, stored: dict, params: dict, today: date) -> None:
         stored["endurance"] = {**share, "factors": factors, "value": share["predicted"], "source": "predicted"}
 
 
-def _run_days(db: Session, overrides: dict, today: date) -> set[str]:
-    """Plan days from today on whose workout is already behind the runner: moved to a day that is over (Tuesday's
-    workout run on Monday), or to today / planned today once an activity of today is recorded."""
-    iso, midnight = today.isoformat(), datetime.combine(today, datetime.min.time())
-    run_today = (db.query(Activity.id).filter(
-        Activity.type.in_(RUN_TYPES | RIDE_TYPES), Activity.start_date_local >= midnight,
-        Activity.start_date_local < midnight + timedelta(days=1)).first()) is not None
-    moves = [*overrides["days"].items(), *((day, v) for day, values in overrides["extra"].items() for v in values)]
-    days = {v["from"] for day, v in moves if v.get("from") and (day < iso or (day == iso and run_today))}
-    if run_today and iso not in overrides["days"]:
-        days.add(iso)
-    return days
-
-
-def _merge_weeks(old_weeks: list[dict], new_weeks: list[dict], today: date, run_days: set[str] = frozenset()) -> list[dict]:
-    """Past weeks of the old plan + recomputed rest; the days already passed of the current week and the days of
-    `run_days` (workout already run on another day, see _run_days) keep the originally planned workouts."""
-    current_monday = (today - timedelta(days=today.weekday())).isoformat()
-    kept = [w for w in old_weeks if w["monday"] < current_monday]
-    old_days = {d["date"]: d for w in old_weeks for d in w["days"]}
-    for week in new_weeks:
-        frozen = {d["date"] for d in week["days"]
-                  if d["date"] in old_days and (d["date"] < today.isoformat() or d["date"] in run_days)}
-        if frozen or (week["monday"] == current_monday and any(w["monday"] == current_monday for w in old_weeks)):
-            week["days"] = [{**d, "sessions": old_days[d["date"]]["sessions"]} if d["date"] in frozen else d
-                            for d in week["days"]]
-            week.update(week_totals(d["sessions"] for d in week["days"]))
-    return kept + new_weeks
-
-
-LONG_RUN_DONE_RATIO = 0.9  # long run credited as planned if run at least 90 %
-
-
-def _credited_long_run(week: dict) -> float | None:
-    """Long run of a past week for the +10 % rule: the planned one if it was
-    run at least LONG_RUN_DONE_RATIO, otherwise the longest run actually completed (km-effort in a road week,
-    app.plan.tracking.run_km)."""
-    planned = week.get("long_km") or 0
-    done = max((tracking.run_km(r) for d in week["days"] for r in d.get("done", []) if r["sport"] == "run"), default=0.0)
-    return planned if planned and done >= LONG_RUN_DONE_RATIO * planned else done
-
-
-def _adapted_trajectory(db: Session, stored_plan: dict, offset: int, today: date) -> dict | None:
-    """Frozen trajectory of the plan, adapted downwards if the last full weeks were
-    run clearly less than planned, with the credited long runs of past
-    weeks; None for a saved plan without a trajectory."""
-    trajectory = stored_plan.get("trajectory")
-    if not trajectory:
-        return None
-    trajectory = fast_copy(trajectory)
-    past_weeks = fast_copy([w for w in stored_plan["weeks"] if w["index"] <= offset])
-    if past_weeks:
-        attach_done(db, {"weeks": past_weeks, "goal": stored_plan.get("goal")}, today)
-    season = trajectory.get("season")
-    if not season:
-        return _adapt(trajectory, past_weeks, offset, today)
-    # season plan (app.plan.chain): the preparation running this week is adapted on its own weeks
-    for part in season["parts"]:
-        shift = part["start"] - 1
-        if part["trajectory"] and shift < offset < shift + part["n"]:
-            rows = [{**w, "index": w["index"] - shift} for w in past_weeks if w["index"] > shift]
-            part["trajectory"] = _adapt(part["trajectory"], rows, min(offset - shift, len(part["trajectory"]["volumes"])),
-                                        today)
-    return trajectory
-
-
-def _adapt(trajectory: dict, past_weeks: list[dict], offset: int, today: date) -> dict:
-    """One preparation's trajectory with its credited long runs, lowered when the last weeks fell short."""
-    past_weeks = [w for w in past_weeks if w["index"] <= offset]
-    credited = [None] * offset
-    for w in past_weeks:
-        credited[w["index"] - 1] = _credited_long_run(w)
-    trajectory["past_long_runs"] = credited
-    # full weeks since the last adaptation (no double penalty for the same week)
-    since = max((a["from_week"] for a in trajectory.get("adjustments") or []), default=1)
-    recent = [w for w in past_weeks if w["index"] >= since][-ADAPT_WEEKS:]
-    if len(recent) < ADAPT_WEEKS:
-        return trajectory
-    frames = race_frames(trajectory["goal"], trajectory["n_weeks"], priority=trajectory.get("priority") or "A")
-    volumes, info = adapt_volumes(trajectory["volumes"], frames, offset,
-                                  [(w["planned_km"], w["done_km"]) for w in recent])
-    if info and volumes != trajectory["volumes"]:
-        trajectory["volumes"] = volumes
-        trajectory.setdefault("adjustments", []).append({"kind": "down", **info, "date": today.isoformat()})
-    return trajectory
-
-
-def _fill_past_volumes(plan: dict) -> None:
-    """Frozen trajectory along the way: volumes of past weeks taken from the plan."""
-    trajectory = plan.get("trajectory")
-    if not trajectory:
-        return
-    for w in plan["weeks"]:
-        g = w["index"] - 1
-        if 0 <= g < len(trajectory["volumes"]) and trajectory["volumes"][g] is None:
-            trajectory["volumes"][g] = w["target_km"]
-        for part in (trajectory.get("season") or {}).get("parts", []):
-            k = g - (part["start"] - 1)
-            t = part["trajectory"]
-            if t and 0 <= k < min(part["n"], len(t["volumes"])) and t["volumes"][k] is None:
-                t["volumes"][k] = w["target_km"]
-
-
-# --- Update on request and versions ------------------------------------------------------------
-
-def _overrides(row: SavedPlan) -> dict:
-    return ov.normalized(json.loads(row.overrides_json or "null"))
-
-
-def _frozen(stored: dict):
-    """Tuning the stored plan was computed with: its display-time re-rendering (schedule changes, easy-run
-    adaptation) follows it, whatever the current tuning is."""
-    return tuning.using(((stored.get("plan") or {}).get("tuning") or {}).get("overrides"))
-
-
-def _fit_work_km(fit: list[dict]) -> float:
-    """Km of work of a workout from its export blocks (views stored before `work_km`): reps x sets of
-    the blocks other than warm-up, cool-down and easy / recovery parts; a timed block at the middle
-    of its pace range."""
-    metres = 0.0
-    for b in fit:
-        if b.get("label") in ("Warm-up", "Cool-down") or b.get("intensity") in EASY_INTENSITIES:
-            continue
-        mid = (b["pace_fast_s"] + b["pace_slow_s"]) / 2 if b.get("pace_fast_s") and b.get("pace_slow_s") else None
-        one = b.get("distance_m") or (b["duration_s"] / mid * 1000 if b.get("duration_s") and mid else 0)
-        metres += (b.get("reps") or 1) * (b.get("sets") or 1) * one
-    return round(metres / 1000, 1)
-
-
-def _complete_selections(plan: dict, q_share: float, road=None) -> None:
-    """Quality workouts stored without their work target (weeks frozen before it was recorded,
-    workouts chosen by hand): the target of the week's quality slot is added, so that every quality
-    workout shows the same selection bubble. Size: that of a quality of the same week when one
-    has it, otherwise the week's target volume x quality share (5 km / 10 km / half: the goal's share for
-    the week's number of runs, as in the generator's week_profile)."""
-    for week in plan.get("weeks", []):
-        qs = [s for d in week["days"] for s in d["sessions"] if s.get("kind") == "Q"]
-        sized = next((s["selection"]["size_km"] for s in qs if (s.get("selection") or {}).get("size_km")), None)
-        runs = sum(1 for d in week["days"] for s in d["sessions"] if s.get("kind") in ("E", "Q", "L", "T"))
-        share = road.quality_share(runs, q_share) if road else q_share
-        size = sized or (round(week["target_km"] * share, 1) if week.get("target_km") else None)
-        for s in qs:
-            sel = s.get("selection")
-            if size is None or (sel and (sel.get("size_km") or sel.get("metric") != "Work km")):
-                continue
-            work = s.get("work_km") or _fit_work_km(s.get("fit") or [])
-            if not work:
-                continue
-            s["selection"] = {**(sel or {"metric": "Work km", "rules": []}), "value": work,
-                              "target": round(ss.work_target(size, s), 1), "size_km": size,
-                              "share": ss.work_share(s), "category": s.get("category")}
-
-
-def _displayed(stored: dict, overrides: dict, today: date) -> tuple[dict, list[str]]:
-    """Copy of the stored plan with the schedule changes applied (+ notes)."""
-    shown = fast_copy(stored)
-    with _frozen(stored):
-        notes = ov.apply(shown["plan"], overrides, ov.context(shown), today)
-        _complete_selections(shown["plan"], tuning.get("quality_share", shown["plan"].get("goal")),
-                             ov.context(shown)["road"])
-    if not ov.is_empty(overrides):
-        urban.refresh(shown["plan"], (shown.get("race") or {}).get("event_date"))
-    kept = {k: v for k, v in (shown["plan"].get("meta") or {}).items() if k in ("terrain", "recent_gain_per_km")}
-    if not ov.is_empty(overrides):
-        shown["plan"]["meta"] = {**plan_meta(shown["plan"]), **kept}
-    elif "meta" in shown["plan"] and "intensity" not in shown["plan"]["meta"]:  # stored before the distribution
-        shown["plan"]["meta"]["intensity"] = plan_intensity(shown["plan"])
-    return shown, notes
-
-
-def _stored_quality(plan: dict, today: date) -> dict[str, dict]:
-    """Quality workouts of the stored plan from today on, `{ISO date: {"ids", "q_vdot"}}`: kept by
-    the regeneration while they still fit (build_plan's `previous_quality`)."""
-    out = {}
-    for w in plan["weeks"]:
-        if w.get("quality_vdot") is None:
-            continue
-        for d in w["days"]:
-            ids = [s["id"] for s in d["sessions"] if s.get("kind") == "Q" and s.get("id")]
-            if ids and d["date"] >= today.isoformat():
-                out[d["date"]] = {"ids": ids, "q_vdot": w["quality_vdot"]}
-    return out
-
-
-def _quality_shift(db: Session, shown: dict, today: date) -> dict:
-    """Quality pace shift updated from the quality workouts run since the last step (app.plan.quality_shift)."""
-    plan = fast_copy(shown["plan"])
-    attach_done(db, plan, today)  # runs done and tracking (km at pace, pace of the reps)
-    state, _ = quality_shift.update(shown["plan"].get("quality_shift"), plan, today)
-    return state
+def _date_break(plan: dict, before: dict, today: date) -> None:
+    """Day from which the saved plan holds its interruption (`since`), kept by the next computations."""
+    if plan.get("interruption"):
+        plan["interruption"]["since"] = (before.get("interruption") or {}).get("since") or today.isoformat()
 
 
 def _recompute(db: Session, row: SavedPlan, today: date, fitness: dict | None = None,
@@ -504,28 +371,37 @@ def _recompute(db: Session, row: SavedPlan, today: date, fitness: dict | None = 
     current_monday = (today - timedelta(days=today.weekday())).isoformat()
     offset = sum(1 for w in old_weeks if w["monday"] < current_monday)
     # planned volume of past weeks = schedule modified by the user
-    shown, _ = _displayed(stored, _overrides(row), today)
+    shown, _ = displayed(stored, overrides_of(row), today, db)
     with tuning.using(params.get("tuning")):  # the frames of the adaptation follow the tuning of the plan
-        trajectory = None if replan else _adapted_trajectory(db, shown["plan"], offset, today)
+        trajectory = None if replan else adapted_trajectory(db, shown["plan"], offset, today)
     # old plan without trajectory, or new trajectory: do not restart lower than what it planned this week
     current = next((w for w in old_weeks if w["monday"] == current_monday), None)
     start_km_min = current["target_km"] if current and not trajectory else None
-    shift = _quality_shift(db, shown, today)
-    previous = None if replan else _stored_quality(stored["plan"], today)
+    shift = updated_quality_shift(db, shown, today)
+    previous = None if replan else stored_quality(stored["plan"], today)
     payload = _payload_for(db, params, week_offset=offset, today=today, trajectory=trajectory,
                            start_km_min=start_km_min, fitness=fitness, history=history,
                            quality_shift=shift["vdot"], previous_quality=previous)
     if not payload.get("plan"):
-        return None
+        return {"refused": NO_PLAN_TEXT.get(payload.get("reason")) or payload.get("reason_text") or "no plan possible"}
     plan = payload["plan"]
+    _date_break(plan, stored["plan"], today)
     old_traj = stored["plan"].get("trajectory")
     if replan and plan.get("trajectory") and old_traj:
         # history of the trajectory kept, with the regeneration as an adjustment
         plan["trajectory"]["adjustments"] = [*(old_traj.get("adjustments") or []),
                                              {"kind": "tuning", "from_week": offset + 1, "date": today.isoformat()}]
-    plan["weeks"] = _merge_weeks(old_weeks, plan["weeks"], today, _run_days(db, _overrides(row), today))
+    plan["weeks"] = merge_weeks(old_weeks, plan["weeks"], today, run_days(db, overrides_of(row), today))
+    if plan.get("urban") and plan["weeks"]:
+        entries = journal.by_dates(db, date.fromisoformat(plan["weeks"][0]["monday"]), today)
+        completed = completed_circuits(entries)
+        keep_done_circuit(old_weeks, plan["weeks"], completed, today)
+        refresh_circuits(plan["weeks"], today.isoformat(), COVERAGE_ALERT, completed)
+        urban.refresh_totals(plan["weeks"])
     for w in plan["weeks"]:  # completed runs: re-read at each display, not stored
         w.pop("done_km", None)
+        w.pop("done_effort_km", None)
+        w.pop("dplus", None)
         for d in w["days"]:
             d.pop("done", None)
             d.pop("strength_done", None)
@@ -533,7 +409,7 @@ def _recompute(db: Session, row: SavedPlan, today: date, fitness: dict | None = 
     tracking.clear(plan)  # display layer (plan/tracking.py), not stored
     if shift["runs"]:
         plan["quality_shift"] = shift
-    _fill_past_volumes(plan)
+    fill_past_volumes(plan)
     plan["meta"] = plan_meta(plan)
     return _stored(payload)
 
@@ -542,22 +418,22 @@ def _candidate(db: Session, row: SavedPlan, today: date, **context) -> dict:
     """Possible update of the plan: new stored plan, changes kept, comparison
     with the plan displayed today. `context`: see _recompute (params, replan, fitness, history)."""
     stored = json.loads(row.payload_json)
-    overrides = _overrides(row)
+    overrides = overrides_of(row)
     new = _recompute(db, row, today, **context)
-    if new is None:
-        return {"possible": False, "changed": False,
-                "summary": "No plan possible any more (race passed or reference VO2 unavailable): the plan stays as is."}
-    kept, notes = ov.dropped(overrides, new["plan"], ov.context(new))
-    before, _ = _displayed(stored, overrides, today)
-    after, _ = _displayed(new, kept, today)
+    if "refused" in new:
+        return {"possible": False, "changed": False, "summary": f"No update possible: {new['refused'].rstrip('.')}. The plan stays as is."}
+    before, _ = displayed(stored, overrides, today, db)
+    kept, notes = ov.dropped(ov.with_past_fixed(overrides, before["plan"], today), new["plan"], ov.context(new))
+    kept = ov.with_copies(kept, new["plan"], ov.context(new))  # a moved workout gone from the new plan: its stand-in no longer changes
+    after, _ = displayed(new, kept, today, db)
     diff = versions.plan_diff(before, after, today)
-    season = _season_note(stored["plan"], new["plan"], today)
+    season = season_note(stored["plan"], new["plan"], today)
     if season:  # B / C races added, removed or moved in Goals (recorded in the version summary)
         diff.update(changed=True, summary="; ".join([season, *([diff["summary"]] if diff["changed"] else [])]))
-    interruption = _interruption_note(stored["plan"], new["plan"])
+    interruption = interruption_note(stored["plan"], new["plan"])
     if interruption:  # a break declared, changed or over: the decision is shown with the preview
         diff.update(changed=True, summary="; ".join([interruption["summary"], *([diff["summary"]] if diff["changed"] else [])]))
-    step = _shift_note(stored["plan"].get("quality_shift"), new["plan"].get("quality_shift"))
+    step = shift_note(stored["plan"].get("quality_shift"), new["plan"].get("quality_shift"))
     if step:
         diff.update(changed=True, summary="; ".join([step, *([diff["summary"]] if diff["changed"] else [])]))
     if notes:
@@ -568,88 +444,9 @@ def _candidate(db: Session, row: SavedPlan, today: date, **context) -> dict:
             **({"interruption": {**new["plan"]["interruption"], **(interruption or {})}} if new["plan"].get("interruption") else {})}
 
 
-def _season_set(plan: dict, today: date) -> set[tuple[str, str, str]]:
-    """Upcoming B / C races of a plan: (date, name, priority)."""
-    return {(r["date"], r["name"], r["priority"]) for r in ov.season_race_days(plan) if r["date"] >= today.isoformat()}
-
-
-def _season_text(added: set, removed: set) -> str | None:
-    parts = [f"+ {n} ({p}, {d})" for d, n, p in sorted(added)] + [f"− {n} ({p}, {d})" for d, n, p in sorted(removed)]
-    return "season: " + ", ".join(parts) if parts else None
-
-
-def _season_note(before: dict, after: dict, today: date) -> str | None:
-    """B / C races placed differently between two stored plans, as a summary ("season: + City 10 km (B, ...)")."""
-    old, new = _season_set(before, today), _season_set(after, today)
-    return _season_text(new - old, old - new)
-
-
-def season_change(db: Session, stored: dict, today: date) -> dict | None:
-    """B / C races of Goals the stored plan does not have yet (or no longer has): those an update would place in
-    its upcoming weeks (outside the taper and race week). None when the plan is in step."""
-    race = stored.get("race")
-    if not race:
-        return None
-    weeks = {w["monday"]: w for w in stored["plan"]["weeks"]}
-
-    def placeable(day: date) -> bool:
-        w = weeks.get((day - timedelta(days=day.weekday())).isoformat())
-        return bool(w) and day >= today and w.get("phase") != "taper" and not w.get("race_week")
-
-    if stored.get("params", {}).get("other_races") is False:
-        return None
-    # races with a preparation of their own (app.plan.chain): those of the stored plan against the season now
-    first = date.fromisoformat(stored["plan"]["weeks"][0]["monday"]) if stored["plan"]["weeks"] else today
-    anchors = season_anchors(db, race, first)
-    now = {(a["event_date"], a.get("name") or "Race", a.get("priority") or "A") for a in anchors
-           if a["event_date"] >= today.isoformat()}
-    held = (stored["plan"].get("season_plan") or {}).get("races") or [
-        {"date": race["event_date"], "name": race.get("name") or "Race", "priority": race.get("priority") or "A"}]
-    was = {(r["date"], r["name"], r["priority"]) for r in held if r["date"] >= today.isoformat()}
-    if now != was:
-        return {"added": sorted(now - was), "removed": sorted(was - now),
-                "summary": "season: " + ", ".join([f"+ {n} ({p}, {d}) prepared" for d, n, p in sorted(now - was)]
-                                                  + [f"− {n} ({p}, {d}) prepared" for d, n, p in sorted(was - now)])}
-    own = {(a["event_date"], a.get("name") or "Race") for a in anchors}
-    goals = {(e["event_date"], e["name"], e["priority"]) for a in anchors for e in season_side_races(db, a)
-             if placeable(date.fromisoformat(e["event_date"])) and (e["event_date"], e["name"]) not in own}
-    plan = {g for g in _season_set(stored["plan"], today) if (g[0], g[1]) not in own}
-    if goals == plan:
-        return None
-    return {"added": sorted(goals - plan), "removed": sorted(plan - goals), "summary": _season_text(goals - plan, plan - goals)}
-
-
-def _interruption_note(before: dict, after: dict) -> dict | None:
-    """Interruption declared, changed or lifted between two stored plans: {"summary", "lifted"}; None when unchanged."""
-    old = (before.get("interruption") or {}).get("declared")
-    new = (after.get("interruption") or {}).get("declared")
-    if old == new:
-        return None
-    if new is None:
-        return {"summary": "interruption over: running resumes", "lifted": True}
-    decision = (after["interruption"].get("decision") or {}).get("title")
-    return {"summary": f"interruption from {new['start']}: cross-training instead of runs, then a return ramp"
-                       + (f" (goal: {decision.lower()})" if decision else ""), "lifted": False}
-
-
-def interruption_change(db: Session, stored: dict) -> dict | None:
-    """The declared interruption differs from the one the stored plan was built with: {"summary"}; None in step."""
-    if stored.get("race") is None:
-        return None
-    declared = interruption.load(db)
-    held = (stored["plan"].get("interruption") or {}).get("declared")
-    if declared == held:
-        return None
-    return {"summary": "interruption " + ("declared or changed" if declared else "lifted") + " in the Plan tab"}
-
-
-def _shift_note(before: dict | None, after: dict | None) -> str | None:
-    """Summary of a quality pace step between two stored plans, None without one."""
-    old, new = (before or {}).get("vdot", 0.0), (after or {}).get("vdot", 0.0)
-    if old == new:
-        return None
-    last = (after or {}).get("history", [{}])[-1]
-    return f"quality paces {new - old:+.1f} VDOT ({last.get('reason', 'quality workouts')})"
+# why the generator gives no plan (service.plan_payload `reason`); beyond the planned range: its own text
+NO_PLAN_TEXT = {"past_date": "the race is over", "no_vo2": "no reference VO2 (runs with heart rate, or a race time)",
+                "other": "this sport is not prepared"}
 
 
 def _public(candidate: dict, base_version: int) -> dict:
@@ -693,7 +490,8 @@ def apply_update(db: Session, plan_id: int, base_version: int | None = None, tod
         return {**_public(cand, head.number), "version": head.number}
     if context.get("params") is not None:
         row.params_json = json.dumps(context["params"])
-    _mark_followed(db, row, today)
+    row.params_json = json.dumps(_following_race(db, json.loads(row.params_json)))  # its date, also if it is deleted later
+    _mark_followed(db, row, today, cand["stored"]["plan"])
     payload_json = json.dumps(cand["stored"])
     overrides_json = None if ov.is_empty(cand["overrides"]) else json.dumps(cand["overrides"])
     if cand["changed"]:
@@ -717,106 +515,11 @@ def refresh_plan(db: Session, plan_id: int, today: date | None = None, fitness: 
     return apply_update(db, plan_id, today=today, fitness=fitness, history=history) is not None
 
 
-# --- Generation options and tuning: the upcoming weeks regenerated -------------------------------
-# Three kinds of update (Plan tab, "Update" panel): from the completed runs (preview_update / apply_update
-# with the stored settings), with other generation options (quality workouts, weekly cap, runs per week),
-# with the current tuning. Past weeks and the days already passed of the current week never change.
-
-QUALITY_LABELS = {-2: "0", -1: "1", 0: "2", 1: "3"}
-
-
-def _current_monday(today: date) -> str:
-    return (today - timedelta(days=today.weekday())).isoformat()
-
-
-def _runs_now(params: dict, plan: dict, monday: str) -> int:
-    """Runs per week of the week of `monday` (last change from that week or before, else the plan's)."""
-    changes = [c for c in params.get("runs_changes") or [] if c["from"] <= monday]
-    return int(changes[-1]["runs"] if changes else params.get("runs_per_week") or plan.get("runs_per_week") or 4)
-
-
-def options_state(params: dict, plan: dict, today: date) -> dict:
-    """Generation options of the upcoming weeks, as the Update panel shows them."""
-    profile = PROFILES.get(plan.get("goal"), MAINTENANCE)  # plan without a race: maintenance rules
-    return {"quality_delta": int(params.get("quality_delta") or 0), "max_week_km": params.get("max_week_km"),
-            "runs": _runs_now(params, plan, _current_monday(today)), "max_runs": profile.max_runs,
-            "other_races": params.get("other_races") is not False, "strength": params.get("strength") is not False,
-            "strength_per_week": int(params.get("strength_per_week") or STRENGTH_PER_WEEK),
-            # trail: always a long run; maintenance on Auto: when the volume leaves room for it
-            "long_run": params.get("long_run") is not False}
-
-
-def _with_options(params: dict, plan: dict, options: dict, today: date) -> dict:
-    """Copy of the settings with the generation options of `options` (missing key: unchanged; runs per
-    week: from the current week, later changes replaced)."""
-    p = fast_copy(params)
-    if "other_races" in options:  # the races of the preparation period placed (or ignored: the race alone)
-        p["other_races"] = bool(options["other_races"])
-    if "strength" in options:  # strength sessions of the upcoming weeks (past weeks keep theirs)
-        p["strength"] = bool(options["strength"])
-    if options.get("strength_per_week"):
-        n = p["strength_per_week"] = int(options["strength_per_week"])
-        if p.get("strength_days"):  # fewer sessions than chosen days: the first ones are kept
-            p["strength_days"] = ",".join(str(d) for d in parse_days(p["strength_days"])[:n])
-    if "quality_delta" in options:
-        delta = max(-2, min(1, int(options["quality_delta"] or 0)))
-        if delta:
-            p["quality_delta"] = delta
-        else:
-            p.pop("quality_delta", None)
-    if "long_run" in options:
-        if options["long_run"]:
-            p.pop("long_run", None)  # back to the usual rule
-        else:
-            p["long_run"] = False
-    if "max_week_km" in options:
-        if plan.get("maintenance") and (options["max_week_km"] or None) != p.get("max_week_km"):
-            # the volume climbs to the new one from the week in progress
-            weeks = [w for w in plan["weeks"] if w["monday"] <= _current_monday(today)] or plan["weeks"][:1]
-            load = next((w for w in reversed(weeks) if not w["recovery_week"]), weeks[-1])
-            p["maintenance_from"] = {**(p.get("maintenance_from") or {}), "week": weeks[-1]["index"] - 1, "km": load["target_km"]}
-        if options["max_week_km"]:
-            p["max_week_km"] = float(options["max_week_km"])
-        else:
-            p.pop("max_week_km", None)
-    if options.get("runs"):
-        monday = _current_monday(today)
-        kept = [c for c in p.get("runs_changes") or [] if c["from"] < monday]
-        before = kept[-1]["runs"] if kept else p.get("runs_per_week") or plan.get("runs_per_week")
-        changes = kept + ([{"from": monday, "runs": int(options["runs"])}] if int(options["runs"]) != before else [])
-        if changes:
-            p["runs_changes"] = changes
-        else:
-            p.pop("runs_changes", None)
-    return p
-
-
-def _options_label(before: dict, after: dict) -> str:
-    """What changed among the generation options, for the version summary."""
-    parts = []
-    if before["quality_delta"] != after["quality_delta"]:
-        parts.append(f"quality workouts {QUALITY_LABELS[before['quality_delta']]} → {QUALITY_LABELS[after['quality_delta']]}")
-    if before["max_week_km"] != after["max_week_km"]:
-        fmt = lambda v: f"{v:g} km" if v else "none"  # noqa: E731
-        parts.append(f"weekly cap {fmt(before['max_week_km'])} → {fmt(after['max_week_km'])}")
-    if before["runs"] != after["runs"]:
-        parts.append(f"runs per week {before['runs']} → {after['runs']}")
-    if before["other_races"] != after["other_races"]:
-        parts.append("other races " + ("taken into account" if after["other_races"] else "ignored"))
-    if before["long_run"] != after["long_run"]:
-        parts.append("long run " + ("on" if after["long_run"] else "off"))
-    if before["strength"] != after["strength"]:
-        parts.append("strength " + ("on" if after["strength"] else "off"))
-    if after["strength"] and before["strength_per_week"] != after["strength_per_week"]:
-        parts.append(f"strength {before['strength_per_week']} → {after['strength_per_week']} a week")
-    return f"Generation options ({', '.join(parts)})" if parts else "Generation options"
-
-
 def _options_context(row: SavedPlan, options: dict, today: date) -> tuple[dict, str]:
     params = json.loads(row.params_json)
     plan = json.loads(row.payload_json)["plan"]
-    new = _with_options(params, plan, options, today)
-    return new, _options_label(options_state(params, plan, today), options_state(new, plan, today))
+    new = with_options(params, plan, options, today)
+    return new, options_label(options_state(params, plan, today), options_state(new, plan, today))
 
 
 def preview_options(db: Session, plan_id: int, options: dict, today: date | None = None) -> dict | None:
@@ -898,19 +601,26 @@ def restore_version(db: Session, plan_id: int, version_id: int) -> bool:
         return True
     # intensity slider: that of the restored version (otherwise the next update
     # would reapply the current slider to a plan computed without it)
-    old_plan = json.loads(v.payload_json)["plan"]
-    _set_param_adjust(row, int(old_plan.get("adjust") or 0))
-    _set_param_runs_changes(row, old_plan.get("runs_changes") or [])  # same for workouts / week
+    old = json.loads(v.payload_json)
+    old_plan = old["plan"]
+    set_param_adjust(row, int(old_plan.get("adjust") or 0))
+    set_param_runs_changes(row, old_plan.get("runs_changes") or [])  # same for workouts / week
     # same for the generation options and the tuning the version was computed with
     params = json.loads(row.params_json)
-    params = _with_options(params, old_plan, {"quality_delta": old_plan.get("quality_delta") or 0,
+    params = with_options(params, old_plan, {"quality_delta": old_plan.get("quality_delta") or 0,
                                               "max_week_km": old_plan.get("max_week_km")}, date.today())
+    if old.get("race"):  # race as it was in that version (race_change then tells it has moved since)
+        params = _with_race(params, old["race"])
+        params.pop("target_s", None)
+        if (old.get("target") or {}).get("source") == "entered":
+            params["target_s"] = old["target"]["seconds"]
     params["tuning"] = (old_plan.get("tuning") or {}).get("overrides") or {}
     params["tuning_snapshot"] = _tuning_snapshot(params, old_plan.get("goal"))
     row.params_json = json.dumps(params)
-    _mark_followed(db, row, date.today())  # shown as it was, until the next run or change of level
-    versions.add(db, row, versions.KIND_RESTORED, f"Restored v{v.number} ({v.kind} of {v.created_at:%d %b %H:%M})",
+    versions.add(db, row, versions.KIND_RESTORED, f"Restored v{v.number} ({v.kind} of {v.created_at:%d/%m %H:%M})",
                  v.payload_json, v.overrides_json, {"restored_from": v.number}, computed_at=v.computed_at)
+    _mark_followed(db, row, date.today())  # shown as it was, until the next run or change of level
+    db.commit()
     return True
 
 
@@ -953,124 +663,17 @@ def version_view(db: Session, plan_id: int, version_id: int, today: date | None 
     today = today or date.today()
     head = versions.head(db, row)
     stored = json.loads(v.payload_json)
-    shown, notes = _displayed(stored, ov.normalized(json.loads(v.overrides_json or "null")), today)
-    overrides = _overrides(row)
-    current, _ = _displayed(json.loads(row.payload_json), overrides, today)
+    shown, notes = displayed(stored, ov.normalized(json.loads(v.overrides_json or "null")), today, db)
+    overrides = overrides_of(row)
+    current, _ = displayed(json.loads(row.payload_json), overrides, today, db)
     # compared with the current schedule changes on both sides (like an update preview): the diff shows what the
     # recomputations changed, not the athlete's own edits made since (a workout moved or swapped for the one run)
     kept, _ = ov.dropped(overrides, stored["plan"], ov.context(stored))
-    base, _ = _displayed(stored, kept, today)
-    attach_done(db, shown["plan"], today)
+    base, _ = displayed(stored, kept, today, db)
+    attach_done(db, shown["plan"], today, since=row.created_at.date())
     return {"version": versions.version_dict(v, head.number), "current_number": head.number,
             "today": today.isoformat(), "race": shown["race"], "plan": shown["plan"],
             "override_notes": notes, "diff": versions.plan_diff(base, current, today)}
-
-
-# --- Schedule edits ----------------------------------------------------------------
-
-def _save_overrides(db: Session, row: SavedPlan, data: dict) -> None:
-    """Schedule changes stored in the plan and in its current version."""
-    text = None if ov.is_empty(data) else json.dumps(data)
-    head = versions.head(db, row)
-    row.overrides_json = head.overrides_json = text
-    db.commit()
-
-
-def _plan_dates(stored: dict) -> set[str]:
-    return {d["date"] for w in stored["plan"]["weeks"] for d in w["days"]}
-
-
-def set_overrides(db: Session, plan_id: int, changes: dict[str, dict | None], today: date | None = None,
-                  extra: dict[str, list[dict]] | None = None, removed: dict[str, list[str]] | None = None) -> str | None:
-    """Store day changes (date -> value, None = back to the plan), extra
-    workouts (date -> list, empty = removed) and deleted plan workouts (date ->
-    types, empty = restored); return the reason for a refusal, None if done. Non-existent plan:
-    KeyError."""
-    row = db.get(SavedPlan, plan_id)
-    if not row:
-        raise KeyError(plan_id)
-    today = today or date.today()
-    stored = json.loads(row.payload_json)
-    ctx = ov.context(stored)
-    plan_dates = _plan_dates(stored)
-    moved_in = ov.moved_in_dates(_overrides(row), today)
-    for day, value in changes.items():
-        problem = ov.edit_problem(day, value, plan_dates, ctx["race_date"], today, moved_in, ctx["races"])
-        if problem:
-            return f"{day} : {problem}"
-    for day, values in (extra or {}).items():
-        problem = ov.extra_problem(day, values, plan_dates, ctx["race_date"], today, moved_in, ctx["races"])
-        if problem:
-            return f"{day} : {problem}"
-    for day, kinds in (removed or {}).items():
-        problem = ov.removed_problem(day, kinds, plan_dates, ctx["race_date"], today, ctx["races"])
-        if problem:
-            return f"{day} : {problem}"
-    with _frozen(stored):
-        merged = ov.merged(_overrides(row), changes, stored["plan"], ctx, extra, removed)
-    _save_overrides(db, row, merged)
-    return None
-
-
-def set_double_threshold(db: Session, plan_id: int, day: str, on: bool, today: date | None = None) -> tuple[str | None, list[str]]:
-    """Add (on) or remove a double threshold day (app.plan.double_threshold); return the reason for a
-    refusal (None if done) and the notes on what was adapted. Non-existent plan: KeyError."""
-    row = db.get(SavedPlan, plan_id)
-    if not row:
-        raise KeyError(plan_id)
-    today = today or date.today()
-    data = _overrides(row)
-    if not on:
-        set_days, extra = double_threshold.removal(data, day)
-        if not set_days and not extra:
-            return "no double threshold on that day", []
-        return set_overrides(db, plan_id, set_days, today, extra=extra), []
-    stored = json.loads(row.payload_json)
-    shown, _ = _displayed(stored, data, today)
-    problem = double_threshold.problem(shown["plan"], data, day, today, ov.context(stored)["race_date"],
-                                       double_threshold.is_enabled(db))
-    if problem:
-        return problem, []
-    set_days, extra, notes = double_threshold.changes(shown["plan"], data, day, today)
-    return set_overrides(db, plan_id, set_days, today, extra=extra), notes
-
-
-def set_pattern(db: Session, plan_id: int, pattern: dict | None, today: date | None = None) -> str | None:
-    """Template layout (weekday -> type) of the weeks from `pattern["from"]`;
-    it replaces the day changes of these weeks. None: removes the template layout.
-    Return the reason for a refusal, None if done. Non-existent plan: KeyError."""
-    row = db.get(SavedPlan, plan_id)
-    if not row:
-        raise KeyError(plan_id)
-    today = today or date.today()
-    data = _overrides(row)
-    if pattern is not None:
-        problem = ov.pattern_problem(pattern, _plan_dates(json.loads(row.payload_json)), today)
-        if problem:
-            return problem
-        pattern = {"from": pattern["from"], "days": {str(k): v for k, v in pattern["days"].items()}}
-        # changes of these weeks removed, as well as those of upcoming earlier days that take
-        # their workout from them (half of a swap with these weeks: otherwise the workout of the earlier
-        # day would be lost); past days kept (history)
-        data["days"] = {d: v for d, v in data["days"].items() if d < pattern["from"] and (
-            d < today.isoformat() or (v.get("from") or "") < pattern["from"])}
-    data["pattern"] = pattern
-    _save_overrides(db, row, data)
-    return None
-
-
-def reset_overrides(db: Session, plan_id: int, today: date | None = None) -> bool:
-    """Remove the upcoming schedule changes and the template layout (past days
-    remain: history); False if the plan does not exist."""
-    row = db.get(SavedPlan, plan_id)
-    if not row:
-        return False
-    first = (today or date.today()).isoformat()
-    data = _overrides(row)
-    _save_overrides(db, row, {"days": {d: v for d, v in data["days"].items() if d < first}, "pattern": None,
-                              "extra": {d: v for d, v in data["extra"].items() if d < first},
-                              "removed": {d: v for d, v in data["removed"].items() if d < first}})
-    return True
 
 
 # --- Chargement -------------------------------------------------------------------------------
@@ -1107,21 +710,6 @@ def _freeze_start_point(db: Session, stored: dict, params: dict, row: SavedPlan)
     stored["history"] = {**(stored.get("history") or {}), **point}
 
 
-def trip_change(db: Session, stored: dict, today: date) -> dict | None:
-    """Upcoming mountain trips / shock weekends of Calendar differ from those the stored trail plan was built with:
-    {"summary"}; None in step or for another plan."""
-    race = stored.get("race")
-    weeks = stored["plan"].get("weeks") or []
-    if not race or not is_trail_goal(stored["plan"].get("goal") or "") or not weeks:
-        return None
-    last = race["event_date"]
-    held = {t["start"] for w in weeks for t in w.get("trips") or () if t["start"] >= today.isoformat()}
-    declared = {t["start"] for t in terrain_store.load(db).get("trips", []) if today.isoformat() <= t["start"] < last}
-    if held == declared:
-        return None
-    return {"summary": "mountain trips or shock weekends changed in the Calendar tab"}
-
-
 def load_plan(db: Session, plan_id: int, today: date | None = None) -> dict | None:
     """Plan as saved (current version + schedule changes), with the completed
     runs and the races re-read live."""
@@ -1130,11 +718,11 @@ def load_plan(db: Session, plan_id: int, today: date | None = None) -> dict | No
         return None
     today = today or date.today()
     head = versions.head(db, row)
-    overrides = _overrides(row)
-    stored, notes = _displayed(json.loads(row.payload_json), overrides, today)
-    attach_done(db, stored["plan"], today)
+    overrides = overrides_of(row)
+    stored, notes = displayed(json.loads(row.payload_json), overrides, today, db)
+    attach_done(db, stored["plan"], today, since=row.created_at.date())
     # easy runs of the next days adapted to the latest RPE: display layer, stored plan unchanged
-    with _frozen(stored):
+    with frozen_tuning(stored):
         adapt_plan(stored["plan"], today)
     _live_level(db, stored, json.loads(row.params_json), today)
     stored["estimate"] = live_estimate(db, stored, today)  # actuals of past weeks, today's level
@@ -1145,7 +733,9 @@ def load_plan(db: Session, plan_id: int, today: date | None = None) -> dict | No
         race["days_left"] = (date.fromisoformat(race["event_date"]) - today).days
     n_versions = db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id).count()
     saved = {**_summary(row), "version": versions.version_dict(head, head.number), "versions_count": n_versions,
+             "undo": len(undo_steps(row, head)),
              "pending": _pending(db, head.computed_at),
+             "race_change": race_change(db, json.loads(row.payload_json), json.loads(row.params_json or "{}")),
              "season_change": season_change(db, {**json.loads(row.payload_json), "params": json.loads(row.params_json or "{}")}, today),
              "interruption_change": interruption_change(db, json.loads(row.payload_json)),
              "trip_change": trip_change(db, json.loads(row.payload_json), today)}
@@ -1167,24 +757,7 @@ def load_plan(db: Session, plan_id: int, today: date | None = None) -> dict | No
             "readiness": {k: readiness.get(k) for k in ("available", "score", "level", "date")}}
 
 
-def set_adjust(db: Session, plan_id: int, level: int, today: date | None = None) -> dict | None:
-    """Intensity slider of the plan (-2..+2, see app.plan.feedback): stored in its settings,
-    upcoming weeks are recomputed (new version if the plan changes). None if the plan
-    does not exist."""
-    row = db.get(SavedPlan, plan_id)
-    if not row:
-        return None
-    previous = int(json.loads(row.params_json).get("adjust") or 0)
-    _set_param_adjust(row, max(-2, min(2, int(level))))
-    db.commit()
-    result = apply_update(db, plan_id, today=today)
-    if result is not None and not result.get("possible", True):
-        _set_param_adjust(row, previous)  # plan not recomputable: the slider stays that of the displayed plan
-        db.commit()
-    return result
-
-
-def _set_param_adjust(row: SavedPlan, level: int) -> None:
+def set_param_adjust(row: SavedPlan, level: int) -> None:
     """Intensity slider in the plan settings (absent = 0), without commit."""
     params = json.loads(row.params_json)
     if level:
@@ -1194,158 +767,7 @@ def _set_param_adjust(row: SavedPlan, level: int) -> None:
     row.params_json = json.dumps(params)
 
 
-def set_runs_from(db: Session, plan_id: int, monday: str, runs: int, today: date | None = None) -> str | dict | None:
-    """Number of workouts per week from the week of Monday `monday` (ISO): replaces the
-    changes of this week and the following ones, then recomputes the plan (new version if it
-    changes). Return the update result, a message if the request is refused, None if
-    the plan does not exist."""
-    row = db.get(SavedPlan, plan_id)
-    if not row:
-        return None
-    today = today or date.today()
-    current_monday = (today - timedelta(days=today.weekday())).isoformat()
-    plan = json.loads(row.payload_json)["plan"]
-    mondays = [w["monday"] for w in plan["weeks"]]
-    if monday not in mondays:
-        return "Week outside the plan."
-    if monday < current_monday:
-        return "Past week: its number of workouts no longer changes."
-    params = json.loads(row.params_json)
-    previous = list(params.get("runs_changes") or [])
-    kept = [c for c in previous if c["from"] < monday]
-    before = kept[-1]["runs"] if kept else params.get("runs_per_week") or plan.get("runs_per_week")
-    changes = kept + ([{"from": monday, "runs": int(runs)}] if int(runs) != before else [])
-    _set_param_runs_changes(row, changes)
-    db.commit()
-    result = apply_update(db, plan_id, today=today)
-    if result is not None and not result.get("possible", True):
-        _set_param_runs_changes(row, previous)  # plan not recomputable: previous setting
-        db.commit()
-    return result
-
-
-def _update_params(db: Session, plan_id: int, mutate, today: date | None = None) -> dict | None:
-    """Change the plan settings (`mutate(params)` in place), then recompute the upcoming weeks
-    (new version if the plan changes); previous settings restored if the plan is no longer computable.
-    None if the plan does not exist."""
-    row = db.get(SavedPlan, plan_id)
-    if not row:
-        return None
-    previous = row.params_json
-    params = json.loads(previous)
-    mutate(params)
-    row.params_json = json.dumps(params)
-    db.commit()
-    result = apply_update(db, plan_id, today=today)
-    if result is not None and not result.get("possible", True):
-        row.params_json = previous
-        db.commit()
-    return result
-
-
-def _upcoming_monday(db: Session, plan_id: int, monday: str, today: date | None) -> str | None:
-    """Message if `monday` is not a current or upcoming week of the plan, otherwise None."""
-    row = db.get(SavedPlan, plan_id)
-    if not row:
-        return None
-    today = today or date.today()
-    current_monday = (today - timedelta(days=today.weekday())).isoformat()
-    if monday not in {w["monday"] for w in json.loads(row.payload_json)["plan"]["weeks"]}:
-        return "Week outside the plan."
-    if monday < current_monday:
-        return "Past week: it no longer changes."
-    return None
-
-
-def set_week_settings(db: Session, plan_id: int, monday: str, adjust: int | None = None,
-                      recovery: bool | None = None, *, clear_adjust: bool = False,
-                      clear_recovery: bool = False, today: date | None = None) -> str | dict | None:
-    """Settings of a current or upcoming week: own intensity slider (-2..+2, instead
-    of the plan's) and recovery week imposed (True) or removed (False), even against the
-    structure. `clear_*`: the week goes back to the plan setting. Return the update
-    result, a message if the request is refused, None if the plan does not exist."""
-    if db.get(SavedPlan, plan_id) is None:
-        return None
-    problem = _upcoming_monday(db, plan_id, monday, today)
-    if problem:
-        return problem
-
-    def mutate(params: dict) -> None:
-        for key, value, clear in (("week_adjust", adjust, clear_adjust), ("recovery_weeks", recovery, clear_recovery)):
-            values = dict(params.get(key) or {})
-            if clear:
-                values.pop(monday, None)
-            elif value is not None:
-                values[monday] = max(-2, min(2, int(value))) if key == "week_adjust" else bool(value)
-            if values:
-                params[key] = values
-            else:
-                params.pop(key, None)
-
-    return _update_params(db, plan_id, mutate, today)
-
-
-def set_unwell(db: Session, plan_id: int, level: int, days: int, today: date | None = None) -> dict | None:
-    """"Unwell" mode (Runna): slider `level` (-1 / -2) on the weeks covering the next
-    `days` days, then automatic return to the plan slider (the following weeks are not
-    touched). `level` 0: mode removed, weeks returned to the plan slider."""
-    today = today or date.today()
-
-    def mutate(params: dict) -> None:
-        week_adjust = dict(params.get("week_adjust") or {})
-        for monday in (params.get("unwell") or {}).get("weeks", []):  # previous mode removed
-            week_adjust.pop(monday, None)
-        params.pop("unwell", None)
-        if level:
-            until = today + timedelta(days=max(1, days) - 1)
-            monday = today - timedelta(days=today.weekday())
-            weeks = []
-            while monday <= until:
-                week_adjust[monday.isoformat()] = max(-2, min(-1, int(level)))
-                weeks.append(monday.isoformat())
-                monday += timedelta(weeks=1)
-            params["unwell"] = {"level": int(level), "from": today.isoformat(), "until": until.isoformat(), "weeks": weeks}
-        if week_adjust:
-            params["week_adjust"] = week_adjust
-        else:
-            params.pop("week_adjust", None)
-
-    return _update_params(db, plan_id, mutate, today)
-
-
-def realign(db: Session, plan_id: int, action: str, today: date | None = None) -> dict | None:
-    """Return after missed workouts (Runna), for the current week:
-    - "skip": missed workouts left aside, plan unchanged;
-    - "shift": the week takes over the content of the previous one, and so on until the
-      next recovery week (see build_plan, `shift_weeks`);
-    - "soft": plan unchanged, current week at -1.
-    In all cases, the offer is no longer made for this week."""
-    today = today or date.today()
-    monday = (today - timedelta(days=today.weekday())).isoformat()
-
-    def mutate(params: dict) -> None:
-        params["realign_dismissed"] = monday
-        if action == "shift":
-            params["shift_weeks"] = sorted(set(params.get("shift_weeks") or []) | {monday})
-        elif action == "soft":
-            params["week_adjust"] = {**(params.get("week_adjust") or {}), monday: -1}
-
-    return _update_params(db, plan_id, mutate, today)
-
-
-def set_quality_delta(db: Session, plan_id: int, delta: int, today: date | None = None) -> dict | None:
-    """Number of quality workouts of the upcoming weeks: -2 none, -1 one, 0 two (normal),
-    +1 three; past weeks stay frozen."""
-    def mutate(params: dict) -> None:
-        if delta:
-            params["quality_delta"] = max(-2, min(1, int(delta)))
-        else:
-            params.pop("quality_delta", None)
-
-    return _update_params(db, plan_id, mutate, today)
-
-
-def _set_param_runs_changes(row: SavedPlan, changes: list[dict]) -> None:
+def set_param_runs_changes(row: SavedPlan, changes: list[dict]) -> None:
     """Changes of the number of workouts in the plan settings (absent = none), without commit."""
     params = json.loads(row.params_json)
     if changes:

@@ -5,9 +5,7 @@ plan modules.
 """
 
 KINDS = ("road", "trail", "other")  # other: triathlon, swim, ride... (no plan)
-PRIORITIES = ("A", "B", "C")
 STATUSES = ("planned", "done", "dns", "dnf")
-TARGET_KINDS = ("time", "finish")
 
 # [assumption] a race climbing 15 m per km or more is a trail (a hilly road race stays under ~10 m/km)
 TRAIL_GAIN_PER_KM = 15.0

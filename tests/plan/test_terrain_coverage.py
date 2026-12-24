@@ -11,14 +11,14 @@ from tests.plan.test_terrain_selection import PARIS, _plan
 PARIS_WEEKEND = clean({**PARIS, "weekend_gain_m": [400, 700]})[0]
 
 
-def test_paris_peak_week_is_about_seventy_percent():
-    """The peak week (most hours) of the Paris profile (forest outings 400-700 m) places 65-80 % of its D+; the
+def test_paris_peak_weeks_are_about_seventy_percent():
+    """The three biggest weeks of the Paris profile (forest outings 400-700 m) place 65-80 % of their D+ on average; the
     specific block is below 80 % and the plan lists, in order, a trip or shock weekend, more weekday stairs or
     treadmill time, then time on feet and strength."""
     plan = _plan(terrain=PARIS_WEEKEND)
     cov = plan["vertical_coverage"]
-    peak = max((w for w in plan["weeks"] if w["phase"] == "specific"), key=lambda w: w["planned_hours"])
-    assert 0.65 <= peak["vertical"]["coverage"] <= 0.8
+    biggest = sorted((w for w in plan["weeks"] if w["phase"] == "specific"), key=lambda w: w["planned_effort_km"])[-3:]
+    assert 0.65 <= sum(w["vertical"]["coverage"] for w in biggest) / 3 <= 0.8
     assert "Specific block" in cov["alert"] and "missing per week" in cov["alert"]
     subs = cov["substitutes"]
     assert len(subs) == 3 and "shock weekend" in subs[0] and "stairs or inclined treadmill" in subs[1] and "Time on feet" in subs[2]
@@ -53,7 +53,7 @@ def test_trip_advice_skips_weekends_already_taken():
     for another one earlier."""
     race = date(2027, 5, 29)
     one = clean({**PARIS, "trips": [{"start": "2027-04-17", "days": 2}]})[0]
-    assert "24 Apr" in pt.substitutes(one, race)[0]
+    assert "24/04" in pt.substitutes(one, race)[0]
     both = clean({**PARIS, "trips": [{"start": "2027-04-17", "days": 2}, {"start": "2027-04-24", "days": 2}]})[0]
     assert "earlier in the specific block" in pt.substitutes(both, race)[0]
 

@@ -48,6 +48,9 @@ def training_week_facts(db: Session, today: date) -> dict:
         "recovery_week": bool(week.get("recovery_week")),
         "planned_km": week.get("planned_km"),
         "done_km_so_far": week.get("done_km"),
+        # trail week: volume in km-effort (km + D+ / 100)
+        **({"planned_effort_km": week["planned_effort_km"], "done_effort_km_so_far": week.get("done_effort_km")}
+           if "planned_effort_km" in week else {}),
         "workouts": workouts,
         "adherence_week": week.get("adherence"),
         "adherence_plan": {k: adherence.get(k) for k in ("count", "done", "partial", "missed", "km_pct")} if adherence else None,

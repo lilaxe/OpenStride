@@ -35,6 +35,12 @@ def test_changed_week_lists_its_days_before_and_after():
     assert [d["date"] for d in days if d["changed"]] == ["2026-12-18"]
 
 
+def test_peak_is_that_of_the_coming_weeks():
+    """Week of 60 km already run, then weeks lowered: the peak announced is that of the weeks to come, not 60 km."""
+    diff = plan_diff(payload(20.0, past_km=60), payload(12.0, past_km=60), TODAY)
+    assert diff["peak_km"] == {"before": 33.3, "after": 25.3}
+
+
 def test_identical_weeks_have_no_detail():
     """Same plan on both sides: no week, nothing to detail."""
     assert plan_diff(payload(9.5), payload(9.5), TODAY)["weeks"] == []

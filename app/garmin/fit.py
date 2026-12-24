@@ -63,7 +63,7 @@ def _enum(value, names: dict) -> str | None:
 
 def parse_laps(data: bytes) -> list[dict]:
     """Laps ("lap" messages) of a FIT: [{"start_s", "duration_s", "distance_m", "speed_ms",
-    "avg_hr", "max_hr", "intensity", "trigger"}], in order. `intensity`: "active", "rest",
+    "avg_hr", "max_hr", "ascent_m", "descent_m", "intensity", "trigger"}], in order. `intensity`: "active", "rest",
     "warmup", "cooldown", "recovery"... set by the watch for a structured workout (otherwise
     "active" or None); `trigger`: "manual", "distance" (auto lap per km), "time"..."""
     laps, start = [], None
@@ -83,6 +83,8 @@ def parse_laps(data: bytes) -> list[dict]:
             "speed_ms": round(float(speed), 3) if speed else None,
             "avg_hr": v.get("avg_heart_rate"),
             "max_hr": v.get("max_heart_rate"),
+            "ascent_m": v.get("total_ascent"),
+            "descent_m": v.get("total_descent"),
             "intensity": _enum(v.get("intensity"), LAP_INTENSITY),
             "trigger": _enum(v.get("lap_trigger"), LAP_TRIGGER),
         })

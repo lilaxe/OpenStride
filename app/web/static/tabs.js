@@ -51,9 +51,6 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     document.querySelectorAll(".tab-panel").forEach((p) => {
       p.hidden = p.id !== `tab-${tab}`;
     });
-    if (tab === "dashboard" && typeof map !== "undefined" && map) {
-      setTimeout(() => map.invalidateSize(), 0);
-    }
     if (tab === "performance" && typeof loadPerformance === "function") {
       loadPerformance();
     }
@@ -65,6 +62,9 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     }
     if (tab === "strength" && typeof loadStrength === "function") {
       loadStrength();
+    }
+    if (tab === "map" && typeof loadMap === "function") {
+      loadMap();
     }
     if (tab === "tuning" && typeof loadTuning === "function") {
       loadTuning();
@@ -89,6 +89,7 @@ const TAB_RELOADERS = {
   plan: () => loadPlan(),
   workouts: () => loadWorkouts(),
   strength: () => loadStrength(),
+  map: () => loadMap(),
   tuning: () => loadTuning(),
   performance: () => loadPerformance(),
   activities: () => loadActivities(),
@@ -119,7 +120,7 @@ document.getElementById("tab-refresh-btn").addEventListener("click", async (e) =
 
 document.querySelectorAll(".tab-btn").forEach((btn) => btn.addEventListener("click", updateRefreshButton));
 
-// Direct link to a tab: /#coach, /#plan… (also used to come back to the open tab after a theme change)
+// Direct link to a tab: /#coach, /#plan…
 const linkedTab = document.querySelector(`.tab-btn[data-tab="${location.hash.slice(1)}"]`);
 if (linkedTab) linkedTab.click();
 else showTabHeader(document.querySelector(".tab-btn.active"));

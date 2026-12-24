@@ -1,8 +1,15 @@
 """On-demand double threshold (app.plan.double_threshold): refusals, adapted days, removal."""
 
+import json
 from datetime import date, timedelta
+from types import SimpleNamespace
+
+import pytest
 
 from app.plan import double_threshold as dt
+
+pytest.importorskip("sqlalchemy")
+from app.plan import saved_edits  # noqa: E402
 
 MONDAY = date(2027, 3, 1)
 RACE = (MONDAY + timedelta(weeks=8)).isoformat()
@@ -64,6 +71,14 @@ def test_removal_gives_days_back():
     assert set_days == {_day(6): None, _day(7): None}
     assert extra == {_day(6): [{"kind": "S"}]}
     assert dt.doubles(data) == [_day(6)]
+
+
+def test_double_of_a_past_day_is_not_removed():
+    """Page left open past midnight: the double of a day already over stays as it was planned."""
+    data = {"days": {_day(6): {"kind": "Q", "double": _day(6)}}, "extra": {_day(6): [{"kind": "Q", "double": _day(6)}]}}
+    db = SimpleNamespace(get=lambda model, key: SimpleNamespace(overrides_json=json.dumps(data)))
+    problem, notes = saved_edits.set_double_threshold(db, 1, _day(6), False, today=MONDAY + timedelta(days=7))
+    assert problem == "past day: not editable" and notes == []
 
 
 def test_button_only_on_eligible_days(monkeypatch):

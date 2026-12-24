@@ -1,5 +1,39 @@
 // Shared interface states: illustrated empty state (icon, one sentence, optional action) and loading
-// skeletons (grey blocks in the shape of the content, replaced by the first render).
+// skeletons (grey blocks in the shape of the content, replaced by the first render); choice as a slider with stops.
+
+// One stop per choice ([{ key, label, title }]; style.css .stop-slider), `chosen` = key of the present one; `choose(key)` is
+// called when the thumb is released or a label clicked. The box is kept from one call to the next (drag, keyboard focus).
+function stopSlider(box, options, chosen, name, choose) {
+  const keys = options.map((o) => o.key).join();
+  if (box.dataset.keys !== keys) {
+    box.dataset.keys = keys;
+    box.style.setProperty("--stops", options.length);
+    const labels = document.createElement("div");
+    labels.className = "help-fam-labels";
+    options.forEach((o) => {
+      const b = document.createElement("button");
+      Object.assign(b, { type: "button", tabIndex: -1, title: o.title || "" });
+      b.addEventListener("click", () => choose(o.key));
+      labels.appendChild(b);
+    });
+    const range = document.createElement("input");
+    Object.assign(range, { type: "range", min: 0, max: options.length - 1, step: 1 });
+    range.setAttribute("aria-label", name);
+    const dot = "radial-gradient(circle, var(--text-muted) var(--stop-dot, 5px), transparent calc(var(--stop-dot, 5px) + 0.5px))";
+    range.style.background = [...options.map((_, i) => `${dot} ${(i / (options.length - 1)) * 100}% center / var(--thumb) 100% no-repeat`),
+      "linear-gradient(rgba(var(--ink-rgb), 0.14) 0 0) center / calc(100% - 14px) var(--stop-bar, 6px) no-repeat"].join(", ");
+    range.addEventListener("input", () => [...labels.children].forEach((b, i) => b.classList.toggle("is-on", i === Number(range.value))));
+    range.addEventListener("change", () => choose(options[Number(range.value)].key));
+    box.replaceChildren(labels, range);
+  }
+  const at = options.findIndex((o) => o.key === chosen);
+  [...box.firstChild.children].forEach((b, i) => {
+    b.textContent = options[i].label;
+    b.classList.toggle("is-on", i === at);
+  });
+  box.lastChild.value = at;
+  box.lastChild.setAttribute("aria-valuetext", options[at].label);
+}
 
 const EMPTY_ICONS = {
   spark: '<path d="M12 3l1.8 4.9L19 9.5l-4.6 2.6L13 17l-1-4.9L7 10.5l4.6-1.7z"/><path d="M5 17l.8 2 2 .8-2 .8L5 23l-.8-2-2-.8 2-.8z"/>',
@@ -42,7 +76,7 @@ skeletons(document.getElementById("recent-list"), 5, "skeleton-row");
 // Scroll cue of lists that scroll inside their card (latest activities, reference races, workout
 // library, strength templates, races, database): edge faded while content is hidden above / below,
 // so a row cut at the bottom reads as "more below" rather than as a layout fault (style.css .scroll-cue).
-const SCROLL_CUE_LISTS = [".recent-list", ".detected-races", ".wk-list", ".st-templates", ".table-scroll"];
+const SCROLL_CUE_LISTS = [".recent-list", ".detected-races", ".wk-list", ".table-scroll", ".mp-points"];
 
 function scrollCueUpdate(box) {
   const below = box.scrollHeight - box.clientHeight - box.scrollTop > 2;
@@ -99,4 +133,12 @@ function adviceRow({ title, text, level = "warn", action = null, options = [] })
   row.append(mark, body);
   if (action) row.appendChild(action);
   return row;
+}
+
+// Card enlarged over the page, the sidebar stays visible (overview.css, .is-enlarged); `button`: opens and closes it
+function setEnlarged(card, button, on, name) {
+  card.classList.toggle("is-enlarged", on);
+  button.setAttribute("aria-pressed", String(on));
+  button.title = on ? `Reduce ${name} (Esc)` : `Enlarge ${name}`;
+  button.setAttribute("aria-label", button.title);
 }

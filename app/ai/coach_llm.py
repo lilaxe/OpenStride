@@ -1,8 +1,8 @@
 """Local AI coach (Ollama): written analysis of the period and chat.
 
-The model computes nothing: it receives aggregated facts (build_facts, without activity names
+The model computes nothing: it receives aggregated facts (app.ai.facts, without activity names
 nor places nor tracks) and rephrases them. Safeguards: enforced JSON output format, invented
-numbers rejected (_unsupported_numbers), analyses cached on disk.
+numbers rejected (app.ai.number_check), analyses cached on disk.
 """
 
 import hashlib
@@ -10,12 +10,14 @@ import json
 import logging
 import re
 import time
-from datetime import date, timedelta
 from pathlib import Path
 
 import requests
 
+from app.system import cache_file
+from app.ai.facts import build_facts
 from app.ai.llm_settings import active_model, capabilities, installed_models, is_installed
+from app.ai.number_check import unsupported_numbers
 from app.config import (
     DATA_DIR,
     LLM_CHAT_NUM_CTX,
@@ -27,18 +29,11 @@ from app.config import (
     LLM_TIMEOUT_S,
     LLM_URL,
 )
-from app.fitness.vdot import fmt_pace, fmt_pace_range
-from app.goals.modes import DEFAULT_MODE_KEY, MODES, prep_phase
-from app.season.frames import governing_event
 
 log = logging.getLogger(__name__)
 
 CACHE_PATH = DATA_DIR / "ai_cache.json"
 CACHE_MAX_ENTRIES = 20
-
-# Integers <= 10 (number of workouts, of weeks...) are tolerated in the generated
-# text; above that, every number must come from the facts given to the model.
-FREE_NUMBER_MAX = 10
 
 # Coach persona, style and training principles: separate text file, editable
 # without touching the code. Included in both prompts (analysis and chat); any change
@@ -75,178 +70,11 @@ OUTPUT_SCHEMA = {
 }
 
 
-def build_facts(coach: dict) -> dict:
-    """Reduce the coach analysis to aggregates: no activity names, no places, no tracks."""
-    summary = coach.get("summary", {})
-    dist = coach.get("distribution", {})
-    paces = coach.get("training_paces", {})
-    load = (coach.get("training_load_history") or [None])[-1]
-    sugg = coach.get("suggestions", {})
-
-    goal = coach.get("goal", {})
-    mode = MODES.get(goal.get("mode"), MODES[DEFAULT_MODE_KEY])
-    events = goal.get("upcoming_events", [])
-    facts = {
-        "mode": {"name": mode.label, "guidance": mode.guidance},
-        "races": [
-            {
-                "name": e["name"],
-                "date": e["event_date"],
-                "days_left": e["days_left"],
-                "distance_km": e["distance_km"],
-                "target": e["target"],
-                "priority": e.get("priority"),
-                "kind": e.get("kind"),
-                **({"elevation_gain_m": e["elevation_gain_m"]} if e.get("elevation_gain_m") else {}),
-            }
-            for e in events
-        ],
-        "period_weeks": coach.get("weeks"),
-        "strengths": summary.get("strengths", []),
-        "weaknesses": summary.get("weaknesses", []),
-    }
-    if dist.get("available"):
-        facts["intensity_distribution_pct"] = {
-            "easy_z1_z2": dist["easy_pct"],
-            "moderate_z3": dist["moderate_pct"],
-            "hard_z4_z5": dist["hard_pct"],
-        }
-    if mode.key == "training_comment" and coach.get("training_week"):
-        facts["training_week"] = coach["training_week"]
-    # race governing this week (next A race, or a B race in its race week): the preparation is read against it
-    today = date.fromisoformat(events[0]["event_date"]) - timedelta(days=events[0]["days_left"]) if events else None
-    gov = governing_event(events, today) if events else None
-    gov_event = next((e for e in events if gov and e["id"] == gov.id), None)
-    if gov_event:
-        facts["governing_race"] = {"name": gov_event["name"], "priority": gov_event.get("priority"),
-                                   "date": gov_event["event_date"], "days_left": gov_event["days_left"]}
-    if mode.key == "race_prep":
-        facts["phase"] = prep_phase(gov_event["days_left"]) if gov_event else "no race defined"
-    # Outside the modes that value intensity (return from injury), these gaps are not
-    # a shortcoming: they are not shown to the model.
-    for g in (coach.get("gaps", []) if mode.flag_intensity_gaps else []):
-        name = "days_since_threshold_workout" if g["kind"] == "threshold" else "days_since_speed_workout"
-        facts[name] = g["days_since"]
-    if paces.get("available"):
-        facts["mas_km_h"] = paces["mas"]
-        facts["paces_min_km"] = {
-            p["label"]: fmt_pace_range(p)
-            for p in paces["paces"].values()
-        }
-    proj = coach.get("half_projection")
-    if proj:
-        h, rem = divmod(int(proj["predicted_seconds"]), 3600)
-        facts["half_marathon_projection"] = {
-            "time": f"{h}h{rem // 60:02d}",
-            "pace_min_km": fmt_pace(proj["predicted_pace_min_km"]),
-            "basis": f"{proj['source_distance_km']} km run on {proj['source_date']}",
-        }
-    status = coach.get("training_status", {})
-    if status.get("available"):
-        facts["training_status"] = {"status": status["label"], "explanation": status["description"]}
-    vo2 = coach.get("vo2max", {})
-    if vo2.get("available"):
-        facts["estimated_vo2max"] = {"value": vo2["current"], "change_4_weeks": vo2["delta"]}
-    evolution = coach.get("evolution", {})
-    if evolution.get("available"):
-        # Ready-made sentences, one per date: the small model mixed up the dates of a list
-        # of nested records. Only source for comparing with several months ago.
-        facts["one_year_evolution"] = {
-            p["period"]: _evolution_sentence(p) for p in evolution["points"]
-        }
-        if evolution.get("vs_12_months"):
-            facts["one_year_evolution"]["summary"] = _evolution_summary(evolution["vs_12_months"])
-    if load:
-        labels = {
-            "rolling_km": "km_run_last_7_days",
-            "ratio": "acute_to_chronic_load_ratio",
-            "monotony": "monotony_index",
-            "ramp_pct": "km_increase_vs_previous_week_pct",
-        }
-        facts["load"] = {labels[k]: load[k] for k in labels if load.get(k) is not None}
-        # incomplete current week: the volume increase is read on the last completed week
-        done = [w for w in coach["training_load_history"] if not w.get("current")]
-        if done and done[-1].get("ramp_pct") is not None:
-            facts["load"][labels["ramp_pct"]] = done[-1]["ramp_pct"]
-    # Heat / pace slope deliberately not passed on: the small model misread it
-    # ("pace decreased by 1.42 degree per km"). The useful finding is already in strengths/weaknesses.
-    readiness = coach.get("readiness", {})
-    if readiness.get("available"):
-        facts["todays_recovery"] = {
-            "score_out_of_100": readiness["score"],
-            "level": readiness["label"],
-            "advice": readiness["advice"],
-            "signals": {c["label"]: f"{c['value']}, {c['note']}" for c in readiness["components"]},
-        }
-    if sugg.get("available"):
-        facts["proposed_workouts"] = [
-            {"title": s["title"], "reason": s["why"], "duration_min": s["duration_min"],
-             **({"bike_alternative": s["bike"]} if s.get("bike") else {})}
-            for s in sugg["sessions"]
-        ]
-    # "Suggestions with bike" setting: the coach suggests cycling, or does not mention it
-    facts["bike_allowed"] = bool(coach.get("bike_suggestions"))
-    return facts
-
-
-def _evolution_sentence(p: dict) -> str:
-    """Record of one date in one sentence (volume, easy runs, VO2max)."""
-    parts = [f"{p['km_per_week']} km per week ({p['runs']} runs over 4 weeks)"]
-    f = p.get("easy_runs")
-    parts.append(
-        f"easy runs at {f['median_pace_min_km']} min/km for an HR of {f['median_hr_bpm']} bpm ({f['count']} easy runs)"
-        if f else "not enough easy runs for a reference pace"
-    )
-    if p.get("vo2max") is not None:
-        parts.append(f"estimated VO2max {p['vo2max']}")
-    return "; ".join(parts)
-
-
-def _evolution_summary(d: dict) -> str:
-    """Differences today vs 12 months ago, in plain words."""
-    def signed(v, unit):
-        return f"{'+' if v > 0 else ''}{v} {unit}"
-    out = []
-    if "km_per_week" in d:
-        out.append(f"volume {signed(d['km_per_week'], 'km per week')}")
-    if "easy_pace_s_km" in d:
-        v = d["easy_pace_s_km"]
-        pace = f"{abs(v)} s/km {'faster' if v < 0 else 'slower'}" if v else "same pace"
-        out.append(f"easy runs {pace}, HR {signed(d['easy_hr_bpm'], 'bpm')}")
-    if "vo2max" in d:
-        out.append(f"VO2max {signed(d['vo2max'], '')}".rstrip())
-    text = "Today compared with 12 months ago: " + ", ".join(out) + "."
-    if d.get("easy_run_reading"):
-        text += f" Reading: {d['easy_run_reading']}."
-    return text
-
-
-def _numbers(text: str) -> set[str]:
-    """Numbers present in a text, decimal comma normalised to a point."""
-    return {n.replace(",", ".") for n in re.findall(r"\d+(?:[.,]\d+)?", text)}
-
-
 def _principles_text() -> str:
     """"Training principles" section of the coach context (reference numbers allowed in answers)."""
     start = COACH_CONTEXT.find("# Training principles")
     end = COACH_CONTEXT.find("# Example")
     return COACH_CONTEXT[start:end] if start != -1 else ""
-
-
-def _unsupported_numbers(output: dict, facts: dict) -> list[str]:
-    """Numbers of the generated text absent from the facts (apart from small integers): sign of invention."""
-    # Numbers of the training principles allowed (80 %, 10 %...), not those of the example
-    # in the context: a model that copied the example would be detected.
-    allowed = _numbers(json.dumps(facts, ensure_ascii=False)) | _numbers(_principles_text())
-    text = " ".join([output["analysis"], output["weekly_advice"], *output["priorities"]])
-    bad = []
-    for n in _numbers(text):
-        if n in allowed:
-            continue
-        if "." not in n and int(n) <= FREE_NUMBER_MAX:
-            continue
-        bad.append(n)
-    return sorted(bad)
 
 
 ANALYSIS_NUM_CTX = LLM_NUM_CTX  # analysis: prompt + facts + short output JSON
@@ -296,7 +124,7 @@ def _save_cache(cache: dict) -> None:
     """Save the cache, keeping only the CACHE_MAX_ENTRIES most recent ones."""
     while len(cache) > CACHE_MAX_ENTRIES:
         cache.pop(next(iter(cache)))
-    CACHE_PATH.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    cache_file.atomic_write(CACHE_PATH, json.dumps(cache, ensure_ascii=False))
 
 
 def _model_available() -> bool | None:
@@ -382,7 +210,7 @@ def generate_ai_analysis(coach: dict, refresh: bool = False, cached_only: bool =
             return {"available": False, "reason": "timeout", "attempts": attempts}
         except (requests.RequestException, ValueError, KeyError, TypeError):
             return {"available": False, "reason": "invalid_response", "attempts": attempts}
-        unsupported = _unsupported_numbers(output, facts)
+        unsupported = unsupported_numbers(output, facts, _principles_text())
         if not unsupported:
             break
         if attempts > AI_RETRIES or time.monotonic() - started > AI_RETRY_BUDGET_S:
@@ -391,7 +219,7 @@ def generate_ai_analysis(coach: dict, refresh: bool = False, cached_only: bool =
         # new attempt: base instruction + numbers to avoid (without the previous answer, so as not to
         # exceed the context window and lose the instruction or the facts)
         messages = [messages[0], {"role": "user", "content": (
-            _compact(facts) + "\n\nWarning: a previous answer quoted numbers absent from these facts ("
+            _compact(facts) + "\n\nWarning: a previous answer quoted numbers absent from these facts, or with the wrong unit or period ("
             + ", ".join(str(n) for n in unsupported)
             + "). Only use numbers copied exactly from the facts, or no number at all.")}]
 
@@ -403,8 +231,13 @@ def generate_ai_analysis(coach: dict, refresh: bool = False, cached_only: bool =
         "weekly_advice": output["weekly_advice"],
         "attempts": attempts,
     }
-    cache[key] = result
-    _save_cache(cache)
+    try:
+        with cache_file.lock:
+            latest = _load_cache()
+            latest[key] = result
+            _save_cache(latest)
+    except OSError:
+        logging.getLogger(__name__).warning("Could not save the optional analysis cache")
     return {**result, "cached": False}
 
 

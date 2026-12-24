@@ -9,7 +9,9 @@ M3 plans are unchanged.
 
 from datetime import date, timedelta
 
+from app.goals.races import km_effort
 from app.terrain.profile import default_profile, is_default, means_of
+from app.workouts.fit_export import fit_blocks
 from app.workouts.library import LIBRARY_BY_ID
 from app.workouts.render import fmt_duration
 from app.workouts.structures import STRUCTURES_BY_ID
@@ -137,6 +139,7 @@ STAIRS_HEIGHT_M = 20.0  # one climb of unknown stairs [assumption]
 # vertical rate of the work (m/h) [assumption: uphill running at HR zone 3-5 and hiking on 10-25 % grades]
 SLOPE_RATE_M_H = {"uphill_z4": 900, "uphill_z3": 750, "power_hike": 650}
 STAIRS_RATE_M_H = 1300  # hard stair climbing (a 36 m flight in about 1'40)
+FLIGHT_TOLERANCE = 0.15  # a rep of whole flights may last this much more or less than planned
 DOWNHILL_RATE_M_H = 1500  # descent run in downhill reps
 DOWN_STAIRS_RATE_M_H = 900  # stairs walked down slowly
 TREADMILL_SPEED_KMH = {"uphill_z4": 7.0, "uphill_z3": 6.0, "power_hike": 5.0}
@@ -151,6 +154,16 @@ PREFERENCE = {SLOPE: ("nature", "road_hills", "treadmill"), STAIRS_UP: ("stairs"
 def stairs_gain(climbs: int, height_m: float) -> float:
     """D+ of `climbs` climbs of a flight `height_m` high."""
     return climbs * height_m
+
+
+def _stairs_up(rep_s: float, reps: int, flight: float) -> float:
+    """D+ of `reps` climbs of `rep_s` seconds: whole flights in each rep when they last about as long as it, otherwise
+    whole flights over the workout (rounded rep by rep, a tall staircase would double the climbing speed)."""
+    per_rep = rep_s * STAIRS_RATE_M_H / 3600
+    climbs = max(1, round(per_rep / flight))
+    if abs(climbs * flight / per_rep - 1) <= FLIGHT_TOLERANCE:
+        return stairs_gain(climbs * reps, flight)
+    return stairs_gain(max(1, round(per_rep * reps / flight)), flight)
 
 
 def treadmill_vertical_m_h(speed_kmh: float, grade: float) -> float:
@@ -185,8 +198,8 @@ def _work_blocks(workout: dict) -> list[tuple[str, float, int]]:
 
 def session_vertical(workout: dict, means: str | None, profile: dict | None) -> tuple[int, int] | None:
     """(D+, D-) of a workout run on `means`, in whole tens of metres; None without vertical work. Uphill work is
-    walked or jogged back down (D- = D+) except on a treadmill or a stair machine; stair climbs are whole flights
-    when their height is known; descent work climbs back up between its reps."""
+    walked or jogged back down (D- = D+) except on a treadmill or a stair machine; stairs are climbed by whole
+    flights over the workout; descent work climbs back up between its reps."""
     blocks = _work_blocks(workout)
     if not blocks or means is None:
         return None
@@ -206,9 +219,7 @@ def session_vertical(workout: dict, means: str | None, profile: dict | None) -> 
         elif means == "stair_machine":
             up = rep_s * reps * stair_machine_m_h(60) / 3600
         elif means == "stairs" or intensity == "stairs":
-            per_rep = rep_s * STAIRS_RATE_M_H / 3600
-            flight = height or STAIRS_HEIGHT_M
-            up = stairs_gain(max(1, round(per_rep / flight)) * reps, flight)
+            up = _stairs_up(rep_s, reps, height or STAIRS_HEIGHT_M)
         else:
             up = rep_s * reps * SLOPE_RATE_M_H.get(intensity, 650) / 3600
         gain += up
@@ -223,6 +234,12 @@ def climb_rate(workout: dict, means: str | None, profile: dict | None) -> int | 
     vertical = session_vertical({**workout, "fit": up}, means, profile)
     hours = sum(rep_s * reps for _, rep_s, reps in _work_blocks({"fit": up})) / 3600
     return int(round(vertical[0] / hours, -1)) if vertical and hours else None
+
+
+def workout_effort(workout: dict, means: frozenset | None, profile: dict | None) -> float:
+    """Km-effort of a rendered workout run with the means of its day: its km and the D+ of its climbs."""
+    vertical = session_vertical({**workout, "fit": fit_blocks(workout)}, means_for(workout, means), profile)
+    return km_effort(workout["total_km"], vertical[0] if vertical else 0)
 
 
 def add_vertical(view: dict, means: frozenset | None, profile: dict | None) -> None:
@@ -243,7 +260,6 @@ def add_vertical(view: dict, means: frozenset | None, profile: dict | None) -> N
 TERRAIN_NOTICE = "The sessions assume trails every day and default climb rates. Describe your usual climbs in Tuning › Terrain."
 MEANS_PLACES = {"nature": "on a trail climb", "road_hills": "on a road hill", "treadmill": "on the treadmill",
                 "stairs": "on stairs", "stair_machine": "on a stair machine"}
-INDOOR = ("treadmill", "stair_machine")
 
 
 def means_text(means: str, vertical: tuple[int, int], profile: dict | None) -> str:
@@ -288,6 +304,29 @@ def _has(profile: dict, day: int, wanted: tuple[str, ...]) -> bool:
     return any(m in profile["days"].get(str(day), []) for m in wanted)
 
 
+def _long_day_with_means(profile: dict, long_day: int | None, fixed: bool) -> int | None:
+    """Day of the long run: its own when fixed or when it has trails or road hills, else one that has (weekend first, then
+    the closest)."""
+    if long_day is None or fixed or _has(profile, long_day, LONG_MEANS):
+        return long_day
+    fits = [d for d in range(7) if _has(profile, d, LONG_MEANS)]
+    return min(fits, key=lambda d: (d not in WEEKEND, abs(d - long_day))) if fits else long_day
+
+
+def _quality_days_with_means(profile: dict, q_days: list[int], long_day: int | None) -> list[int]:
+    """Days of the quality workouts with vertical means, the least adjacent to the long run first; unchanged when they are
+    too few."""
+    keep = [d for d in q_days if d != long_day and _has(profile, d, VERTICAL_MEANS)]
+    free = [d for d in range(7) if d != long_day and d not in keep and _has(profile, d, VERTICAL_MEANS)]
+    while len(keep) < len(q_days) and free:
+        taken = {*keep, long_day}
+        best = min(free, key=lambda d: (((d - 1) % 7 in taken) + ((d + 1) % 7 in taken),
+                                        min(abs(d - q) for q in q_days), d))
+        keep.append(best)
+        free.remove(best)
+    return sorted(keep) if len(keep) == len(q_days) else q_days
+
+
 def terrain_template(template: dict[int, str], profile: dict | None, long_fixed: bool = False,
                      quality_fixed: bool = False) -> dict[int, str]:
     """Week template moved to the days whose means fit (non-default profile, days not chosen by the user): the long
@@ -298,23 +337,9 @@ def terrain_template(template: dict[int, str], profile: dict | None, long_fixed:
     if not profile or is_default(profile):
         return template
     long_day = next((d for d, k in template.items() if k == "L"), None)
-    new_long = long_day
-    if long_day is not None and not long_fixed and not _has(profile, long_day, LONG_MEANS):
-        fits = [d for d in range(7) if _has(profile, d, LONG_MEANS)]
-        if fits:
-            new_long = min(fits, key=lambda d: (d not in WEEKEND, abs(d - long_day)))
+    new_long = _long_day_with_means(profile, long_day, long_fixed)
     q_days = sorted(d for d, k in template.items() if k in QUALITY)
-    new_q = q_days
-    if not quality_fixed and q_days:
-        keep = [d for d in q_days if d != new_long and _has(profile, d, VERTICAL_MEANS)]
-        free = [d for d in range(7) if d != new_long and d not in keep and _has(profile, d, VERTICAL_MEANS)]
-        while len(keep) < len(q_days) and free:
-            taken = set(keep) | ({new_long} if new_long is not None else set())
-            best = min(free, key=lambda d: (((d - 1) % 7 in taken) + ((d + 1) % 7 in taken),
-                                            min(abs(d - q) for q in q_days), d))
-            keep.append(best)
-            free.remove(best)
-        new_q = sorted(keep) if len(keep) == len(q_days) else q_days
+    new_q = q_days if quality_fixed or not q_days else _quality_days_with_means(profile, q_days, new_long)
     if new_long == long_day and new_q == q_days:
         return template
     return custom_template(template, long_day=new_long, quality_days=new_q)
@@ -472,7 +497,7 @@ def substitutes(profile: dict, race_date: date | None) -> list[str]:
                 free.append(sat)
     if free:
         out.append(f"A mountain trip or a shock weekend on a free weekend 5-6 weeks before the race (e.g. the weekend "
-                   f"of {free[0].day} {free[0].strftime('%b')}): add it in Calendar › Shock weekends and mountain trips.")
+                   f"of {free[0]:%d/%m}): add it in Calendar › Shock weekends and mountain trips.")
     elif race_date:
         out.append("Another mountain trip or shock weekend, earlier in the specific block (at least 3 weeks from the "
                    "others): add it in Calendar › Shock weekends and mountain trips.")

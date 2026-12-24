@@ -20,7 +20,6 @@ Speed, the other hill workouts, the mixed workouts and the library-only race-pac
 from collections.abc import Callable
 from dataclasses import dataclass
 
-GOALS_ROAD = ("5k", "10k", "half", "marathon")
 _DEV_SPEC = ("build", "specific", "taper")
 _ALL_PREP = ("base", "build", "specific", "taper")
 _SPECIFIC = ("specific", "taper")

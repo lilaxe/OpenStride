@@ -1,10 +1,9 @@
-// Interface theme: discreet button at the top right, floating bubble in two levels (theme.js):
-// - Theme: the surfaces (Dark glass, Light paper, Dark paper), data-theme attribute on <html> (style.css);
-// - Colours: the colour sets of that theme, data-accent attribute (interface accent) and data colours
-//   (sports, chart intensities).
-// - Info bubbles: Short (essentials on hover, details on click) or Full (everything on hover), tooltip.js.
-// Then the tabs are redrawn. Choices kept as local preferences, read from the <head> (no flash):
-// "theme-mode", and one colour set per theme (see MODES in colors.js).
+// Interface theme: button at the top right, bubble with three lists:
+// - Theme: the surfaces (Light paper, Dark paper, Dark glass), data-theme attribute on <html>;
+// - Colours: the colour sets of that theme, data-accent attribute (interface accent and data colours);
+// - Background: the drawing behind the cards, data-background attribute.
+// Then the tabs are redrawn (not for a background). Choices kept as local preferences, read from the <head> (no flash):
+// "theme-mode", one colour set per theme (see MODES in colors.js), "background".
 
 const THEME_STORE = Object.fromEntries(Object.entries(MODES).map(([m, t]) => [m, t.store]));
 
@@ -15,6 +14,17 @@ function currentMode() {
 function currentTheme() {
   const mode = currentMode();
   return themeKey(document.documentElement.dataset.accent || CSS_BASE_THEME[mode], mode);
+}
+
+// Colour set of a printed page, always on Light paper: the one on screen when it exists there, else the last one chosen for it
+function printTheme() {
+  const { label } = SETS[currentTheme()];
+  const twin = Object.keys(SETS).find((k) => SETS[k].mode === "paper" && SETS[k].label === label);
+  let chosen = null;
+  try {
+    chosen = localStorage.getItem(MODES.paper.store);
+  } catch (e) { /* storage unavailable: default set */ }
+  return twin || themeKey(chosen, "paper");
 }
 
 function themeStore(key, value) {
@@ -35,81 +45,85 @@ function applyTheme(key, redraw = true) {
   applyThemePalette(key);
   themeStore(THEME_STORE[mode], key);
   themeRenderPicker();
-  // charts redrawn with the new colours (data re-read, AI analyses cached)
-  if (redraw && typeof refreshAllTabs === "function") refreshAllTabs();
+  // charts redrawn with the new colours, from the data on screen (api_memo.js)
+  if (redraw && typeof refreshAllTabs === "function") apiReplay(refreshAllTabs);
 }
 
-// theme (surfaces): stored, then the page is reloaded so that every chart, the map and the canvases are
-// rebuilt with the new surface (the head script applies it before display, with its last colour set);
-// the open tab is kept
+function applyBackground(key) {
+  document.documentElement.dataset.background = key;
+  themeStore("background", key);
+  themeRenderPicker();
+}
+
+// theme (surfaces) with its last colour set: the page stays open, so a form being filled keeps its content. The maps and
+// the 3D body follow the data-theme attribute; the charts are redrawn by applyTheme.
 function applyMode(mode) {
   mode = themeMode(mode);
   if (mode === currentMode()) return;
   themeStore("theme-mode", mode);
-  // the open tab comes back after the reload (tab link #name, tabs.js)
-  if (typeof currentTab === "string") history.replaceState(null, "", `${location.pathname}${location.search}#${currentTab}`);
-  location.reload();
+  let chosen = null;
+  try {
+    chosen = localStorage.getItem(THEME_STORE[mode]);
+  } catch (e) { /* storage unavailable: default set of the theme */ }
+  document.documentElement.dataset.theme = mode;
+  applyThemeSurface(mode);
+  applyTheme(chosen);
 }
 
-function themeSwatch(cls, label, hint, colors, checked, onClick) {
-  const b = el("button", cls);
-  b.type = "button";
-  b.title = hint;
-  b.setAttribute("role", "menuitemradio");
-  b.setAttribute("aria-checked", String(checked));
+// sample of a theme or of a colour set: three dots
+function themeDots(colours) {
   const dots = el("span", "accent-dots");
-  colors.forEach((c) => {
+  colours.forEach((c) => {
     const dot = el("i");
     dot.style.background = c;
     dots.appendChild(dot);
   });
-  b.append(dots, document.createTextNode(label));
-  b.addEventListener("click", onClick);
+  return dots;
+}
+
+// one line of the bubble: a sample, then the name
+function themeSwatch(pick, { label, hint }, sample, checked, onPick) {
+  const b = el("button", "accent-swatch");
+  b.type = "button";
+  b.title = hint;
+  b.dataset.pick = pick;
+  b.setAttribute("role", "menuitemradio");
+  b.setAttribute("aria-checked", String(checked));
+  b.append(sample, label);
+  b.addEventListener("click", onPick);
   return b;
 }
 
-// bubble content: the themes, then the colour sets of the current theme
+// bubble content: the themes, the colour sets of the current theme, the backgrounds
 function themeRenderPicker() {
   const pop = document.getElementById("accent-pop");
   if (!pop) return;
   const mode = currentMode();
   const key = currentTheme();
-  pop.replaceChildren(el("span", "accent-pop-title", "Theme"));
-  Object.entries(THEME_MODES).forEach(([m, t]) => {
-    pop.appendChild(themeSwatch("accent-swatch accent-mode", t.label, t.hint, t.preview, m === mode, () => applyMode(m)));
-  });
-  pop.appendChild(el("span", "accent-pop-title", "Colours"));
-  Object.entries(THEMES).filter(([, t]) => t.mode === mode).forEach(([k, t]) => {
-    pop.appendChild(themeSwatch("accent-swatch", t.label, t.hint, [t.accent, t.blue, t.violet], k === key, () => applyTheme(k)));
-  });
-  // ⓘ bubbles: essentials on hover (click for details) or everything on hover (tooltip.js)
-  pop.appendChild(el("span", "accent-pop-title", "Info bubbles"));
-  const level = ibLevel();
-  [["short", "Short", "Essentials on hover; click the ⓘ for the details"],
-    ["full", "Full", "Every detail on hover"]].forEach(([k, label, hint]) => {
-    const b = themeSwatch("accent-swatch accent-ib", label, hint, [], k === level, () => {
-      ibSetLevel(k);
-      themeRenderPicker();
-    });
-    pop.appendChild(b);
-  });
+  const focused = pop.contains(document.activeElement) ? document.activeElement.dataset.pick : null;
+  pop.replaceChildren(
+    el("span", "accent-pop-title", "Theme"),
+    ...Object.entries(THEME_MODES).map(([m, t]) => themeSwatch(m, t, themeDots(t.preview), m === mode, () => applyMode(m))),
+    el("span", "accent-pop-title", "Colours"),
+    ...Object.entries(THEMES).filter(([, t]) => t.mode === mode)
+      .map(([k, t]) => themeSwatch(k, t, themeDots([t.accent, t.blue, t.violet]), k === key, () => applyTheme(k))),
+    el("span", "accent-pop-title", "Background"),
+    ...Object.entries(BACKGROUNDS).map(([k, b]) => themeSwatch(k, b, textIcon(k),
+      k === document.documentElement.dataset.background, () => applyBackground(k))),
+  );
+  if (focused) pop.querySelector(`[data-pick="${focused}"]`)?.focus();
 }
 
-(function initThemePicker() {
-  const btn = document.getElementById("accent-btn");
-  const pop = document.getElementById("accent-pop");
-  themeRenderPicker();
+// Button and its bubble: open / close, click outside, Escape. Returns the function that opens or closes it.
+function headerPopover(btn, pop) {
   const toggle = (open) => {
     pop.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
   };
-  btn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    toggle(pop.hidden);
-  });
+  btn.addEventListener("click", () => toggle(pop.hidden));
   document.addEventListener("click", (e) => {
     // the content is rebuilt at each choice: a click inside the bubble keeps it open
-    if (!pop.hidden && !pop.contains(e.target) && e.target.isConnected) toggle(false);
+    if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target) && e.target.isConnected) toggle(false);
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !pop.hidden) {
@@ -117,4 +131,11 @@ function themeRenderPicker() {
       btn.focus();
     }
   });
+  return toggle;
+}
+
+(function initThemePicker() {
+  const pop = document.getElementById("accent-pop");
+  themeRenderPicker();
+  headerPopover(document.getElementById("accent-btn"), pop);
 })();

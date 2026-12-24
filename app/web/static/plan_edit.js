@@ -23,9 +23,10 @@ const PLAN_EXTRA_KINDS = [
   ["L", "Long"],
   ["V", "Bike"],
   ["S", "Strength"],
+  ["O", "Other sport"], // plan_sports.js
 ];
 const PLAN_MAX_EXTRA = 3;
-const PLAN_KIND_SHORT = { E: "easy", Q: "quality", L: "long", T: "test", V: "bike", S: "strength", rest: "rest" };
+const PLAN_KIND_SHORT = { E: "easy", Q: "quality", L: "long", T: "test", V: "bike", S: "strength", O: "other sport", rest: "rest" };
 const PLAN_DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 let planEditing = false;
@@ -40,6 +41,14 @@ function planEditInit() {
   planEditReady = true;
   document.getElementById("plan-refresh-btn").addEventListener("click", () => planUpdateMenu());
   PLAN_VERSIONS_BTN.addEventListener("click", planToggleVersions);
+  document.getElementById("plan-undo-btn").addEventListener("click", () => planSend("POST", "/undo"));
+  document.addEventListener("keydown", (e) => {
+    const btn = document.getElementById("plan-undo-btn");
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z" || !btn.getClientRects().length) return;
+    if (e.target.closest("input, textarea, select") || document.querySelector("dialog[open]")) return; // their own undo
+    e.preventDefault();
+    btn.click();
+  });
   document.querySelectorAll(".plan-edit-toggle").forEach((b) => b.addEventListener("click", () => planSetEditing(!planEditing)));
 }
 
@@ -98,7 +107,7 @@ function planRenderSavedExtras(data) {
   const saved = data.saved;
   if (!saved) {
     planEditing = false;
-    ["plan-update-panel", "plan-versions-panel", "plan-edit-bar", "plan-override-notes", "plan-edit-btn2"].forEach(
+    ["plan-update-panel", "plan-versions-panel", "plan-edit-bar", "plan-override-notes", "plan-edit-btn2", "plan-undo-btn"].forEach(
       (id) => (document.getElementById(id).hidden = true),
     );
     return;
@@ -115,6 +124,7 @@ function planRenderSavedExtras(data) {
     btn.textContent = planEditing ? "✓ Finish editing" : "Edit";
     btn.classList.toggle("plan-btn-active", planEditing);
   });
+  document.getElementById("plan-undo-btn").hidden = !saved.undo;
   // number of versions in brackets
   PLAN_VERSIONS_BTN.textContent = `Versions (${saved.versions_count || 1})`;
 
@@ -293,7 +303,8 @@ function planUpdateOptionsDetail(opts) {
   const runChoices = [];
   for (let n = 2; n <= opts.max_runs; n += 1) runChoices.push([String(n), String(n)]);
   planFillSelect(runs, runChoices, String(opts.runs));
-  [["Runs / wk", runs], ["Quality / wk", quality], [planLastData.plan.maintenance ? "Km / wk" : "Cap km / wk", cap]].forEach(([label, input]) => {
+  const capLabel = planLastData.plan.maintenance ? "Km / wk" : `Cap ${planVolumeUnit(planLastData.plan)} / wk`;
+  [["Runs / wk", runs], ["Quality / wk", quality], [capLabel, cap]].forEach(([label, input]) => {
     const l = el("label", "pu-field");
     l.append(el("span", null, label), input);
     form.appendChild(l);
@@ -323,9 +334,22 @@ function planUpdateOptionsDetail(opts) {
   longBox.append(long, el("span", null, "Long run"));
   longBox.hidden = String(planLastData.plan.goal || "").startsWith("trail-");
   form.appendChild(longBox);
+  // target time of a road race (a trail one is estimated from the trail results)
+  const race = planLastData.race;
+  const target = el("input");
+  Object.assign(target, { type: "text", placeholder: "none", value: opts.target_s ? planFmtTime(opts.target_s) : "" });
+  target.dataset.option = "target";
+  const targetBox = el("label", "pu-field");
+  targetBox.title = "Target time of the race, e.g. 1:35:00 or 1h35: the paces of the upcoming weeks follow it";
+  targetBox.append(el("span", null, "Target time"), target);
+  targetBox.hidden = !race || !race.distance_km || longBox.hidden;
+  form.prepend(targetBox);
+  const targetS = () => (targetBox.hidden ? opts.target_s || 0 : planParseTime(target.value, race.distance_km) || 0);
+  const targetWrong = () => !targetBox.hidden && Number.isNaN(planParseTime(target.value, race.distance_km));
   box.appendChild(form);
   const options = () => ({ quality_delta: Number(quality.value), max_week_km: cap.value ? Number(cap.value) : 0, runs: Number(runs.value),
     other_races: others.checked, strength: strength.value !== "0",
+    ...(targetS() !== (opts.target_s || 0) ? { target_s: targetS() } : {}),
     ...(strength.value !== "0" ? { strength_per_week: Number(strength.value) } : {}), long_run: long.checked });
   const { actions, buttons } = planUpdateActions(() => {
     const body = options();
@@ -338,11 +362,12 @@ function planUpdateOptionsDetail(opts) {
     const o = options();
     const same = o.quality_delta === opts.quality_delta && (o.max_week_km || null) === (opts.max_week_km || null) && o.runs === opts.runs
       && o.other_races === (opts.other_races !== false) && strength.value === strengthNow
-      && o.long_run === (opts.long_run !== false);
-    buttons.forEach((b) => (b.disabled = same));
+      && o.long_run === (opts.long_run !== false) && o.target_s === undefined;
+    target.classList.toggle("is-wrong", targetWrong());
+    buttons.forEach((b) => (b.disabled = same || targetWrong()));
   };
   [quality, cap, runs, others, strength, long].forEach((i) => i.addEventListener("change", sync));
-  cap.addEventListener("input", sync);
+  [cap, target].forEach((i) => i.addEventListener("input", sync));
   sync();
   box.appendChild(actions);
   return box;
@@ -402,7 +427,7 @@ async function planUpdatePreview(cfg) {
     ? `Changes: ${pr.summary}.`
     : "No workout changes: confirming saves the settings and the computation date, without a new version."));
   const facts = [
-    ["Peak", planFmtDelta(pr.peak_km.before, pr.peak_km.after, " km")],
+    ["Biggest week", planFmtDelta(pr.peak_km.before, pr.peak_km.after, ` ${pr.unit || "km"}`)],
     pr.race_pace_km
       ? [`km ${pr.race_pace_km.label || "race pace"} (specific block)`, planFmtDelta(pr.race_pace_km.before, pr.race_pace_km.after, " km")]
       : ["MP over 10 wk", planFmtDelta(pr.mp_km_last10w.before, pr.mp_km_last10w.after, " km")],
@@ -413,7 +438,9 @@ async function planUpdatePreview(cfg) {
     const wrap = el("div", "plan-diff-wrap");
     const table = el("table", "plan-diff");
     const head = el("tr");
-    ["Week", "Phase", "km before", "km after", "Changed workouts"].forEach((h) => head.appendChild(el("th", null, h)));
+    const unit = pr.unit || "km";
+    head.append(el("th", null, "Week"), el("th", null, "Phase"), planDiffHead("Before", unit), planDiffHead("After", unit),
+      planDiffHead("Changed", "workouts")); // plan_versions.js
     table.appendChild(head);
     pr.weeks.forEach((w) => {
       const tr = el("tr");
@@ -538,13 +565,19 @@ function planHasSettings(value) {
   return Boolean(value && (value.workout_id || value.km || value.minutes || value.long_variant)); // as has_settings (server)
 }
 
-// Value to set on another day to put the workout displayed on this day there. `from` frees its original day:
-// without it the planned workout comes back there and the moved one is a duplicate.
-function planMoveValue(edit) {
-  if (edit.override && planHasSettings(edit.override)) {
-    return edit.origin ? { ...edit.override, from: edit.origin } : { ...edit.override }; // its settings follow
-  }
-  return edit.origin ? { kind: edit.kind, from: edit.origin } : { kind: edit.kind };
+// Day emptied by a move: no run, its strength stays (server: is_moved_away)
+const PLAN_FREED = { kind: "rest", moved: true };
+
+// Value to set on another day to put the workout displayed on this day there; its settings follow. `from` frees its
+// original day (without it the planned workout comes back there); `like`: content of a workout added by hand,
+// which stays the same in another week.
+function planMoveValue(day) {
+  const { override, kind, origin } = day.edit;
+  const value = override && override.kind === kind ? { ...override } : { kind };
+  delete value.from;
+  if (origin) value.from = origin;
+  else if (!value.like) value.like = day.date;
+  return value;
 }
 
 // Extra workouts saved for a day (raw values; `extra` of a workout = index here).
@@ -556,7 +589,7 @@ function planSendExtras(date, values, set = undefined) {
   planSend("POST", "/overrides", { ...(set ? { set } : {}), extra: { [date]: values } });
 }
 
-// Workout types of the plan deleted from a day (for now strength).
+// Workout types of the plan deleted from a day (strength, other sport).
 function planRemoved(date) {
   return [...(((planLastData && planLastData.overrides) || {}).removed || {})[date] || []];
 }
@@ -591,47 +624,38 @@ function planMovedTag(day, sessionEls) {
   row.appendChild(chip);
 }
 
-// Called by planRenderWeeks for each day; `sessionEls`: workout elements, in order.
-function planEditDecorateDay(cell, day, data, sessionEls) {
-  const edit = day.edit;
-  if (!edit) return;
-  if (edit.override) cell.classList.add("plan-day-edited");
-  if (edit.pattern) cell.classList.add("plan-day-pattern");
-  if (edit.override || edit.pattern) {
-    cell.title = edit.override ? "Modified by you: day and type kept on updates" : "Template layout";
+// Buttons of a day in Organise mode: change, add, double
+function planDayTools(cell, day, data) {
+  cell.classList.add("plan-day-editable");
+  const head = cell.querySelector(".plan-day-head");
+  const tools = el("span", "plan-day-tools");
+  const pen = el("button", "wk-icon plan-day-pen");
+  pen.appendChild(signIcon("pencil"));
+  pen.type = "button";
+  pen.title = "Change the main workout of this day";
+  pen.addEventListener("click", () => planOpenEditor(cell, day, data));
+  tools.appendChild(pen);
+  if (planExtras(day.date).length < PLAN_MAX_EXTRA) {
+    const add = el("button", "wk-icon plan-day-pen");
+    add.appendChild(signIcon("plus"));
+    add.type = "button";
+    add.title = "Add a workout to this day (double, strength, bike, other sport)";
+    add.addEventListener("click", () => planOpenEditor(cell, day, data, { add: true }));
+    tools.appendChild(add);
   }
-  planDoubleMark(cell, day, data);
-  planMovedTag(day, sessionEls);
-  if (!planDayEditable(day, data)) {
-    if (planDayMovableFrom(day, data)) planDecorateMovableDay(day, sessionEls, cell);
-    return;
-  }
-  if (planEditing) {
-    cell.classList.add("plan-day-editable");
-    const head = cell.querySelector(".plan-day-head");
-    const tools = el("span", "plan-day-tools");
-    const pen = el("button", "wk-icon plan-day-pen", "✎");
-    pen.type = "button";
-    pen.title = "Change the main workout of this day";
-    pen.addEventListener("click", () => planOpenEditor(cell, day, data));
-    tools.appendChild(pen);
-    if (planExtras(day.date).length < PLAN_MAX_EXTRA) {
-      const add = el("button", "wk-icon plan-day-pen", "+");
-      add.type = "button";
-      add.title = "Add a workout to this day (double, strength, bike)";
-      add.addEventListener("click", () => planOpenEditor(cell, day, data, { add: true }));
-      tools.appendChild(add);
-    }
-    const dbl = planDoubleButton(day, data);
-    if (dbl) tools.appendChild(dbl);
-    head.appendChild(tools);
-  }
-  // "×": always on strength; on the other extra workouts, in Organise mode
+  const dbl = planDoubleButton(day, data);
+  if (dbl) tools.appendChild(dbl);
+  head.appendChild(tools);
+}
+
+// "×": always on strength and other sports; on the other extra workouts, in Organise mode
+function planDeleteButtons(day, sessionEls) {
   day.sessions.forEach((s, i) => {
-    if (!sessionEls[i] || !(s.kind === "S" || (planEditing && s.extra != null))) return;
-    const del = el("button", "wk-icon plan-extra-del", "×");
+    if (!sessionEls[i] || !(["S", "O"].includes(s.kind) || (planEditing && s.extra != null))) return;
+    const del = el("button", "wk-icon plan-extra-del");
+    del.appendChild(signIcon("close"));
     del.type = "button";
-    del.title = s.kind === "S" ? "Delete this strength workout" : "Remove this extra workout";
+    del.title = s.kind === "S" ? "Delete this strength workout" : s.kind === "O" ? "Remove this sport from this day" : "Remove this extra workout";
     del.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -640,17 +664,24 @@ function planEditDecorateDay(cell, day, data, sessionEls) {
     const target = sessionEls[i].querySelector(".plan-session-head") || sessionEls[i];
     target.appendChild(del);
   });
+}
 
-  // drag and drop: always possible on a saved plan (without going through "Organise");
-  // main workout, strength and extra workouts each move on their own
+// What a workout moves as: extra, main, strength or other sport; null when it stays (X: cross-training of an interruption)
+function planDragType(sess, isMain) {
+  if (sess.extra != null) return { type: "extra", index: sess.extra };
+  if (isMain && sess.kind !== "X") return { type: "main" };
+  if (sess.kind === "S") return { type: "strength" };
+  return sess.kind === "O" ? { type: "sport" } : null;
+}
+
+// Drag and drop: always possible on a saved plan (without going through "Organise");
+// main workout, strength and extra workouts each move on their own
+function planDragSessions(day, sessionEls) {
   const main = planMainIndex(day);
   day.sessions.forEach((sess, i) => {
     const box = sessionEls[i];
     if (!box) return;
-    let what = null;
-    if (sess.extra != null) what = { type: "extra", index: sess.extra };
-    else if (i === main) what = { type: "main" };
-    else if (sess.kind === "S") what = { type: "strength" };
+    const what = planDragType(sess, i === main);
     if (!what) return;
     box.draggable = true;
     box.classList.add("plan-draggable");
@@ -668,6 +699,9 @@ function planEditDecorateDay(cell, day, data, sessionEls) {
       document.querySelectorAll(".plan-drop").forEach((x) => x.classList.remove("plan-drop"));
     });
   });
+}
+
+function planDropTarget(cell, day) {
   cell.addEventListener("dragover", (e) => {
     if (!planDrag || planDrag.date === day.date) return;
     e.preventDefault();
@@ -686,6 +720,27 @@ function planEditDecorateDay(cell, day, data, sessionEls) {
     if (drag.type === "main") planDrop(drag.date, day.date, cell, drag.past);
     else planDropAside(drag, day.date);
   });
+}
+
+// Called by planRenderWeeks for each day; `sessionEls`: workout elements, in order.
+function planEditDecorateDay(cell, day, data, sessionEls) {
+  const edit = day.edit;
+  if (!edit) return;
+  if (edit.override) cell.classList.add("plan-day-edited");
+  if (edit.pattern) cell.classList.add("plan-day-pattern");
+  if (edit.override || edit.pattern) {
+    cell.title = edit.override ? "Modified by you: day and type kept on updates" : "Template layout";
+  }
+  planDoubleMark(cell, day, data);
+  planMovedTag(day, sessionEls);
+  if (!planDayEditable(day, data)) {
+    if (planDayMovableFrom(day, data)) planDecorateMovableDay(day, sessionEls, cell);
+    return;
+  }
+  if (planEditing) planDayTools(cell, day, data);
+  planDeleteButtons(day, sessionEls);
+  planDragSessions(day, sessionEls);
+  planDropTarget(cell, day);
 }
 
 // Past day of the current week: main workout and strength draggable to an upcoming day
@@ -734,7 +789,7 @@ function planDecorateMovableDay(day, sessionEls, cell) {
   });
 }
 
-// Drop of a strength or extra workout: it joins the extra workouts of the target day; an extra run dropped on a
+// Drop of a strength workout, an other sport or an extra workout: it joins the extra workouts of the target day; an extra run dropped on a
 // day without a run becomes the workout of that day.
 function planDropAside(drag, toDate) {
   const target = planExtras(toDate);
@@ -746,18 +801,26 @@ function planDropAside(drag, toDate) {
     planSendExtras(toDate, [...target, { kind: "S", from: drag.date }]);
     return;
   }
+  if (drag.type === "sport") { // sport of every week: moved for this week only
+    const s = planDayByDate(drag.date).sessions.find((x) => x.kind === "O" && x.extra == null);
+    planSend("POST", "/overrides", {
+      extra: { [toDate]: [...target, { kind: "O", sport: s.sport, minutes: Math.round(s.total_s / 60) }] },
+      removed: { [drag.date]: [...new Set([...planRemoved(drag.date), "O"])] },
+    });
+    return;
+  }
   const source = planExtras(drag.date);
-  const value = source[drag.index];
-  if (!value) return;
+  const raw = source[drag.index];
+  if (!raw) return;
+  const value = raw.from || raw.like || raw.kind === "O" ? raw : { ...raw, like: drag.date }; // same workout in another week
   const left = source.filter((_, k) => k !== drag.index);
   const dst = planDayByDate(toDate);
-  if (value.kind !== "S" && dst && planMainIndex(dst) < 0) {
+  if (!["S", "O"].includes(value.kind) && dst && planMainIndex(dst) < 0) {
     planSendExtras(drag.date, left, { [toDate]: value });
     return;
   }
-  if (value.from === toDate) { // back to its original day
-    if (value.kind === "S") planSendExtras(drag.date, left); // the planned strength returns there alone
-    else planEditMessage("Another workout took its place on that day: move that one first.");
+  if (value.from === toDate && value.kind === "S") { // the planned strength returns alone to its original day
+    planSendExtras(drag.date, left);
     return;
   }
   planSend("POST", "/overrides", {
@@ -775,15 +838,17 @@ function planDrop(fromDate, toDate, cell, past = false) {
   const src = planDayByDate(fromDate);
   const dst = planDayByDate(toDate);
   if (!src || !dst || planMainIndex(src) < 0) return;
-  const value = planMoveValue(src.edit);
+  const there = dst.sessions[planMainIndex(dst)];
+  const free = !there || there.kind === "X"; // the cross-training of an interruption stays on its day, beside the workout dropped
+  const value = planMoveValue(src);
   const reorganise = planIsReorganise(fromDate, toDate);
   if (past && !reorganise) {
     // original day already modified (custom workout...): it is not freed by itself,
     // it is marked "postponed" (only change allowed on a past day)
-    const freed = src.edit.override ? { [fromDate]: { kind: "rest", moved: true } } : {};
+    const freed = src.edit.override ? { [fromDate]: PLAN_FREED } : {};
     const replace = () => planSend("POST", "/overrides", { set: { [toDate]: value, ...freed } });
     const canAddPast = PLAN_EXTRA_KINDS.some(([k]) => k === value.kind) && planExtras(toDate).length < PLAN_MAX_EXTRA;
-    if (planMainIndex(dst) < 0 || !canAddPast) {
+    if (free || !canAddPast) {
       replace();
       return;
     }
@@ -797,17 +862,17 @@ function planDrop(fromDate, toDate, cell, past = false) {
   }
   const swap = () => {
     const changes = { [toDate]: value };
-    changes[fromDate] = planMainIndex(dst) >= 0 ? planMoveValue(dst.edit) : null;
+    changes[fromDate] = free ? PLAN_FREED : planMoveValue(dst);
     planSend("POST", "/overrides", { set: changes });
   };
   const canAdd = !reorganise && PLAN_EXTRA_KINDS.some(([k]) => k === value.kind) && planExtras(toDate).length < PLAN_MAX_EXTRA;
-  if (planMainIndex(dst) < 0 || !canAdd) {
+  if (free || !canAdd) {
     swap();
     return;
   }
   planDropMenu(cell, [
     ["Add to this day", "Two workouts that day; the original day is freed", null,
-      () => planSendExtras(toDate, [...planExtras(toDate), value], { [fromDate]: null })],
+      () => planSendExtras(toDate, [...planExtras(toDate), value], { [fromDate]: PLAN_FREED })],
     ["Swap", "Each workout takes the other's day", "wk-secondary", swap],
     ["Cancel", "Change nothing", "wk-secondary", () => {}],
   ]);
@@ -920,7 +985,7 @@ function planRunsControl(weekEl, w, data) {
   row.appendChild(el("span", null, "Running workouts per week from this week"));
   const select = el("select");
   const max = plan.goal === "marathon" ? 6 : 7;
-  planFillSelect(select, Array.from({ length: max - 2 }, (_, i) => [String(i + 3), String(i + 3)]), String(current));
+  planFillSelect(select, Array.from({ length: max - 1 }, (_, i) => [String(i + 2), String(i + 2)]), String(current));
   select.addEventListener("change", async () => {
     const n = Number(select.value);
     if (!(await appConfirm(`The rest of the plan is recomputed (planned volume kept, within what ${n} runs can carry); ` +
@@ -943,6 +1008,41 @@ async function planLibrary(goal) {
   return planLibraryCache[goal];
 }
 
+// Buttons that give the day back what the plan schedules
+function planRestoreButtons(form, day) {
+  [["S", "Restore the strength workout", "The strength workout planned by the plan comes back to this day"],
+    ["O", "Restore the weekly sport", "The sport of every week comes back to this day"]].forEach(([removed, label, title]) => {
+    if (!planRemoved(day.date).includes(removed)) return;
+    const back = el("button", "wk-secondary", label);
+    back.type = "button";
+    back.title = title;
+    back.addEventListener("click", () => planSend("POST", "/overrides", {
+      removed: { [day.date]: planRemoved(day.date).filter((k) => k !== removed) },
+    }));
+    form.appendChild(back);
+  });
+  if (day.edit.override) {
+    const restore = el("button", "wk-secondary", "Restore the plan");
+    restore.type = "button";
+    restore.title = "Removes your change: the day takes back what the plan schedules";
+    restore.addEventListener("click", () => planSend("POST", "/overrides", { restore: [day.date] }));
+    form.appendChild(restore);
+  }
+}
+
+// Workout typed in the editor; null when the duration of the sport is not valid
+function planEditorValue({ kind, workout, km, minutes, sport, sportMinutes }) {
+  const value = { kind: kind.value };
+  if (kind.value === "Q" && workout.value) value.workout_id = workout.value;
+  if (["E", "L"].includes(kind.value) && km.value) value.km = parseFloat(km.value);
+  if (kind.value === "V" && minutes.value) value.minutes = parseInt(minutes.value, 10);
+  if (kind.value === "O") {
+    if (sportMinutes() === null) return null;
+    Object.assign(value, { sport: sport.value, minutes: sportMinutes() });
+  }
+  return value;
+}
+
 // Day editor: main workout (type, settings, rest) or, with `add`, extra workout.
 async function planOpenEditor(cell, day, data, { add = false } = {}) {
   document.querySelectorAll(".plan-editor").forEach((f) => f.remove());
@@ -961,13 +1061,17 @@ async function planOpenEditor(cell, day, data, { add = false } = {}) {
   const minutes = el("input");
   Object.assign(minutes, { type: "number", min: 20, max: 300, step: 5, placeholder: "60 min", value: current.minutes || "" });
   minutes.setAttribute("aria-label", "Bike duration (min)");
+  const { sport, hours, minutes: sportMinutes } = planSportFields(); // plan_sports.js
   const library = await planLibrary(data.plan.goal);
   planFillSelect(workout, [["", "Auto"], ...library.map((w) => [w.id, `${w.category} · ${w.name}`])],
     current.workout_id || "");
+  const opened = () => [kind.value, workout.value, km.value, minutes.value].join("|");
+  const untouched = opened();
   const sync = () => {
     workout.hidden = kind.value !== "Q";
     km.hidden = !["E", "L"].includes(kind.value);
     minutes.hidden = kind.value !== "V";
+    sport.hidden = hours.hidden = kind.value !== "O";
   };
   kind.addEventListener("change", sync);
   sync();
@@ -976,34 +1080,22 @@ async function planOpenEditor(cell, day, data, { add = false } = {}) {
   const cancel = el("button", "wk-secondary", "Cancel");
   cancel.type = "button";
   cancel.addEventListener("click", () => form.remove());
-  form.append(kind, workout, km, minutes, apply);
-  if (!add && planRemoved(day.date).includes("S")) {
-    const back = el("button", "wk-secondary", "Restore the strength workout");
-    back.type = "button";
-    back.title = "The strength workout planned by the plan comes back to this day";
-    back.addEventListener("click", () => planSend("POST", "/overrides", {
-      removed: { [day.date]: planRemoved(day.date).filter((k) => k !== "S") },
-    }));
-    form.appendChild(back);
-  }
-  if (!add && edit.override) {
-    const restore = el("button", "wk-secondary", "Restore the plan");
-    restore.type = "button";
-    restore.title = "Removes your change: the day takes back what the plan schedules";
-    restore.addEventListener("click", () => planSend("POST", "/overrides", { set: { [day.date]: null } }));
-    form.appendChild(restore);
-  }
+  form.append(kind, workout, km, minutes, sport, hours, apply);
+  if (!add) planRestoreButtons(form, day);
   form.appendChild(cancel);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    const value = { kind: kind.value };
-    if (kind.value === "Q" && workout.value) value.workout_id = workout.value;
-    if (["E", "L"].includes(kind.value) && km.value) value.km = parseFloat(km.value);
-    if (kind.value === "V" && minutes.value) value.minutes = parseInt(minutes.value, 10);
+    const value = planEditorValue({ kind, workout, km, minutes, sport, sportMinutes });
+    if (!value) return;
     if (add) {
       planSendExtras(day.date, [...planExtras(day.date), value]);
       return;
     }
+    if (opened() === untouched) { // nothing changed: the displayed workout stays as it is
+      form.remove();
+      return;
+    }
+    if (kind.value === "L" && edit.kind === "L" && current.long_variant) value.long_variant = current.long_variant; // new distance, same format
     // same type without settings: the displayed workout is kept (and its original place)
     if (!planHasSettings(value) && kind.value === edit.kind && edit.origin) value.from = edit.origin;
     planSend("POST", "/overrides", { set: { [day.date]: value } });
@@ -1049,7 +1141,8 @@ function planDoubleMark(cell, day, data) {
   const tag = el("span", "wk-tag plan-double-tag", "2× threshold");
   tag.title = "Morning + evening sub-threshold (Norwegian method). The adapted days go back to the plan when it is removed.";
   if (day.date >= data.today) {
-    const del = el("button", "wk-icon plan-extra-del", "×");
+    const del = el("button", "wk-icon plan-extra-del");
+    del.appendChild(signIcon("close"));
     del.type = "button";
     del.title = "Remove the double threshold: this day and the adapted days go back to the plan";
     del.addEventListener("click", (e) => {

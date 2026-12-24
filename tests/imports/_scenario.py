@@ -89,6 +89,12 @@ def main() -> dict:
 
     # a run synced first, then imported: refused as a duplicate
     out["import_after_sync"] = import_file(db, "run.gpx", gpx(day + timedelta(seconds=30)))["status"]
+
+    # two recordings of a run (watch and phone): importing one again adds nothing
+    pair = day + timedelta(days=10)
+    db.add_all([Activity(id=i, source="garmin", name="twin", type="Run", start_date=pair + timedelta(seconds=i)) for i in (10, 11)])
+    db.commit()
+    out["import_with_two_twins"] = [import_file(db, "run.gpx", gpx(pair))["status"] for _ in range(2)]
     db.close()
 
     # HTTP route: raw body upload, then the Database tab list with its origin

@@ -14,7 +14,7 @@ Monday suggestion (past week, the one before to confirm an increase):
 - otherwise, ratio <= 0.85 with >= 90 % of workouts completed two weeks in a row -> +1;
 - otherwise, negative slider and ratio <= 1.05 -> back one notch towards 0.
 Decreases add up (bounded at -2), the increase is one notch. The slider remains a choice of
-the user: the suggestion only applies if they accept it (see app.plan.generator.ADJUST_EFFECTS).
+the user: the suggestion only applies if they accept it (see app.plan.build_week.ADJUST_EFFECTS).
 
 Provisional suggestion: without a usable past week (plan starting, fewer than 2 workouts
 rated), the current week serves as the basis from 2 rated workouts. The decreases of the past week
@@ -25,7 +25,6 @@ current week. A single (incomplete) easy week only raises up to +1
 
 from datetime import date, timedelta
 
-RPE_RANGE = (1, 10)
 EXPECTED_RPE = {"E": 3, "V": 3, "L": 4, "Q": 7, "T": 9}
 EXPECTED_RPE_LONG_PACE = 5  # long run with marathon / race pace
 EXPECTED_RPE_REST = 3  # run done on a day without a planned workout

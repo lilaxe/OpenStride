@@ -1,4 +1,4 @@
-"""OpenStride installation, shared by install.bat (Windows) and install.command (macOS). Python standard library only.
+"""OpenStride installation, shared by windows/install.bat and mac/install.command. Python standard library only.
 
 Creates .venv, installs requirements.txt, creates private/.env from .env.example (if absent), then the shortcut:
 a .lnk on Windows, OpenStride.app on macOS (made on this computer). Can be run again at any time: .venv and private/.env
@@ -8,7 +8,7 @@ Python and pip notices that need no action are left out of the window (some Pyth
 find platform independent libraries <prefix>" at each start); everything goes to private/install.log, and the last lines
 are shown when a step fails.
 
-Usage: python scripts/install.py [--folder <folder of the shortcut>] [--no-shortcut]
+Usage: python install/install.py [--folder <folder of the shortcut>] [--no-shortcut]
 """
 
 import argparse
@@ -108,8 +108,8 @@ def settings() -> None:
 
 def shortcut(log, folder: str | None) -> None:
     say(4, "Shortcut ...")
-    script = "create_shortcut.py" if os.name == "nt" else "create_mac_app.py"
-    run([venv_python(), ROOT / "scripts" / script, *(["--folder", folder] if folder else [])], log,
+    script = ROOT / "install" / ("windows" if os.name == "nt" else "mac") / "create_shortcut.py"
+    run([venv_python(), script, *(["--folder", folder] if folder else [])], log,
         lambda line: print(f"      {line.rstrip()}", flush=True))
 
 

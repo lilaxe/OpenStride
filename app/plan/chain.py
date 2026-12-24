@@ -162,6 +162,107 @@ def _merge(shares: list[float], begin: date, race: dict, start: date) -> list[fl
     return out
 
 
+@dataclass
+class _Season:
+    """Season plan being built: its weeks, and the volume passed from one block to the next."""
+
+    build: Callable[..., dict]
+    kwargs: dict
+    parts: list[dict]
+    maintenance_goal: str
+    offset: int  # weeks elapsed
+    start_km: float
+    stored_parts: dict  # race key -> frozen trajectory of its preparation
+    stored_km: dict  # start of a transition -> peak it was computed from
+    peak: float | None = None
+    weeks: list[dict] = field(default_factory=list)
+    built: dict[int, dict] = field(default_factory=dict)  # part -> plan of its preparation
+    last: dict | None = None  # last plan built
+    layout_parts: list[dict] = field(default_factory=list)
+    layout_transitions: list[dict] = field(default_factory=list)
+
+    def add_preparation(self, b, s: int, e: int) -> None:
+        """Preparation of a race, weeks `s` to `e` of the season."""
+        p, key = self.parts[b.part], race_key(self.parts[b.part]["race"])
+        plan = None if e <= self.offset else self._prepare(b, p, key, s)
+        self.last = plan
+        if plan:
+            self.built[b.part] = plan
+            self.weeks += [_season_week(w, b.part, p, s) for w in plan["weeks"] if w["index"] + s - 1 <= e]
+            self.peak = plan.get("peak_km") or self.peak
+        self.layout_parts.append({"key": key, "start": s, "n": e - s + 1,
+                                  "trajectory": (plan or {}).get("trajectory") or self.stored_parts.get(key)})
+        if self.peak:
+            self.start_km = self.peak
+
+    def _prepare(self, b, p: dict, key: str, s: int) -> dict:
+        kwargs, first = self.kwargs, b.part == 0
+        local = (dict(today=b.start, week_offset=0) if s > self.offset
+                 else dict(today=kwargs["today"], week_offset=self.offset - s + 1))
+        return self.build(**{
+            **kwargs, **local, "race": p["race"], "goal": p["goal"], "target_s": p.get("target_s"),
+            "target_vdot": p.get("target_vdot"), "season_races": p.get("season_races") or [],
+            "trajectory": self.stored_parts.get(key), "start_km": self.start_km,
+            # the runner's km-effort before the plan: only for the preparation it starts with
+            "effort_start": kwargs.get("effort_start") if first and self.start_km == kwargs["start_km"] else None,
+            "endurance_now": p.get("endurance_now"), "race_fraction": p.get("race_fraction"),
+            **({} if first else {
+                "start_km_min": None, "longest_recent_run_km": None,
+                # after a recovery the volume climbs back from its last week (no jump to the old level)
+                "prior_km": self.start_km,
+                "capacity_km": None})})
+
+    def add_transition(self, b, s: int, e: int) -> None:
+        """Recovery after a race, one week at a time: the volume of the reverse taper and fewer runs early on."""
+        top = self.stored_km.get(s) or self.peak or self.start_km  # peak the recovery shares apply to
+        kms = [round(top * x, 1) for x in b.shares]
+        self.start_km = kms[-1]
+        self.layout_transitions.append({"start": s, "n": e - s + 1, "km": top})
+        sides = [{**b.after, "priority": b.after.get("priority") or "A"}] + [
+            {**r, "priority": "B" if (r.get("priority") or "A") == "A" else r["priority"]} for r in b.sides]
+        for g in range(max(s, self.offset + 1), e + 1):
+            share, km = b.shares[g - s], kms[g - s]
+            plan = self.last = self._recover(b, b.start + timedelta(weeks=g - s), g, share, km, sides)
+            for w in plan["weeks"][:1]:
+                w["index"] = g
+                w.update(transition=True, recovery_share=share, phase_label=f"Recovery ({round(share * 100)} % of the peak)")
+                self.weeks.append(w)
+                self.start_km = w["target_km"] or self.start_km  # the next block climbs from the volume really planned
+
+    def _recover(self, b, monday: date, g: int, share: float, km: float, sides: list[dict]) -> dict:
+        kwargs = self.kwargs
+        runs = _runs_for(share, kwargs["runs_per_week"])
+        return self.build(**{
+            **kwargs, "today": monday if g > self.offset + 1 else kwargs["today"], "week_offset": 0,
+            "race": None, "goal": self.maintenance_goal, "transition": True,
+            "maintenance_weeks": 1, "maintenance_km": km, "start_km": km, "start_km_min": None,
+            "quality_delta": -2, "test_races": False, "target_s": None, "target_vdot": None, "trajectory": None,
+            "season_races": sides, "interruption": kwargs.get("interruption"),
+            "recovery_weeks": {monday.isoformat(): True}, "endurance_now": None, "race_fraction": None,
+            "runs_per_week": runs, **rest_layout(b.after, monday, runs)})  # no running in the days after a long race
+
+
+def _season_week(w: dict, part: int, p: dict, s: int) -> dict:
+    """Week of a preparation starting at week `s` of the season, numbered in the season."""
+    w["index"] += s - 1
+    w["part"] = part
+    w["part_goal"] = p["goal"]  # goal of the preparation the week belongs to (race-week content)
+    for x in (x for d in w["days"] for x in d["sessions"] if x["kind"] == "R"):
+        x["chain_race"] = True
+        # the race this preparation ends with (not a side race: no "double peak" tag)
+        w["part_race"] = f"{p['race'].get('name') or 'Race'} ({p['race'].get('priority') or 'A'})"
+    return w
+
+
+def _stored(trajectory: dict, main_race: dict) -> tuple[dict, dict]:
+    """Frozen trajectories by race and volumes of the transitions of a stored plan."""
+    stored = trajectory.get("season") or {}
+    parts = {p["key"]: p["trajectory"] for p in stored.get("parts", [])}
+    if trajectory and not stored:  # a plan of one race now seen with its season: its preparation is kept
+        parts[race_key(main_race)] = trajectory
+    return parts, {t["start"]: t["km"] for t in stored.get("transitions", [])}
+
+
 def build_season(build: Callable[..., dict], kwargs: dict, parts: list[dict], main: int,
                  maintenance_goal: str) -> dict:
     """One plan made of the preparation of each part's race, with a transition after each.
@@ -170,100 +271,29 @@ def build_season(build: Callable[..., dict], kwargs: dict, parts: list[dict], ma
     {"race", "goal", "target_s", "target_vdot", "season_races"} and optionally "endurance_now", "race_fraction".
     `main`: index of the part the plan was asked for: its goal, estimate and weekly figures describe the plan."""
     offset = kwargs.get("week_offset") or 0
-    current = _monday(kwargs["today"])
-    origin = current - timedelta(weeks=offset)
+    origin = _monday(kwargs["today"]) - timedelta(weeks=offset)
     index = lambda monday: (monday - origin).days // 7 + 1  # noqa: E731 - global week number
     blocks, short = _layout(origin, parts)
     trajectory = kwargs.get("trajectory") or {}
-    stored = trajectory.get("season") or {}
-    stored_parts = {p["key"]: p["trajectory"] for p in stored.get("parts", [])}
-    if trajectory and not stored:  # a plan of one race now seen with its season: its preparation is kept
-        stored_parts[race_key(parts[main]["race"])] = trajectory
-    stored_km = {t["start"]: t["km"] for t in stored.get("transitions", [])}
-
-    weeks, built, layout_parts, layout_transitions = [], {}, [], []
-    peak, start_km = None, kwargs["start_km"]
+    stored_parts, stored_km = _stored(trajectory, parts[main]["race"])
+    season = _Season(build, kwargs, parts, maintenance_goal, offset, kwargs["start_km"], stored_parts, stored_km)
     for b in blocks:
-        s, e = index(b.start), index(b.end)
-        n = e - s + 1
-        past = e <= offset
-        local = dict(today=b.start, week_offset=0) if s > offset else dict(today=kwargs["today"], week_offset=offset - s + 1)
-        if b.kind == "prep":
-            p = parts[b.part]
-            key = race_key(p["race"])
-            plan = None if past else build(**{
-                **kwargs, **local, "race": p["race"], "goal": p["goal"], "target_s": p.get("target_s"),
-                "target_vdot": p.get("target_vdot"), "season_races": p.get("season_races") or [],
-                "trajectory": stored_parts.get(key), "start_km": start_km,
-                "endurance_now": p.get("endurance_now"), "race_fraction": p.get("race_fraction"),
-                **({} if b.part == 0 else {
-                    "start_km_min": None, "longest_recent_run_km": None,
-                    # after a recovery the volume climbs back from its last week (no jump to the old level)
-                    "prior_km": start_km,
-                    "capacity_km": None})})
-            if plan:
-                built[b.part] = plan
-                rows = [w for w in plan["weeks"] if w["index"] + s - 1 <= e]
-                for w in rows:
-                    w["index"] += s - 1
-                    w["part"] = b.part
-                    w["part_goal"] = p["goal"]  # goal of the preparation the week belongs to (race-week content)
-                    for d in w["days"]:
-                        for x in d["sessions"]:
-                            if x["kind"] == "R":
-                                x["chain_race"] = True
-                                # the race this preparation ends with (not a side race: no "double peak" tag)
-                                w["part_race"] = f"{p['race'].get('name') or 'Race'} ({p['race'].get('priority') or 'A'})"
-                weeks += rows
-                peak = plan.get("peak_km") or peak
-            layout_parts.append({"key": key, "start": s, "n": n,
-                                 "trajectory": (plan or {}).get("trajectory") or stored_parts.get(key)})
-        else:
-            top = stored_km.get(s) or peak or start_km  # peak the recovery shares apply to
-            kms = [round(top * x, 1) for x in b.shares]
-            start_km = kms[-1]
-            layout_transitions.append({"start": s, "n": n, "km": top})
-            after = b.after
-            sides = [{**after, "priority": after.get("priority") or "A"}] + [
-                {**r, "priority": "B" if (r.get("priority") or "A") == "A" else r["priority"]} for r in b.sides]
-            for k in range(n):  # one week at a time: the volume of the reverse taper and fewer runs early on
-                g = s + k
-                if g <= offset:
-                    continue
-                monday = b.start + timedelta(weeks=k)
-                runs = _runs_for(b.shares[k], kwargs["runs_per_week"])
-                rest = rest_layout(after, monday, runs)  # no running in the days after a long race
-                plan = build(**{
-                    **kwargs, "today": monday if g > offset + 1 else kwargs["today"], "week_offset": 0,
-                    "race": None, "goal": maintenance_goal, "transition": True,
-                    "maintenance_weeks": 1, "maintenance_km": kms[k], "start_km": kms[k], "start_km_min": None,
-                    "quality_delta": -2, "test_races": False, "target_s": None, "target_vdot": None, "trajectory": None,
-                    "season_races": sides, "interruption": kwargs.get("interruption"),
-                    "recovery_weeks": {monday.isoformat(): True}, "endurance_now": None, "race_fraction": None,
-                    "runs_per_week": runs, **rest})
-                for w in plan["weeks"][:1]:
-                    w["index"] = g
-                    w.update(transition=True, recovery_share=b.shares[k],
-                             phase_label=f"Recovery ({round(b.shares[k] * 100)} % of the peak)")
-                    weeks.append(w)
-                    start_km = w["target_km"] or start_km  # the next block climbs from the volume really planned
-        if b.kind == "prep" and b.part is not None and peak:
-            start_km = peak
+        add = season.add_preparation if b.kind == "prep" else season.add_transition
+        add(b, index(b.start), index(b.end))
 
-    base = built.get(main) or next((built[k] for k in sorted(built)), None) or plan
-    out = dict(base)
+    weeks, built = season.weeks, season.built
+    out = dict(built.get(main) or next((built[k] for k in sorted(built)), None) or season.last)
     out.update(weeks=sorted(weeks, key=lambda w: w["index"]), goal=parts[main]["goal"], maintenance=False)
     out["peak_km"] = max((w["target_km"] for w in weeks), default=0)
-    out["trajectory"] = _trajectory(blocks, index, layout_parts, layout_transitions, parts, main, trajectory, built)
+    out["trajectory"] = _trajectory(blocks, index, season.layout_parts, season.layout_transitions, parts, main, trajectory, built)
     out["season_plan"] = _summary(blocks, index, parts, main, short)
     for i, r in enumerate(out["season_plan"]["races"]):  # what the advice reads of each preparation
         r["coverage"] = (built.get(i) or {}).get("vertical_coverage")
         r["suggestions"] = (built.get(i) or {}).get("shock_suggestions") or []
     out["shock_suggestions"] = [{**s, "race": r["name"]} for r in out["season_plan"]["races"] for s in r["suggestions"]]
-    out.pop("vertical_coverage", None) if not built.get(main) else None
-    # terrain the workouts were drawn with, recent D+ (app.plan.urban)
-    kept = {k: v for k, v in (base.get("meta") or {}).items() if k in ("terrain", "recent_gain_per_km")}
-    out["meta"] = {**plan_meta(out), **kept}
+    if not built.get(main):
+        out.pop("vertical_coverage", None)
+    out["meta"] = plan_meta(out)
     return out
 
 
@@ -305,8 +335,10 @@ def _trajectory(blocks, index, layout_parts, layout_transitions, parts, main, pr
         else:
             km = next(t["km"] for t in layout_transitions if t["start"] == s)
             volumes += [round(km * x, 1) for x in b.shares]
-    main_t = (built.get(main) or {}).get("trajectory") or by_key[race_key(parts[main]["race"])]["trajectory"] or {}
     race = parts[main]["race"]
+    # a race run for the finish has no preparation: the figures of the last one before it
+    own = by_key.get(race_key(race)) or next((p for p in reversed(layout_parts) if p["trajectory"]), {})
+    main_t = (built.get(main) or {}).get("trajectory") or own.get("trajectory") or {}
     return {"version": main_t.get("version"), "goal": parts[main]["goal"], "race_date": race["event_date"],
             "n_weeks": len(volumes), "volumes": volumes, "long_runs": [None] * len(volumes),
             "adjustments": list(previous.get("adjustments") or []), "start_km": main_t.get("start_km"),

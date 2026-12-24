@@ -80,6 +80,20 @@ class Activity(Base):
     weather_fetched_at = Column(DateTime, nullable=True)
 
 
+class DeletedActivity(Base):
+    """Activity deleted by the athlete (app.fitness.deleted_activities): its row, to restore it; syncs leave it out."""
+
+    __tablename__ = "deleted_activities"
+
+    activity_id = Column(Integer, primary_key=True, autoincrement=False)
+    name = Column(String)
+    type = Column(String)
+    start_date_local = Column(DateTime)
+    distance_m = Column(Float)
+    row_json = Column(Text, nullable=False)
+    deleted_at = Column(DateTime, nullable=False)
+
+
 class ActivityStream(Base):
     """Cache of an activity's streams (second-by-second HR / pace / time).
 
@@ -113,6 +127,10 @@ class StrengthLog(Base):
     # synced activity tagged as strength in the Overview tab (None = ticked in the plan or logged
     # from the Strength tab)
     activity_id = Column(Integer, nullable=True, index=True)
+    done_pct = Column(Integer, nullable=True)  # part of the planned workout done; None = all of it
+    done_sets = Column(Text, nullable=True)  # climbing circuit: {exercise id: sets done}, JSON; None = not entered
+    done_equiv_m = Column(Float, nullable=True)  # unrounded energy equivalent at the time the sets were logged
+    linked_manual = Column(Boolean, nullable=True)  # untagging the activity must preserve a manual log
 
 
 class ActivityLaps(Base):
@@ -203,6 +221,27 @@ class RaceCourse(Base):
     updated_at = Column(DateTime, nullable=False)
 
 
+class MapTrack(Base):
+    """Track saved in the Map tab (app.tracks): the points placed by the athlete, the legs between them, and the figures
+    and outline shown in the list (read without loading the legs)."""
+
+    __tablename__ = "map_tracks"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String, nullable=False)
+    activity = Column(String, nullable=False)  # hike / run / trail / road / gravel / mtb
+    points_json = Column(Text, nullable=False)  # [{"lat", "lng", "alt", "name"}], alt and name may be null
+    legs_json = Column(Text, nullable=False)  # [{"by", "track", "ways", "error"}], see app.tracks
+    outline_json = Column(Text, nullable=False)  # [[lat, lng]], a few dozen positions
+    distance_km = Column(Float, nullable=False)
+    elevation_gain_m = Column(Float, nullable=True)
+    elevation_loss_m = Column(Float, nullable=True)
+    time_s = Column(Integer, nullable=False)
+    history = Column(Integer, nullable=True)  # 1: left unsaved, kept by a former version; no longer listed
+    created_at = Column(DateTime, nullable=False)
+    updated_at = Column(DateTime, nullable=False)
+
+
 class SavedPlan(Base):
     """Saved preparation plan (Plan tab). `params_json`: plan settings
     (race resolved to date + distance); `payload_json`: full plan as
@@ -219,7 +258,8 @@ class SavedPlan(Base):
     payload_json = Column(Text, nullable=False)
     created_at = Column(DateTime, nullable=False)
     updated_at = Column(DateTime, nullable=False)
-    overrides_json = Column(Text, nullable=True)  # NULL = aucune modification
+    overrides_json = Column(Text, nullable=True)  # NULL = no change
+    undo_json = Column(Text, nullable=True)  # changes before the last edits of the day (app.plan.saved_edits.undo)
 
 
 class SavedPlanVersion(Base):

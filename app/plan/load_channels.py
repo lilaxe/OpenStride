@@ -1,5 +1,5 @@
 """Trail load channels D+ and D- (2.0.0, ticket V2-3.4): weekly vertical targets of a trail plan, next to its
-volume in hours (V2-3.2).
+volume in km-effort, which does not tell a climb from flat km nor counts the descents (app.plan.effort).
 
 - Vertical (D+): the weekly D+ climbs towards a peak set as a share of the race D+ by category
   (app.plan.trail_goals peak_gain_share, middle of the range), from START_SHARE of it, by at most RAMP (+15 %) a

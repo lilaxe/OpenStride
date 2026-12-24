@@ -9,6 +9,8 @@ on its total km. From the statuses: adherence per week and over the plan (workou
 within the plan). Strength and cycling are not tracked.
 Trail (V2-3.8): a session with a D+ (or D-) target compares it with the run's D+ (recorded, else entered by
 hand) and D-; VERTICAL_SHORT or more below the target is reported. Trail weeks sum the D+ / D- of their runs.
+Trail weeks count in km-effort (app.plan.effort). A workout is judged on its km or on its km-effort, whichever is the
+closest to the plan: a longer flatter run or a shorter steeper one is done, the D+ missing is reported on its own.
 Road weeks (goal of the week's preparation not a trail one): a run with more than EFFORT_GAIN_MIN_M of D+ counts in km-effort, its distance plus
 1 km per EFFORT_M_PER_KM of D+ (effort_km, set by app.plan.service.attach_done), for the workout status, the km
 done in the week and the credited long run; paces stay on the distance.
@@ -19,7 +21,8 @@ Display layer only, recomputed at each display: nothing is stored in the plan.
 from collections.abc import Callable
 from datetime import date
 
-from app.fitness.laps import pace_km, planned_efforts, planned_pace_km
+from app.fitness.laps import lap_detection, pace_km, planned_efforts, planned_pace_km
+from app.plan.effort import session_effort
 
 RUNNING_KINDS = ("E", "Q", "L", "T")
 PACE_KINDS = ("Q",)  # workouts measured on their km at pace when the laps are available
@@ -41,8 +44,15 @@ def effort_km(run: dict) -> float:
 
 
 def run_km(run: dict) -> float:
-    """Km a done run counts for: its km-effort in a road week (attach_done), its distance otherwise."""
+    """Km a done run counts for: its km-effort when attach_done gave it one, its distance otherwise."""
     return run.get("effort_km", run["distance_km"])
+
+
+def _ratios(p: dict, r: dict) -> tuple[float, ...]:
+    """Done / planned of a run for a workout: km; in a trail week, km-effort too."""
+    if not p["km"]:
+        return (0.0,)
+    return (r["km"] / p["km"],) if p["effort"] is None else (r["distance"] / p["km"], r["km"] / p["effort"])
 
 
 def _vertical_gap(planned: float | None, done: float | None) -> dict | None:
@@ -84,10 +94,9 @@ def _pairs(planned: list[dict], runs: list[dict], max_gap: int, ratio_range: tup
         for j, r in enumerate(runs):
             if r["used"] or abs((r["date"] - p["date"]).days) > max_gap:
                 continue
-            ratio = r["km"] / p["km"] if p["km"] else 0.0
-            if not ratio_range[0] <= ratio <= ratio_range[1]:
-                continue
-            candidates.append((abs(1 - ratio), abs((r["date"] - p["date"]).days), i, j))
+            gaps = [abs(1 - x) for x in _ratios(p, r) if ratio_range[0] <= x <= ratio_range[1]]
+            if gaps:
+                candidates.append((min(gaps), abs((r["date"] - p["date"]).days), i, j))
     for _, _, i, j in sorted(candidates):
         if planned[i]["run"] is None and not runs[j]["used"]:
             planned[i]["run"] = runs[j]
@@ -103,6 +112,12 @@ def _measure(p: dict, laps_for: Callable[[int], list[dict] | None] | None) -> No
     `p["done_km"]`): km at pace for a quality workout whose laps are readable, total km otherwise."""
     s, run = p["session"], p["run"]
     p["planned_km"], p["done_km"], p["pace"] = p["km"], run["km"] if run else 0.0, None
+    if p["effort"] is not None:  # trail week: km-effort
+        p["planned_km"], p["done_km"] = p["effort"], 0.0
+        if run:
+            ratios = _ratios(p, run)
+            ratio = min(ratios, key=lambda x: abs(1 - x))
+            p["done_km"], p["on_effort"] = p["effort"] * ratio, ratio != ratios[0]
     if s["kind"] not in PACE_KINDS:
         return
     planned = planned_efforts(s.get("fit") or [])
@@ -116,26 +131,71 @@ def _measure(p: dict, laps_for: Callable[[int], list[dict] | None] | None) -> No
     laps = laps_for(run["item"]["id"])
     if not laps:
         return
-    p["pace"] = pace_km(laps, planned)
+    p["pace"] = pace_km(laps, planned, lap_detection(s["fit"]))
     p["planned_km"], p["done_km"] = target_km, p["pace"]["done_km"]
 
 
-def attach_tracking(plan: dict, today: date, laps_for: Callable[[int], list[dict] | None] | None = None) -> None:
-    """Adds `tracking` to each planned running workout up to today, `adherence` to each week and to
-    the plan (needs attach_done first). `laps_for(activity_id)`: watch laps of a run, None if
-    unavailable; without it, every workout is measured on its total km."""
+def _planned_and_run(plan: dict, today: date) -> tuple[list[dict], list[dict]]:
+    """Running workouts planned up to today, and the runs done."""
     planned, runs = [], []
     for w in plan["weeks"]:
+        trail = "planned_effort_km" in w  # its volume is in km-effort
         for d in w["days"]:
             day = date.fromisoformat(d["date"])
             if day > today:
                 continue
-            for s in d["sessions"]:
-                if s["kind"] in RUNNING_KINDS and s.get("total_km"):
-                    planned.append({"date": day, "km": s["total_km"], "session": s, "week": w, "run": None})
-            for r in d.get("done", []):
-                if r["sport"] == "run" and r["distance_km"]:
-                    runs.append({"date": day, "km": run_km(r), "item": r, "used": False})
+            planned += [{"date": day, "km": s["total_km"], "effort": session_effort(s) if trail else None,
+                         "session": s, "week": w, "run": None}
+                        for s in d["sessions"] if s["kind"] in RUNNING_KINDS and s.get("total_km")]
+            runs += [{"date": day, "km": run_km(r), "distance": r["distance_km"], "item": r, "used": False}
+                     for r in d.get("done", []) if r["sport"] == "run" and r["distance_km"]]
+    return planned, runs
+
+
+def _done_tracking(p: dict) -> dict:
+    """Tracking of a workout with its run: status, distance, pace and D+."""
+    s, run, item = p["session"], p["run"], p["run"]["item"]
+    ratio = p["done_km"] / p["planned_km"]
+    status = _status(ratio)
+    tracking = {
+        "status": "partial" if status == "missed" else status,  # run long enough, but too few km at pace: not a missed workout
+        "planned_km": s["total_km"],
+        "done_km": run["km"] if p["effort"] is None else run["distance"],
+        "delta_pct": round((ratio - 1) * 100),
+        "run_id": item["id"],
+        "moved_days": (run["date"] - p["date"]).days,
+    }
+    if p["effort"] is not None:
+        if p["pace"] is None and (item.get("effort_km") or s.get("gain_m")):
+            tracking["km_effort"] = {"planned": p["effort"], "done": run["km"], "judged": p["on_effort"]}
+    elif "effort_km" in item:  # road week, run with D+: counted in km-effort
+        tracking["effort"] = {"distance_km": item["distance_km"], "gain_m": item["gain_m"]}
+    if p["pace"] is not None:  # quality workout measured on its reps
+        tracking["at_pace"] = {"planned_km": round(p["planned_km"], 1), "done_km": round(p["done_km"], 1)}
+    if (delta := _pace_delta(p)) is not None:
+        tracking["pace_delta_s"] = delta
+    if (vertical := session_vertical(s, item)) is not None:
+        tracking["vertical"] = vertical
+    return tracking
+
+
+def _pace_delta(p: dict) -> int | None:
+    """Seconds per km between the run and the plan: on the reps, else on the whole run (no pace on a climb)."""
+    s, item = p["session"], p["run"]["item"]
+    if p["pace"] is not None:
+        return p["pace"]["pace_delta_s"]
+    if s.get("total_s") and item.get("moving_time_s") and not s.get("climb") and not p.get("by_effort"):
+        return round(item["moving_time_s"] / item["distance_km"] - s["total_s"] / s["total_km"])
+    return None
+
+
+def attach_tracking(plan: dict, today: date, laps_for: Callable[[int], list[dict] | None] | None = None,
+                    since: date | None = None) -> None:
+    """Adds `tracking` to each planned running workout up to today, `adherence` to each week and to
+    the plan (needs attach_done first). `laps_for(activity_id)`: watch laps of a run, None if
+    unavailable; without it, every workout is measured on its total km. `since`: day the plan was created; an
+    earlier workout without a run was never planned for the runner, it is not a missed one."""
+    planned, runs = _planned_and_run(plan, today)
     if not planned:
         return
 
@@ -143,43 +203,16 @@ def attach_tracking(plan: dict, today: date, laps_for: Callable[[int], list[dict
     _pairs(planned, runs, DAY_TOLERANCE, MATCH_RATIO)  # then the neighbouring days
     for p in planned:  # a run far too short does not count for the workout
         run = p["run"]
-        if run and run["km"] / p["km"] < PARTIAL_RATIO:
+        if run and max(_ratios(p, run)) < PARTIAL_RATIO:
             run["used"] = False
             p["run"] = None
+    if since:
+        planned = [p for p in planned if p["run"] or p["date"] >= since]
 
     for p in planned:
-        s, run = p["session"], p["run"]
         _measure(p, laps_for)
-        if run is None:
-            if p["date"] == today:
-                s["tracking"] = {"status": "pending", "planned_km": s["total_km"]}
-            else:
-                s["tracking"] = {"status": "missed", "planned_km": s["total_km"]}
-            continue
-        ratio = p["done_km"] / p["planned_km"]
-        item = run["item"]
-        status = _status(ratio)
-        if status == "missed":  # run long enough, but too few km at pace: not a missed workout
-            status = "partial"
-        tracking = {
-            "status": status,
-            "planned_km": s["total_km"],
-            "done_km": run["km"],
-            "delta_pct": round((ratio - 1) * 100),
-            "run_id": item["id"],
-            "moved_days": (run["date"] - p["date"]).days,
-        }
-        if "effort_km" in item:  # road week, run with D+: counted in km-effort
-            tracking["effort"] = {"distance_km": item["distance_km"], "gain_m": item["gain_m"]}
-        if p["pace"] is not None:  # quality workout measured on its reps
-            tracking["at_pace"] = {"planned_km": round(p["planned_km"], 1), "done_km": round(p["done_km"], 1)}
-            if p["pace"]["pace_delta_s"] is not None:
-                tracking["pace_delta_s"] = p["pace"]["pace_delta_s"]
-        elif s.get("total_s") and item.get("moving_time_s") and not s.get("climb") and not p.get("by_effort"):  # no pace on a climb
-            tracking["pace_delta_s"] = round(item["moving_time_s"] / item["distance_km"] - s["total_s"] / s["total_km"])
-        if (vertical := session_vertical(s, item)) is not None:
-            tracking["vertical"] = vertical
-        s["tracking"] = tracking
+        p["session"]["tracking"] = _done_tracking(p) if p["run"] else {
+            "status": "pending" if p["date"] == today else "missed", "planned_km": p["session"]["total_km"]}
 
     weeks: dict[str, list[dict]] = {}
     for p in planned:
@@ -205,6 +238,7 @@ def _adherence(items: list[dict]) -> dict:
     planned_km = sum(p["planned_km"] for p in scored)
     done_km = sum(min(p["done_km"], p["planned_km"]) for p in scored)
     return {
+        "unit": "km-effort" if any(p["effort"] is not None for p in items) else "km",
         "count": len(scored), "done": done, "partial": partial, "missed": len(scored) - done - partial,
         "planned_km": round(planned_km, 1), "done_km": round(done_km, 1),
         "km_pct": round(100 * done_km / planned_km) if planned_km else None,

@@ -1,4 +1,4 @@
-"""Phases of a done quality workout: each planned step (warm-up, every rep, recovery, cool-down) paired
+"""Phases of a done workout with reps (quality, long run with blocks): each planned step (warm-up, every rep, recovery, cool-down) paired
 with the watch laps that ran it (workout detail of the Plan tab, app.plan.session_detail).
 
 Planned steps: the workout's export blocks (`fit` of the plan workout), repetitions unrolled, the last
@@ -8,7 +8,7 @@ rep the cool-down. A step whose laps cover less than SHORT_RATIO of its planned 
 on pace but cut before REP_SHORT_RATIO of its time and distance too.
 """
 
-from app.fitness.laps import EASY_INTENSITIES, _status, rep_groups
+from app.fitness.laps import _status, easy_intensities, lap_detection, rep_groups
 
 SHORT_RATIO = 0.5  # warm-up / recovery / cool-down: "short" below this share of the planned time
 REP_SHORT_RATIO = 0.9  # rep: "short" below this share of its planned time and distance
@@ -38,38 +38,48 @@ def _planned(kind: str, label: str, blk: dict | None, seconds: float | None, met
     return out
 
 
+def _rep_steps(blk: dict, rep: int, jog: float | None) -> list[dict]:
+    """Work steps of a block with their recoveries, repetitions unrolled and numbered after `rep`."""
+    steps: list[dict] = []
+    sets, reps = max(1, int(blk.get("sets") or 1)), max(1, int(blk.get("reps") or 1))
+    seconds, metres = blk.get("recovery_s"), blk.get("recovery_m")
+    if not seconds and metres and jog:
+        seconds = metres / 1000 * jog
+    for s in range(sets):
+        for r in range(reps):
+            step = _planned("work", blk.get("label") or "Effort", blk, blk.get("duration_s"), blk.get("distance_m"))
+            step["rep"] = rep + s * reps + r + 1
+            steps.append(step)
+            if r < reps - 1 and (seconds or metres):
+                steps.append(_planned("recovery", "Recovery", None, seconds, metres))
+        if s < sets - 1 and blk.get("set_recovery_s"):
+            steps.append(_planned("recovery", "Recovery between sets", None, blk["set_recovery_s"], None))
+    return steps
+
+
 def planned_steps(blocks: list[dict]) -> list[dict]:
     """Steps of the plan workout in order, repetitions unrolled; work steps numbered ("rep")."""
     steps: list[dict] = []
-    rep = 0
-    # a recovery set in metres is timed at the slow end of the warm-up pace
-    jog = next((blk["pace_slow_s"] for blk in blocks or [] if blk.get("label") == "Warm-up" and blk.get("pace_slow_s")), None)
+    easy = easy_intensities(blocks)
+    # a recovery set in metres is timed at the slow end of the warm-up pace (long run: of its first easy part)
+    jog = next((blk["pace_slow_s"] for blk in blocks or [] if blk.get("intensity") in easy and blk.get("pace_slow_s")), None)
     for blk in blocks or []:
-        label = blk.get("label") or ""
-        if label in ("Warm-up", "Cool-down"):
-            steps.append(_planned("warmup" if label == "Warm-up" else "cooldown", label, blk,
-                                  blk.get("duration_s"), blk.get("distance_m")))
-            continue
-        if blk.get("intensity") in EASY_INTENSITIES:
-            kind = "recovery" if blk.get("intensity") == "recovery" else "easy"
-            steps.append(_planned(kind, "Recovery" if kind == "recovery" else "Easy", blk,
-                                  blk.get("duration_s"), blk.get("distance_m")))
-            continue
-        sets, reps = max(1, int(blk.get("sets") or 1)), max(1, int(blk.get("reps") or 1))
-        for s in range(sets):
-            for r in range(reps):
-                rep += 1
-                step = _planned("work", label or "Effort", blk, blk.get("duration_s"), blk.get("distance_m"))
-                step["rep"] = rep
-                steps.append(step)
-                if r < reps - 1 and (blk.get("recovery_s") or blk.get("recovery_m")):
-                    seconds, metres = blk.get("recovery_s"), blk.get("recovery_m")
-                    if not seconds and metres and jog:
-                        seconds = metres / 1000 * jog
-                    steps.append(_planned("recovery", "Recovery", None, seconds, metres))
-            if s < sets - 1 and blk.get("set_recovery_s"):
-                steps.append(_planned("recovery", "Recovery between sets", None, blk["set_recovery_s"], None))
+        kind = _easy_kind(blk, easy)
+        if kind is None:
+            steps += _rep_steps(blk, sum(1 for st in steps if st["type"] == "work"), jog)
+        else:
+            steps.append(_planned(*kind, blk, blk.get("duration_s"), blk.get("distance_m")))
     return steps
+
+
+def _easy_kind(blk: dict, easy) -> tuple[str, str] | None:
+    """(type, label) of a warm-up, cool-down, recovery or easy block; None for the reps."""
+    label = blk.get("label") or ""
+    if label in ("Warm-up", "Cool-down"):
+        return ("warmup" if label == "Warm-up" else "cooldown"), label
+    if blk.get("intensity") not in easy:
+        return None
+    return ("recovery", "Recovery") if blk.get("intensity") == "recovery" else ("easy", "Easy")
 
 
 def _done(laps: list[dict]) -> dict | None:
@@ -85,48 +95,57 @@ def _done(laps: list[dict]) -> dict | None:
             "avg_hr": round(sum(lap["avg_hr"] * lap["duration_s"] for lap in hr) / hr_s) if hr_s else None}
 
 
+def _around(steps: list[dict], first: int, last: int, final: bool) -> int | None:
+    """Planned step (first to last, last excluded) of the laps around the reps; after the last done rep (`final`): the
+    cool-down, the rest before it."""
+    between = [j for j in range(first, last) if steps[j]["type"] != "work"]
+    if not between:
+        return None
+    if final:
+        return next((j for j in reversed(between) if steps[j]["type"] == "cooldown"), between[-1])
+    return between[0]
+
+
+def _owners(steps: list[dict], groups: list[list[int]], works: list[int], n_laps: int) -> dict[int, int]:
+    """Lap index -> step index: reps in order, the laps around them to the steps around them."""
+    groups = groups[:len(works)]
+    owner = {i: w for group, w in zip(groups, works, strict=False) for i in group}
+    lo = 0  # first lap after the rep before
+    for k, group in enumerate([*groups, []]):
+        final = k == len(groups)
+        hi = n_laps if final else group[0] if group else lo
+        # planned steps between work k-1 and work k (or before the first / after the last done rep)
+        target = _around(steps, works[k - 1] + 1 if k else 0, len(steps) if final else works[k], final)
+        if target is not None:
+            for i in range(lo, hi):
+                owner.setdefault(i, target)
+        lo = group[-1] + 1 if group else lo
+    return owner
+
+
+def _step_status(st: dict, done: dict | None) -> str | None:
+    """ok, short, missed (rep without a lap), or the pace status of a rep."""
+    if st["type"] == "work":
+        status = (_status(done["pace_s"], st["planned"]) or "ok") if done else "missed"
+        return "short" if done and status == "ok" and _cut(done, st["planned"]) else status
+    if done is None:
+        return None
+    return "ok" if done["duration_s"] >= SHORT_RATIO * st["planned"]["duration_s"] else "short"
+
+
 def phases(laps: list[dict], blocks: list[dict]) -> dict | None:
     """{"phases": [planned step + "done" + "status"], "segments": [lap: type, duration, pace]} or None
     (no lap, no planned rep or no rep found in the laps)."""
     steps = planned_steps(blocks)
-    groups = rep_groups(laps) if laps else []
+    groups = rep_groups(laps, lap_detection(blocks)) if laps else []
     works = [i for i, st in enumerate(steps) if st["type"] == "work"]
-    if not laps or not works or not groups:
+    if not laps or not works or not any(groups):
         return None
-    # lap index -> phase index: reps in order, the laps around them to the steps around them
-    owner: dict[int, int] = {}
-    for k, w in enumerate(works):
-        if k < len(groups):
-            for i in groups[k]:
-                owner[i] = w
-    bounds = [-1] + [g[-1] for g in groups[:len(works)]]  # last lap of each rep (-1: before the first)
-    starts = [g[0] for g in groups[:len(works)]] + [len(laps)]
-    for k in range(len(bounds)):
-        lo, hi = bounds[k] + 1, starts[k] if k < len(starts) else len(laps)
-        # planned steps between work k-1 and work k (or before the first / after the last done rep)
-        first = works[k - 1] + 1 if k > 0 else 0
-        last = works[k] if k < len(works) and k < len(groups) else len(steps)
-        between = [j for j in range(first, last) if steps[j]["type"] != "work"]
-        if not between:
-            continue
-        if k == len(bounds) - 1:  # after the last done rep: cool-down (last step), the rest before it
-            target = next((j for j in reversed(between) if steps[j]["type"] == "cooldown"), between[-1])
-        else:
-            target = between[0]
-        for i in range(lo, hi):
-            owner.setdefault(i, target)
+    owner = _owners(steps, groups, works, len(laps))
     out = []
     for j, st in enumerate(steps):
         done = _done([lap for i, lap in enumerate(laps) if owner.get(i) == j])
-        if st["type"] == "work":
-            status = (_status(done["pace_s"], st["planned"]) or "ok") if done else "missed"
-            if done and status == "ok" and _cut(done, st["planned"]):
-                status = "short"
-        elif done is None:
-            status = None
-        else:
-            status = "ok" if done["duration_s"] >= SHORT_RATIO * st["planned"]["duration_s"] else "short"
-        out.append({**st, "done": done, "status": status})
+        out.append({**st, "done": done, "status": _step_status(st, done)})
     segments = [{"type": steps[owner[i]]["type"] if i in owner else "easy", "duration_s": round(lap["duration_s"]),
                  "pace_s": round(lap["duration_s"] * 1000 / lap["distance_m"]) if lap.get("distance_m") else None}
                 for i, lap in enumerate(laps)]

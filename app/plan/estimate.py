@@ -26,10 +26,6 @@ from app.plan.pace_ramp import MAX_GAIN_SHARE, gain_per_week
 
 TAPER_WEEKS = 2
 ESTIMATE_MAX_KM = 45  # road beyond (ultra): no road equivalence
-# Today's prediction (app.fitness.race_prediction): weekly volume (km) from which the
-# distance no longer penalises, and weight of the penalty
-ENDURANCE_NEED = {"5k": (25, 0.25), "10k": (30, 0.5), "half": (40, 1.0), "marathon": (55, 1.5)}
-ENDURANCE_MAX_PENALTY = 0.04
 # Without a road run of 30 km or more in the history, the VDOT equivalence overestimates the
 # marathon: the tables assume acquired specific endurance, and Riegel-type
 # predictors are too optimistic for amateurs (Vickers & Vertosick 2016). Indicative

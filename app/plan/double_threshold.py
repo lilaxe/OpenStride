@@ -101,6 +101,10 @@ def problem(plan: dict, data: dict | None, day: str, today: date, race_date: str
     for r in ov.season_race_days(plan):  # a B race governs its own race week (app.season.frames.governing_race)
         if r["priority"] == "B" and 0 <= (date.fromisoformat(r["date"]) - d).days < MIN_DAYS_TO_RACE:
             return f"not in the last {MIN_DAYS_TO_RACE} days before {r['name']}"
+    if refused := ov.structural_problem(day, {"kind": "Q"}, set(days), race_date, ov.season_race_days(plan)):
+        return refused  # quiet days before a C race, race days
+    if refused := ov.break_problem(day, {"kind": "Q"}, ov.break_days(plan)):
+        return refused
     week = _week_of(plan, day)
     if week and week.get("phase") == "taper":
         return "not during the taper"

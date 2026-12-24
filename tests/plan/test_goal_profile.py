@@ -14,7 +14,7 @@ def test_every_profile_defines_every_rule(goal):
     profile = gp.goal_profile(goal)
     missing = [rule for rule in gp.RULES if not hasattr(profile, rule)]
     assert not missing, missing
-    assert profile.key == goal and profile.volume_unit == ("h" if goal.startswith("trail-") else "km")
+    assert profile.key == goal and profile.volume_unit == ("km-effort" if goal.startswith("trail-") else "km")
     assert set(profile.quality) == {"base", "build", "specific", "taper"}
     assert all(isinstance(day, int) and len(slot) == 2 for day, slot in profile.race_days.items())
 

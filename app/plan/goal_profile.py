@@ -74,7 +74,7 @@ class GoalProfile(Protocol):
 
     key: str
     short_race: bool  # short road race table (race-pace long runs, own long-run limits, rp_km)
-    volume_unit: str  # unit of the volume trajectory: "km" (road), "h" / effort-km later (trail)
+    volume_unit: str  # unit of the volume trajectory: "km" (road), "km-effort" (trail, app.plan.effort)
     specific_weeks: tuple[int, int]
     specific_share: float
     development_max_weeks: int | None  # cap of the build phase (None: half of the weeks before the specific)
@@ -174,7 +174,7 @@ class TrailProfile:
 
     trail: TrailGoal
     short_race: bool = False
-    volume_unit: str = "h"  # volume target in hours (V2-3.2), km derived at the easy speed
+    volume_unit: str = "km-effort"  # km + D+ / 100 (app.plan.effort)
     specific_share: float = 0.5
     development_max_weeks: int | None = None
     quality = TRAIL_QUALITY

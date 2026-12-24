@@ -37,6 +37,40 @@ function helpSearchRegexes(q) {
   return q.split(/\s+/).map((w) => new RegExp(`(?<![a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
 }
 
+// Words of a question that say nothing of its subject
+const HELP_SEARCH_STOP = new Set(("a an the i my me it its is am are was be do does did not no to of in on for from with by at and or can how what why "
+  + "when where which who should this that there if so too un une le la les l d de du des je j mon ma mes ne pas est suis a au aux en et ou "
+  + "comment pourquoi quoi quel quelle quand que qui sur dans pour avec").split(" "));
+
+// Entries closest to a whole question ("I am injured"): a rare word weighs more than a common one, a title more than a
+// text; a French word also counts as its English term. Half of the weight of the question at least.
+function helpSearchQuestion(query, index) {
+  const asked = helpSearchNorm(query).split(/[^a-z0-9+-]+/).filter((w) => w.length > 1 && !HELP_SEARCH_STOP.has(w));
+  const words = asked.map((w) => {
+    const forms = [w, ...index.pairs.filter(([fr]) => fr === w || fr === w.replace(/s$/, "")).map(([, en]) => en)];
+    const stem = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/(?<=[a-z]{4})(ed|ing|es|e|s)$/, "");
+    const re = new RegExp(`(?<![a-z0-9])(?:${forms.map(stem).join("|")})`);
+    const known = index.entries.filter((e) => re.test(e.titleNorm) || e.leaves.some((l) => re.test(l.norm))).length;
+    return { re, weight: known ? Math.log(1 + index.entries.length / known) : 0, known };
+  });
+  const total = words.reduce((sum, w) => sum + (w.weight || 2), 0);
+  if (!total) return [];
+  const hits = [];
+  index.entries.forEach((entry) => {
+    const inTitle = words.filter((w) => w.re.test(entry.titleNorm));
+    let best = { leaf: entry.leaves[0], found: [] };
+    entry.leaves.forEach((leaf) => {
+      const found = words.filter((w) => w.re.test(leaf.norm));
+      if (found.length > best.found.length) best = { leaf, found };
+    });
+    const covered = [...new Set([...inTitle, ...best.found])].reduce((sum, w) => sum + w.weight, 0);
+    if (covered < total / 2) return;
+    const score = entry.weight * (covered + inTitle.reduce((sum, w) => sum + w.weight, 0));
+    hits.push({ entry, score, words: words.map((w) => w.re), leaf: best.leaf, target: inTitle.length || !best.leaf ? entry.node : best.leaf.node });
+  });
+  return hits.sort((a, b) => b.score - a.score).slice(0, 5);
+}
+
 let helpSearchIndex = null;
 
 function helpSearchText(node) {
@@ -93,6 +127,7 @@ function helpSearchBuild() {
       const path = node === section ? "" : stage && stage !== node ? `${name} › ${helpSearchTitle(stage.querySelector("summary"))}` : name;
       const entry = add(node, title ? helpSearchTitle(title) : name, path);
       if (name === "Sources" || name === "Tests") entry.weight = 0.4;
+      if (section.id === "help-howto-section") entry.weight = 1.3; // the answer to a question first
       if (leaf !== title) entry.leaves.push({ node: leaf, text, key: leaf.matches(".pp-fact") });
     });
   });
@@ -200,6 +235,10 @@ function helpSearchMark(text, words, max = 130) {
     list.hidden = query.length < 2;
     if (list.hidden) return;
     let hits = helpSearchFind(query);
+    if (/\s/.test(query)) { // a question: the passages closest to it first
+      const close = helpSearchQuestion(query, helpSearchIndex);
+      hits = [...close, ...hits.filter((h) => !close.some((c) => c.entry === h.entry))];
+    }
     const fixed = hits.length ? null : helpSearchCorrect(query);
     if (fixed) hits = helpSearchFind(fixed);
     const shown = fixed && hits.length ? `Nothing on "${query}": results for "${fixed}". ` : "";

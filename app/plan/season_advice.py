@@ -37,12 +37,36 @@ def _item(level: str, topic: str, title: str, text: str, action: dict | None = N
 
 
 def _day(iso: str) -> str:
-    return date.fromisoformat(iso).strftime("%d %b").lstrip("0")
+    return date.fromisoformat(iso).strftime("%d/%m")
 
 
 def _who(race: dict, races: list[dict]) -> str:
     """Start of a message: the race, only when the plan prepares several."""
     return f"{race['name']}: " if sum(1 for r in races if r["prep_start"]) > 1 else ""
+
+
+def _race_advice(r: dict, who: str, profile: dict | None, strength: bool, today: date, long_run: bool, runs: int) -> list[dict]:
+    """Length of the preparation, terrain, long run, number of runs and strength for one race."""
+    out, goal, trail = [], r["goal"], is_trail_goal(r["goal"])
+    low = (TRAIL_GOALS[goal].plan_weeks[0] if trail else MIN_PREP_WEEKS.get(goal)) if r["priority"] == "A" else None
+    if low and r["prep_weeks"] < low:
+        out.append(_item("warn", "length", "Short preparation",
+                         f"{who}{r['prep_weeks']} weeks of preparation, {low} or more "
+                         "advised. The build is compressed; consider a lower priority or a later race."))
+    if trail:
+        out += _trail(r, profile, today, who)
+    if goal in LONG_RACES and not long_run:
+        out.append(_item("warn", "length", "No long run",
+                         f"{who}the long run is the main preparation of this distance. Without it, expect to finish "
+                         "rather than to progress.", {"label": "Put the long run back", "option": "long_run"}))
+    elif goal in LONG_RACES and runs < 3:
+        out.append(_item("info", "length", "Two runs a week",
+                         f"{who}2 runs a week keep your fitness; 3 or more are advised to progress on this distance."))
+    if not strength and (trail or goal in STRENGTH_GOALS):
+        out.append(_item("warn", "strength", "Strength switched off",
+                         f"{who}1-2 short sessions a week are advised (descents, injury prevention).",
+                         {"label": "Switch strength on", "option": "strength"}))
+    return out
 
 
 def advise(races: list[dict], *, merged: list[dict], warnings: list[str], profile: dict | None, strength: bool,
@@ -52,43 +76,21 @@ def advise(races: list[dict], *, merged: list[dict], warnings: list[str], profil
     its plan or None), "suggestions" (shock weekends proposed)}. `merged`: A races run inside a later preparation.
     `long_run` False: plan without long runs; `runs`: runs per week. `warnings`: spacing warnings of the season plan. Returned sorted by level (LEVEL_RANK)."""
     out = [_item("warn", "spacing", "Races close together", w) for w in warnings]
+    prepared = [r for r in races if r["prep_start"] is not None]
     # trail preparation on the default terrain profile: once, in red, with a link to Tuning › Terrain
-    if (not profile or pt.is_default(profile)) and any(is_trail_goal(r["goal"]) and r["prep_start"] for r in races):
+    if (not profile or pt.is_default(profile)) and any(is_trail_goal(r["goal"]) for r in prepared):
         out.append(_item("alert", "terrain", "Terrain not filled in", pt.TERRAIN_NOTICE,
                          {"label": "Open Terrain", "tab": "tuning", "anchor": "terrain-card"}))
     a_races = [r for r in races if r["priority"] == "A"] + merged
     if len(a_races) > A_RACES_ADVISED:
         out.append(_item("warn", "season", "Too many A races",
                          f"{len(a_races)} A races within 12 months: {A_RACES_ADVISED} advised, "
-                                           "3 at most. Each A race asks for a full peak, taper and recovery."))
-    for m in merged:
-        out.append(_item("info", "season", "Double peak",
-                         f"{m['name']} ({_day(m['date'])}) is less than a macrocycle before the next "
-                                           "A race: run inside its preparation as a double peak, no full block of its own."))
-    for r in races:
-        if r["prep_start"] is None:
-            continue
-        goal, who = r["goal"], _who(r, races)
-        if r["priority"] == "A":
-            low = TRAIL_GOALS[goal].plan_weeks[0] if is_trail_goal(goal) else MIN_PREP_WEEKS.get(goal)
-            if low and r["prep_weeks"] < low:
-                out.append(_item("warn", "length", "Short preparation",
-                         f"{who}{r['prep_weeks']} weeks of preparation, {low} or more "
-                                                   "advised. The build is compressed; consider a lower priority or a later race."))
-        if is_trail_goal(goal):
-            out += _trail(r, profile, today, who)
-        if goal in LONG_RACES and not long_run:
-            out.append(_item("warn", "length", "No long run",
-                         f"{who}the long run is the main preparation of this distance. Without it, expect to finish "
-                         "rather than to progress.", {"label": "Put the long run back", "option": "long_run"}))
-        elif goal in LONG_RACES and runs < 3:
-            out.append(_item("info", "length", "Two runs a week",
-                         f"{who}2 runs a week keep your fitness; 3 or more are advised to progress on this distance."))
-        if not strength and (is_trail_goal(goal) or goal in STRENGTH_GOALS):
-            out.append(_item("warn", "strength", "Strength switched off",
-                         f"{who}1-2 short sessions a week are "
-                                                 "advised (descents, injury prevention).",
-                             {"label": "Switch strength on", "option": "strength"}))
+                         "3 at most. Each A race asks for a full peak, taper and recovery."))
+    out += [_item("info", "season", "Double peak",
+                  f"{m['name']} ({_day(m['date'])}) is less than a macrocycle before the next "
+                  "A race: run inside its preparation as a double peak, no full block of its own.") for m in merged]
+    for r in prepared:
+        out += _race_advice(r, _who(r, races), profile, strength, today, long_run, runs)
     return sorted(out, key=lambda a: LEVEL_RANK[a["level"]])  # stable: order kept within a level
 
 

@@ -1,0 +1,758 @@
+/* Map tab (map_planner.js, map_view.js): the planner fills the height of the window, so that the panel, the map and
+   the elevation profile are seen together. */
+@media (min-width: 1000px) {
+  .main:has(> #tab-map:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 16px;
+  }
+
+  #tab-map:not([hidden]) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #tab-map > .card:last-child,
+  .mp-card:has(+ .card[hidden]) {
+    margin-bottom: 0;
+  }
+
+  .mp-card:has(+ .card[hidden]) {
+    flex: 1;
+  }
+}
+
+.mp-card {
+  --mp-pin-dark: #1d2421; /* fixed: on the map tiles */
+  display: flex;
+  flex-direction: column;
+}
+
+.mp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 12px;
+}
+
+.mp-head .section-label {
+  margin: 0;
+}
+
+.mp-head .mode-picker,
+.map-head-actions .mode-picker {
+  display: flex;
+}
+
+.mp-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* one size of button and field: the compact one of the application (24px, see --ctl-line) */
+.mp-head-actions .mode-btn,
+.map-head-actions .mode-btn,
+.map-head-actions .map-expand-btn,
+.mp-head-actions .race-file,
+.mp-head-actions .wk-secondary,
+.mp-head-actions .map-expand-btn,
+.mp-search > :is(input, button),
+.mp-tools .wk-icon,
+.mp-save > :is(input, button) {
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 12px;
+}
+
+.mp-head-actions .race-file {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.mp-head-actions .map-expand-btn,
+.map-head-actions .map-expand-btn {
+  padding: 0 8px;
+}
+
+/* sport: slider with stops of the application (style.css) */
+.mp-slider {
+  width: calc(var(--stops) * 72px);
+}
+
+#mp-bike {
+  width: calc(var(--stops, 3) * 52px);
+}
+
+/* its place is kept, so that the map does not move when Bike is chosen */
+#mp-bike.is-out {
+  visibility: hidden;
+}
+
+@media (max-width: 1299px) {
+  .mp-slider { width: calc(var(--stops) * 68px); }
+
+  #mp-bike { width: calc(var(--stops, 3) * 44px); }
+
+  .mp-head,
+  .mp-head-actions { column-gap: 6px; }
+
+  .mp-head-rule { margin: 2px 2px; }
+}
+
+/* two lines: the kind of bike beside the title, the rest under them */
+@media (max-width: 1179px) {
+  .mp-head { position: relative; }
+
+  .mp-head .section-label { min-height: 29px; }
+
+  .mp-head-actions {
+    justify-content: flex-end;
+    width: 100%;
+  }
+
+  #mp-bike {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+}
+
+.mp-head-rule {
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 6px;
+  background: var(--card-border);
+}
+
+.mp-card.is-drop,
+.is-drop .is-enlarged {
+  outline: 2px dashed var(--accent);
+  outline-offset: -8px;
+}
+
+.mp-body {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: clamp(250px, 26%, 320px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 16px;
+  min-height: max(520px, calc(100vh - 356px)); /* with lists of tracks: their first row stays in sight */
+}
+
+/* Enlarge: the map comes out of the card, over the page (place: overview.css .is-enlarged) */
+.mp-main.is-enlarged {
+  padding: 16px 18px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+}
+
+.is-enlarged > .mp-head {
+  margin-bottom: 0;
+}
+
+.mp-card:has(.is-enlarged) {
+  -webkit-backdrop-filter: none; /* it would hold the map inside the card */
+  backdrop-filter: none;
+}
+
+.mp-side,
+.mp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mp-map-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* under the map: the profile, then the figures on its right (below it when there is no room) */
+.mp-main {
+  container-type: inline-size;
+}
+
+.mp-foot {
+  flex: none;
+  display: flex;
+  gap: 16px;
+}
+
+.mp-profile {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: clamp(120px, 14vh, 170px);
+}
+
+.mp-profile canvas {
+  position: absolute; /* its height follows the row, not the other way round */
+  inset: 0;
+}
+
+.mp-foot .mp-figures {
+  flex: 0 0 390px;
+}
+
+.mp-profile[hidden] + .mp-figures {
+  flex: 1;
+}
+
+@container (max-width: 640px) {
+  .mp-foot {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .mp-profile {
+    flex: none;
+  }
+
+  .mp-foot .mp-figures {
+    flex: none;
+  }
+}
+
+@media (max-width: 1240px) {
+  .mp-body {
+    min-height: max(680px, calc(100vh - 356px)); /* figures under the profile */
+  }
+}
+
+.mp-profile[hidden],
+.mp-figures[hidden],
+.mp-save[hidden],
+.mp-places[hidden],
+.mp-message[hidden],
+.mp-empty[hidden] {
+  display: none;
+}
+
+/* --- on the map --- */
+
+.is-locked .mp-map-wrap .mp-pin {
+  cursor: default;
+}
+
+.is-locked .map3d-hint {
+  visibility: hidden; /* it tells what a click does */
+}
+
+.mp-message {
+  position: absolute;
+  top: 10px;
+  right: 50px;
+  left: 180px; /* between the choice of the map and its buttons */
+  z-index: 3;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: #1d2421; /* fixed: on the map tiles */
+  color: #ffffff; /* fixed */
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.mp-message.is-wait::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: mp-turn 0.8s linear infinite;
+}
+
+@keyframes mp-turn {
+  to { transform: rotate(360deg); }
+}
+
+/* points of the track, the same on the map and in the list */
+.mp-pin {
+  flex: none;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #ffffff; /* fixed: on the map tiles */
+  border-radius: 50%;
+  background: var(--mp-pin-dark);
+  color: #ffffff; /* fixed: on the dark pin */
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: grab;
+}
+
+.maplibregl-marker.mp-pin {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.mp-pin.start {
+  border: 6px solid var(--mp-pin-dark);
+  background: #ffffff; /* fixed: hole of the ring */
+  outline: 2px solid #ffffff; /* fixed: on the map tiles */
+  outline-offset: -1px;
+}
+
+.mp-pin.finish::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: conic-gradient(#ffffff 25%, transparent 0 50%, #ffffff 0 75%, transparent 0); /* fixed: chequered flag */
+}
+
+.mp-place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mp-popup .maplibregl-popup-content {
+  padding: 8px 34px 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-solid);
+  color: var(--text);
+  font: inherit;
+}
+
+.mp-popup .maplibregl-popup-tip {
+  border-top-color: var(--surface-solid);
+  border-bottom-color: var(--surface-solid);
+}
+
+.mp-popup .maplibregl-popup-close-button {
+  top: 50%;
+  right: 6px;
+  padding: 2px 8px;
+  background: none;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+}
+
+/* --- panel --- */
+
+/* search and save: thirds of the panel, a field takes two */
+.mp-search,
+.mp-save {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mp-search {
+  position: relative;
+}
+
+.mp-search > button,
+.mp-save > button {
+  grid-column: span 2;
+  padding: 0 4px;
+}
+
+.mp-search > input,
+.mp-save > input {
+  grid-column: span 4;
+  min-width: 0;
+}
+
+#mp-copy[hidden] ~ button { /* new track: two buttons share the row */
+  grid-column: span 3;
+}
+
+.mp-places {
+  position: absolute;
+  inset: calc(100% + 4px) 0 auto 0;
+  z-index: 20;
+  max-height: 320px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+  box-shadow: 0 10px 30px rgba(var(--shadow-rgb), 0.35);
+  list-style: none;
+}
+
+.mp-places button {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-weight: 400;
+}
+
+.mp-places button:hover {
+  background: rgba(var(--ink-rgb), 0.08);
+  box-shadow: none;
+}
+
+.mp-places button span {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.mp-places-note,
+.mp-empty {
+  margin: 0;
+  padding: 6px 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.mp-points {
+  flex: 1 1 0;
+  min-height: 96px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mp-point {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px 3px 2px;
+  border-radius: 10px;
+  cursor: grab;
+}
+
+.mp-point:hover,
+.mp-point.is-over {
+  background: rgba(var(--ink-rgb), 0.06);
+}
+
+.mp-point .mp-pin {
+  border-color: transparent;
+}
+
+.mp-point .mp-pin.start {
+  border-color: var(--mp-pin-dark);
+  outline-color: transparent;
+}
+
+[data-theme="dark"] .mp-point .mp-pin,
+[data-theme="night"] .mp-point .mp-pin {
+  --mp-pin-dark: #6c7673; /* fixed: as the white number asks */
+}
+
+.mp-point-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-point-alt,
+.mp-leg {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+button.wk-icon.mp-remove,
+button.wk-icon.mp-by { /* in a list: smaller */
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 20px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--text-muted);
+}
+
+/* the leg hangs on the line that joins the two points */
+.mp-leg {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-left: 12px;
+  padding: 1px 4px 1px 19px;
+  border-left: 2px solid var(--sport);
+}
+
+.mp-leg-lost,
+.mp-ways-note.is-hard {
+  color: var(--amber-text);
+}
+
+.mp-tools {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+}
+
+.mp-tools .wk-icon:disabled {
+  opacity: 0.4;
+}
+
+.mp-follow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.mp-figures {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mp-figures.is-waiting {
+  opacity: 0.45;
+}
+
+.mp-figures .stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mp-figures .stat-card {
+  padding: 5px 10px;
+}
+
+.mp-figures .stat-value {
+  font-size: var(--fs-base);
+  white-space: nowrap;
+}
+
+.mp-ways-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin-bottom: 5px;
+}
+
+.mp-ways-bar i {
+  min-width: 3px;
+  border-radius: 3px;
+}
+
+.mp-ways-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.mp-ways-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 2px;
+}
+
+.mp-way-path { background: var(--sport); }
+.mp-way-track { background: color-mix(in srgb, var(--sport) 55%, var(--surface-solid)); }
+.mp-way-cycleway { background: color-mix(in srgb, var(--sport) 30%, var(--surface-solid)); }
+.mp-way-road { background: var(--text-muted); }
+.mp-way-other { background: color-mix(in srgb, var(--text-muted) 40%, var(--surface-solid)); }
+
+.mp-ways-note {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+/* --- saved tracks --- */
+
+.mp-saved {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 4px 18px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mp-track {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+button.mp-track-delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+button.mp-track-delete:hover {
+  color: var(--text);
+}
+
+.mp-track-open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 34px 4px 4px; /* right: the bin */
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.mp-track-open:hover,
+.mp-track.is-open .mp-track-open {
+  background: rgba(var(--ink-rgb), 0.06);
+  box-shadow: none;
+}
+
+.mp-track-text {
+  min-width: 0;
+}
+
+.mp-track-text strong,
+.mp-track-text span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-track-text span {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.mp-outline svg {
+  display: block;
+  width: 60px;
+  height: 42px;
+}
+
+.mp-outline polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* --- passport (map_passport.js) --- */
+
+dialog.mp-passport-dialog {
+  width: min(1040px, calc(100vw - 48px));
+  max-width: none;
+}
+
+.pp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.pp-head h3 {
+  margin: 0 auto 0 0;
+}
+
+.pp-head .mode-picker {
+  display: flex;
+}
+
+.pp-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2328 / 1552;
+  max-height: calc(100vh - 210px);
+  margin: 0 auto 14px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: rgba(var(--ink-rgb), 0.06);
+}
+
+.pp-preview canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pp-preview.is-waiting::after {
+  content: "Drawing…";
+  grid-area: 1 / 1;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.pp-preview.is-waiting canvas {
+  grid-area: 1 / 1;
+  opacity: 0.4;
+}
+
+/* map of the front image: drawn out of sight */
+.pp-offscreen {
+  position: fixed;
+  top: 0;
+  left: -4000px;
+}
+
+@media (max-width: 999px) {
+  /* no sidebar: the map first, the panel under it */
+  .mp-body {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    min-height: 0;
+  }
+
+  .mp-main {
+    order: -1;
+    height: 70vh;
+  }
+
+  .mp-main.is-enlarged {
+    height: auto;
+  }
+
+  .mp-points {
+    flex: none;
+    max-height: 320px;
+  }
+}

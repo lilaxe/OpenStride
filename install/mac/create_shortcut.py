@@ -3,7 +3,7 @@
 The application is made on this computer and holds only a start script with absolute paths: it can be moved anywhere;
 run again after moving the repository.
 
-Usage: .venv/bin/python scripts/create_mac_app.py [--folder <folder>]   (default: the desktop)
+Usage: .venv/bin/python install/mac/create_shortcut.py [--folder <folder>]   (default: the desktop)
 """
 
 import argparse
@@ -14,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 ICON = ROOT / "assets" / "icons" / "openstride.png"
 
 

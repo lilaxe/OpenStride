@@ -16,6 +16,7 @@ import sys
 
 FIXED_TODAY = _dt.date(2026, 12, 2)  # a Wednesday: the week is neither starting nor ending
 ENV_VAR = "OPENSTRIDE_FROZEN_DATE"
+_clock: dict = {}  # "day": the frozen day, moved by move_clock()
 PACKAGES = ("app.fitness", "app.goals", "app.season", "app.plan")  # loaded before the freeze
 
 
@@ -33,6 +34,11 @@ def _load_packages() -> None:
             importlib.import_module(module.name)
 
 
+def move_clock(day: _dt.date) -> None:
+    """The frozen application lives on `day` from now on (scenarios over several weeks, tests/flows)."""
+    _clock["day"] = day
+
+
 def freeze_app_clock() -> None:
     """Freeze `date.today()` and `datetime.now()` as seen by the `app` modules (if the variable is set)."""
     frozen = os.environ.get(ENV_VAR)
@@ -40,22 +46,24 @@ def freeze_app_clock() -> None:
         return
     _load_packages()
     real_date, real_datetime = _dt.date, _dt.datetime
-    day = real_date.fromisoformat(frozen)
-    noon = real_datetime.combine(day, _dt.time(12, 0))
+    move_clock(real_date.fromisoformat(frozen))
+
+    def noon():
+        return real_datetime.combine(_clock["day"], _dt.time(12, 0))
 
     class FrozenDate(real_date, metaclass=_InstanceOf):
         @classmethod
         def today(cls):
-            return cls(day.year, day.month, day.day)
+            return cls(*_clock["day"].timetuple()[:3])
 
     class FrozenDateTime(real_datetime, metaclass=_InstanceOf):
         @classmethod
         def now(cls, tz=None):
-            return noon.astimezone(tz) if tz else cls(*noon.timetuple()[:6])
+            return noon().astimezone(tz) if tz else cls(*noon().timetuple()[:6])
 
         @classmethod
         def today(cls):
-            return cls(*noon.timetuple()[:6])
+            return cls(*noon().timetuple()[:6])
 
     for name, module in list(sys.modules.items()):
         if name == "app" or name.startswith("app."):

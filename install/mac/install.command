@@ -1,8 +1,8 @@
 #!/bin/bash
-# OpenStride installation (macOS): bash install.command (see README > Get started).
-# Finds Python 3.10+, then scripts/install.py creates the environment, installs the libraries and makes OpenStride.app.
-# Can be run again at any time. Arguments go to scripts/install.py, e.g. --folder ~/Applications (default: the desktop).
-cd "$(dirname "$0")" || exit 1
+# OpenStride installation (macOS): bash install/mac/install.command (see README > Get started).
+# Finds Python 3.10+, then install/install.py creates the environment, installs the libraries and makes OpenStride.app.
+# Can be run again at any time. Arguments go to install/install.py, e.g. --folder ~/Applications (default: the desktop).
+cd "$(dirname "$0")/../.." || exit 1
 echo "== OpenStride installation =="
 echo
 
@@ -22,7 +22,7 @@ if [ -z "$PY" ]; then
 fi
 
 errors="$(mktemp)"
-"$PY" scripts/install.py "$@" 2>"$errors"
+"$PY" install/install.py "$@" 2>"$errors"
 code=$?
 if [ $code -ne 0 ]; then grep -v "platform independent libraries" "$errors"; echo; echo "Installation stopped: see the message above."; fi
 rm -f "$errors"

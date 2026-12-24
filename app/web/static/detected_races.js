@@ -53,7 +53,7 @@ function renderDetectedRaces(races) {
     name.title = r.name;
     const meta = document.createElement("span");
     meta.className = "status-meta";
-    meta.textContent = `${new Date(r.date).toLocaleDateString("en-GB")} · ${racesDistance(r.distance_km)} in ${racesFmtTime(r.time_s)}` +
+    meta.textContent = `${fmtDate(new Date(r.date))} · ${racesDistance(r.distance_km)} in ${racesFmtTime(r.time_s)}` +
       ` · VDOT ${String(r.vdot)}${r.hr ? ` · ${r.hr} bpm` : ""}`;
     main.append(name, meta);
     const tags = document.createElement("span");

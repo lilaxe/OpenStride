@@ -175,7 +175,7 @@ async function planViewVersion(panel, v) {
     ? `From v${v.number} to the current version (v${cur}), from this week: ${d.summary}.`
     : `Upcoming weeks identical to the current version (v${cur}).`));
   const facts = [
-    ["Pic", planFmtDelta(d.peak_km.before, d.peak_km.after, " km")],
+    ["Biggest week", planFmtDelta(d.peak_km.before, d.peak_km.after, ` ${d.unit}`)],
     ["VDOT", planFmtDelta(planExplainNum(d.vdot.before), planExplainNum(d.vdot.after))],
   ].filter(([, x]) => x);
   if (facts.length) panel.appendChild(el("p", "load-note plan-panel-facts", facts.map(([k, x]) => `${k}: ${x}`).join(" · ")));
@@ -195,7 +195,7 @@ function planBackButton(panel) {
   return back;
 }
 
-// km per week: this version / current version (past weeks: frozen, not compared).
+// Volume per week (km, km-effort for a trail): this version / current version (past weeks: frozen, not compared).
 function planCompareTable(view, number, cur) {
   const { plan, today, diff } = view;
   const monday = new Date(`${today}T00:00:00`);
@@ -205,8 +205,9 @@ function planCompareTable(view, number, cur) {
   const rows = plan.weeks.map((w) => {
     const c = changed[w.monday];
     const future = w.monday >= currentMonday;
-    return { index: w.index, monday: w.monday, phase: w.phase, before: w.planned_km,
-      after: !future ? null : c ? c.after_km : w.planned_km, sessions: c ? c.sessions_changed : 0, future,
+    const volume = planWeekVolume(w); // plan.js
+    return { index: w.index, monday: w.monday, phase: w.phase, before: volume,
+      after: !future ? null : c ? c.after_km : volume, sessions: c ? c.sessions_changed : 0, future,
       diff: future && c ? c : null };
   });
   diff.weeks.filter((w) => w.before_km == null).forEach((w) => rows.push(
@@ -216,7 +217,8 @@ function planCompareTable(view, number, cur) {
   const wrap = el("div", "plan-diff-wrap plan-cmp-wrap");
   const table = el("table", "plan-diff plan-cmp");
   const head = el("tr");
-  ["Week", "Phase", `v${number}`, `current (v${cur})`, "", "Changed workouts"].forEach((h) => head.appendChild(el("th", null, h)));
+  head.append(el("th", null, "Week"), el("th", null, "Phase"), planDiffHead(`v${number}`, diff.unit), planDiffHead(`v${cur}`, "current"),
+    el("th", "plan-cmp-bars"), planDiffHead("Changed", "workouts"));
   table.appendChild(head);
   rows.forEach((r) => {
     const tr = el("tr", r.future ? null : "plan-cmp-past");
@@ -238,6 +240,13 @@ function planCompareTable(view, number, cur) {
   return wrap;
 }
 
+// column head on two lines: the table fits the narrowest card (~390 px)
+function planDiffHead(text, small) {
+  const th = el("th", null, text);
+  th.appendChild(el("small", null, small));
+  return th;
+}
+
 function planCmpBar(km, max, cls) {
   const bar = el("span", `plan-cmp-bar ${cls}`);
   bar.style.width = `${Math.round(((km || 0) / max) * 100)}%`;
@@ -251,7 +260,7 @@ function planVersionWeeks(view) {
   view.plan.weeks.forEach((w) => {
     const week = el("details", "plan-cmp-week");
     week.appendChild(el("summary", null,
-      `W${w.index} · ${planDate(w.monday, { day: "2-digit", month: "2-digit" })} · ${w.phase_label} · ${w.planned_km} km`));
+      `W${w.index} · ${planDate(w.monday, { day: "2-digit", month: "2-digit" })} · ${w.phase_label} · ${planVolumeText(w)}`));
     const ul = el("ul");
     w.days.forEach((d, i) => d.sessions.forEach((s) => {
       const kind = PLAN_KIND[s.kind] || PLAN_KIND.E;

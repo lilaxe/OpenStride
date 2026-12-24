@@ -22,7 +22,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from app.fitness.vdot import PACE_PCT_MAS, fmt_pace_s, pace_s_at_pct_mas, race_time_s
+from app.fitness.vdot import PACE_PCT_MAS, pace_s_at_pct_mas, race_time_s
 from app.workouts import tuning_context
 
 RACE_SPREAD = 0.01  # +/- 1 % around a precise race pace (target time, Yasso)
@@ -68,6 +68,10 @@ INTENSITIES: dict[str, tuple[str, str, object]] = {
     "downhill_slow": ("Downhill, slow and controlled (eccentric)", "effort", 900),
 }
 
+# Ground covered on a 12-15 % climb (s/km: 6 and 7 km/h), when the flat pace of the same effort is faster: the distance
+# of an uphill rep is the one covered, its work stays counted at the flat pace of the same effort
+CLIMB_PACE_S = {"uphill_z3": 600, "uphill_z4": 514}
+
 # Travel paces (s/km) during recoveries
 WALK_PACE_S = 600
 
@@ -107,12 +111,6 @@ def parse_paces(text: str | None) -> dict[str, tuple[float, float]]:
         else:
             out[key] = (min(bounds), max(bounds))
     return out
-
-
-def format_paces(paces: dict[str, tuple[float, float]]) -> str | None:
-    """Inverse of parse_paces (text stored with a plan)."""
-    parts = [f"{k}={fmt_pace_s(paces[k][0])}-{fmt_pace_s(paces[k][1])}" for k, _ in SECTORS if k in paces]
-    return ";".join(parts) or None
 
 
 def override_signature() -> tuple:

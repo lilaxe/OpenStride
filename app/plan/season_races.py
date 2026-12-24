@@ -85,6 +85,22 @@ def _too_soon_after(r: SeasonRace, a_races: list[SeasonRace]) -> SeasonRace | No
                  if a.date < r.date and (r.date - a.date).days / 7 < spacing_of(a).gap_b_weeks[0]), None)
 
 
+def _as_run(e: dict, a_races: list, race_date: date | None, macrocycle_weeks: int | None) -> tuple:
+    """(race as it is run in the preparation, run under control, race it comes too soon after); (None, ...) when it has no
+    place in it."""
+    r = SeasonRace.from_event(e)
+    controlled, after = False, None
+    if r.priority == "B" and (prior := _too_soon_after(r, a_races)):
+        after, r = prior.name, replace(r, priority="C")  # no mini-taper nor race effort: recovery comes first
+    if r.priority == "A" and r.goal is not None and race_date and r.date < race_date:
+        placed = _double_peak(r, race_date, macrocycle_weeks)
+        controlled = placed is not None and placed.priority != r.priority
+        r = placed
+    if r is None or r.priority not in ("A", "B", "C") or r.goal is None or (race_date and r.date >= race_date):
+        return None, controlled, after
+    return r, controlled, after
+
+
 def side_races(races: list[dict] | None, frames: list[WeekFrame], first_monday: date, offset: int,
                race_date: date | None, macrocycle_weeks: int | None = None) -> list[SideRace]:
     """B / C races (and the earlier A races of a double peak) of the season placed in the build: from the current
@@ -92,21 +108,11 @@ def side_races(races: list[dict] | None, frames: list[WeekFrame], first_monday: 
     out: dict[int, SideRace] = {}
     a_races = [a for a in (SeasonRace.from_event(e) for e in races or []) if a.priority == "A" and a.goal is not None]
     for e in sorted(races or [], key=lambda e: e["event_date"]):
-        r = SeasonRace.from_event(e)
-        controlled, after = False, None
-        if r.priority == "B" and (prior := _too_soon_after(r, a_races)):
-            after, r = prior.name, replace(r, priority="C")  # no mini-taper nor race effort: recovery comes first
-        if r.priority == "A" and r.goal is not None and race_date and r.date < race_date:
-            placed = _double_peak(r, race_date, macrocycle_weeks)
-            controlled = placed is not None and placed.priority != r.priority
-            r = placed
-        if r is None or r.priority not in ("A", "B", "C") or r.goal is None or (race_date and r.date >= race_date):
+        r, controlled, after = _as_run(e, a_races, race_date, macrocycle_weeks)
+        if r is None or r.date < first_monday:
             continue
         g = (r.date - first_monday).days // 7 + offset
-        if r.date < first_monday or not (offset <= g < len(frames)):
-            continue
-        f = frames[g]
-        if f.taper_step is not None or f.race_week or g in out:
+        if g in out or not offset <= g < len(frames) or frames[g].taper_step is not None or frames[g].race_week:
             continue
         out[g] = SideRace(r, g, controlled, after)
     return [out[g] for g in sorted(out)]

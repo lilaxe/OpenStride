@@ -28,7 +28,7 @@ function renderDistribution(distribution) {
 
 // Calendar weeks (Monday -> Sunday) returned by the analysis: axis = Monday of the
 // week, tooltip = exact period (the current week stops today).
-const fmtDayMonth = (d) => new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" });
+const fmtDayMonth = (d) => fmtDate(new Date(d), { day: "2-digit", month: "2-digit" });
 const weekAxisLabels = (history) => history.map((w) => fmtDayMonth(w.week_start));
 const weekTitle = (w) => (w.current ? `Current week (since ${fmtDayMonth(w.week_start)})` : `Week from ${fmtDayMonth(w.week_start)} to ${fmtDayMonth(w.week_ending)}`);
 const weekTooltip = (history) => ({ callbacks: { title: (items) => (items.length ? weekTitle(history[items[0].dataIndex]) : "") } });
@@ -36,8 +36,8 @@ const weekTooltip = (history) => ({ callbacks: { title: (items) => (items.length
 function renderTrainingLoad(history, explainerText) {
   const statsBox = document.getElementById("coach-load-stats");
   const ctx = document.getElementById("chart-training-load");
-  const live = (explainerText || "").split("This week: ")[1];
-  document.getElementById("coach-acwr-explainer").textContent = live ? `This week: ${live}` : "";
+  const live = (explainerText || "").split("Today: ")[1];
+  document.getElementById("coach-acwr-explainer").textContent = live ? together(`Today: ${live}`) : ""; // format.js
   if (trainingLoadChart) trainingLoadChart.destroy();
   if (!history.length) {
     statsBox.innerHTML = "<p>Not enough history to compute the training load.</p>";
@@ -108,14 +108,14 @@ function renderTrainingLoad(history, explainerText) {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        yKm: { position: "left", title: { display: true, text: "km / week", color: CHART_TEXT_COLOR }, ticks: { color: CHART_TEXT_COLOR }, grid: { color: CHART_GRID_COLOR } },
-        yRatio: { position: "right", title: { display: true, text: "ACWR", color: CHART_TEXT_COLOR }, ticks: { color: CHART_TEXT_COLOR }, grid: { display: false } },
-        x: { ticks: { color: CHART_TEXT_COLOR }, grid: { display: false } },
+        yKm: { position: "left", title: { display: true, text: "km / week", color: THEME.text }, ticks: { color: THEME.text }, grid: { color: THEME.grid } },
+        yRatio: { position: "right", title: { display: true, text: "ACWR", color: THEME.text }, ticks: { color: THEME.text }, grid: { display: false } },
+        x: { ticks: { color: THEME.text }, grid: { display: false } },
       },
       plugins: {
         legend: {
           position: "bottom",
-          labels: { color: CHART_TEXT_COLOR, filter: (item) => item.text !== "_zone_haut" },
+          labels: { color: THEME.text, filter: (item) => item.text !== "_zone_haut" },
         },
         tooltip: weekTooltip(history),
       },
@@ -162,11 +162,11 @@ function renderRunningTolerance(tol) {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        y: { beginAtZero: true, title: { display: true, text: "km / week", color: CHART_TEXT_COLOR }, ticks: { color: CHART_TEXT_COLOR }, grid: { color: CHART_GRID_COLOR } },
-        x: { ticks: { color: CHART_TEXT_COLOR }, grid: { display: false } },
+        y: { beginAtZero: true, title: { display: true, text: "km / week", color: THEME.text }, ticks: { color: THEME.text }, grid: { color: THEME.grid } },
+        x: { ticks: { color: THEME.text }, grid: { display: false } },
       },
       plugins: {
-        legend: { position: "bottom", labels: { color: CHART_TEXT_COLOR } },
+        legend: { position: "bottom", labels: { color: THEME.text } },
         tooltip: { callbacks: {
           ...weekTooltip(weeks).callbacks,
           afterBody: (items) => (items.length && weeks[items[0].dataIndex].over ? "Impact ≥ tolerance: proceed with care" : ""),
@@ -212,7 +212,7 @@ async function loadFormCurve(vo2) {
   const tsbColor = (v, ctl) => (ctl && v / ctl < -0.3 ? THEME.red : v < 0 ? THEME.amber : THEME.green);
   formChart = new Chart(document.getElementById("chart-form"), {
     data: {
-      labels: s.map((p) => new Date(`${p.date}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" })),
+      labels: s.map((p) => fmtDate(new Date(`${p.date}T00:00:00`), { day: "2-digit", month: "2-digit" })),
       datasets: [
         { type: "bar", label: "Form (TSB)", data: s.map((p) => p.tsb), backgroundColor: s.map((p) => tsbColor(p.tsb, p.ctl) + "99"), yAxisID: "y", order: 3, maxBarThickness: 6 },
         // Fitness: the reference line (solid, thick); Fatigue thinner; VO2max on demand (legend click), its
@@ -227,11 +227,11 @@ async function loadFormCurve(vo2) {
       maintainAspectRatio: false,
       interaction: { mode: "index", intersect: false },
       scales: {
-        x: { ticks: { color: CHART_TEXT_COLOR, maxTicksLimit: 10, maxRotation: 0 }, grid: { display: false } },
-        y: { title: { display: true, text: "load / day (smoothed)", color: CHART_TEXT_COLOR }, ticks: { color: CHART_TEXT_COLOR }, grid: { color: CHART_GRID_COLOR } },
-        yVo2: { display: "auto", position: "right", title: { display: true, text: "VO2max", color: CHART_TEXT_COLOR }, ticks: { color: CHART_TEXT_COLOR }, grid: { display: false } },
+        x: { ticks: { color: THEME.text, maxTicksLimit: 10, maxRotation: 0 }, grid: { display: false } },
+        y: { title: { display: true, text: "load / day (smoothed)", color: THEME.text }, ticks: { color: THEME.text }, grid: { color: THEME.grid } },
+        yVo2: { display: "auto", position: "right", title: { display: true, text: "VO2max", color: THEME.text }, ticks: { color: THEME.text }, grid: { display: false } },
       },
-      plugins: { legend: { position: "bottom", labels: { color: CHART_TEXT_COLOR, boxWidth: 12 } } },
+      plugins: { legend: { position: "bottom", labels: { color: THEME.text, boxWidth: 12 } } },
     }),
   });
 }
@@ -259,11 +259,11 @@ function renderCombinedLoad(history, hrGap) {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        yLoad: { position: "left", stacked: true, title: { display: true, text: "load (HR/zone points)", color: CHART_TEXT_COLOR }, ticks: { color: CHART_TEXT_COLOR }, grid: { color: CHART_GRID_COLOR } },
-        yRatio: { position: "right", title: { display: true, text: "ratio", color: CHART_TEXT_COLOR }, ticks: { color: CHART_TEXT_COLOR }, grid: { display: false } },
-        x: { ticks: { color: CHART_TEXT_COLOR }, grid: { display: false } },
+        yLoad: { position: "left", stacked: true, title: { display: true, text: "load (HR/zone points)", color: THEME.text }, ticks: { color: THEME.text }, grid: { color: THEME.grid } },
+        yRatio: { position: "right", title: { display: true, text: "ratio", color: THEME.text }, ticks: { color: THEME.text }, grid: { display: false } },
+        x: { ticks: { color: THEME.text }, grid: { display: false } },
       },
-      plugins: { legend: { position: "bottom", labels: { color: CHART_TEXT_COLOR } }, tooltip: weekTooltip(history) },
+      plugins: { legend: { position: "bottom", labels: { color: THEME.text } }, tooltip: weekTooltip(history) },
     }),
   });
 }
@@ -285,7 +285,7 @@ let vo2Chart = null;
 function setHrGapNote(id, gap) {
   const note = document.getElementById(id);
   note.hidden = !gap;
-  const fmt = (d) => new Date(d).toLocaleDateString("en-GB");
+  const fmt = (d) => fmtDate(new Date(d));
   note.textContent = gap
     ? `No heart rate in the data from ${fmt(gap.from)} to ${fmt(gap.to)} (${gap.weeks} wk): period cannot be computed.`
     : "";
@@ -308,7 +308,7 @@ function renderStatusTimeline(history) {
   history = history || [];
   const box = document.getElementById("status-timeline");
   box.replaceChildren();
-  const fmt = (d) => new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const fmt = (d) => fmtDate(new Date(d), { day: "2-digit", month: "2-digit", year: "numeric" });
   statusRuns(history).forEach((run) => {
     const seg = document.createElement("span");
     seg.className = "status-seg";
@@ -348,11 +348,40 @@ function renderTrainingStatus(status, vo2, hrGap) {
 
 const VO2_SNAPSHOT_KEY = "vo2-sources-last"; // values seen at the last display (comparison)
 
+const vo2Num = (x, d = 1) => (x == null ? "?" : String(Math.round(x * 10 ** d) / 10 ** d));
+
+// What made the MAS change since the last display
+function vo2Change(prev, now, fromRuns) {
+  const n = vo2Num;
+  const why = [];
+  if (!fromRuns && (prev.race_label !== now.race_label || prev.race !== now.race)) why.push(`reference race time ${prev.race_label || "?"} → ${now.race_label || "?"}`);
+  if (!fromRuns && prev.aero !== now.aero) why.push(`aerobic efficiency VDOT ${n(prev.aero)} → ${n(now.aero)}`);
+  if (!fromRuns && prev.share !== now.share) why.push(`race weight ${prev.share} → ${now.share} %`);
+  if (prev.calib !== now.calib) why.push(`calibration ${n(prev.calib)} → ${n(now.calib)} %`);
+  const when = fmtDate(new Date(prev.at), { day: "2-digit", month: "2-digit" });
+  return ` Since ${when}: MAS ${n(prev.mas)} → ${n(now.mas)} km/h` + (why.length ? ` (${why.join("; ")})` : "") + ".";
+}
+
+// Where the MAS comes from today: last runs, or race and efficiency
+function vo2SourceRows(src) {
+  const n = vo2Num;
+  const pace = (s) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}/km` : "?");
+  if (src.runs) {
+    return [`Last ${src.runs.runs_used} runs, ${fmtDate(new Date(src.runs.from))} to ${fmtDate(new Date(src.runs.to))}`,
+      `MAS ${n(src.runs.mas)} km/h, range ${n(src.runs.mas_low)} to ${n(src.runs.mas_high)}`];
+  }
+  const raceDate = src.race_date ? fmtDate(new Date(src.race_date)) : "?";
+  const share = src.race_share_pct;
+  return [`Race: ${src.race_label || "?"} of ${raceDate} (VDOT ${n(src.race_vdot)}) · weight ${share ?? "?"} %`,
+    src.aerobic_vdot
+      ? `Efficiency: ${pace(src.pace_at_ref_hr_now_s)} at ${src.ref_hr} bpm (VDOT ${n(src.aerobic_vdot)}) · weight ${share != null ? 100 - share : "?"} %`
+      : "Efficiency: not enough comparable easy runs"];
+}
+
 // Where each value comes from (MAS, VDOT, VO2max): detailed tooltips and message under the tile,
 // with what has changed since the last display and why (VDOT component concerned).
 function renderVo2Sources(vo2) {
-  const n = (x, d = 1) => (x == null ? "?" : String(Math.round(x * 10 ** d) / 10 ** d));
-  const pace = (s) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}/km` : "?");
+  const n = vo2Num;
   const src = vo2.level_source;
   const box = document.getElementById("vo2-sources");
   const daniels = document.getElementById("vo2-daniels-info");
@@ -364,17 +393,7 @@ function renderVo2Sources(vo2) {
     box.textContent = "MAS unavailable: not enough runs with heart rate, and no race.";
     return;
   }
-  const raceDate = src.race_date ? new Date(src.race_date).toLocaleDateString("en-GB") : "?";
-  const share = src.race_share_pct;
-  infoRows(masInfo, "Today", src.runs ? [
-    `Last ${src.runs.runs_used} runs, ${new Date(src.runs.from).toLocaleDateString("en-GB")} to ${new Date(src.runs.to).toLocaleDateString("en-GB")}`,
-    `MAS ${n(src.runs.mas)} km/h, range ${n(src.runs.mas_low)} to ${n(src.runs.mas_high)}`,
-  ] : [
-    `Race: ${src.race_label || "?"} of ${raceDate} (VDOT ${n(src.race_vdot)}) · weight ${share ?? "?"} %`,
-    src.aerobic_vdot
-      ? `Efficiency: ${pace(src.pace_at_ref_hr_now_s)} at ${src.ref_hr} bpm (VDOT ${n(src.aerobic_vdot)}) · weight ${share != null ? 100 - share : "?"} %`
-      : "Efficiency: not enough comparable easy runs",
-  ]);
+  infoRows(masInfo, "Today", vo2SourceRows(src));
   // comparison with the last display (local storage, optional)
   const now = { vdot: src.vdot, raw: src.raw_vdot, race: src.race_vdot, race_label: src.race_label, aero: src.aerobic_vdot,
     share: src.race_share_pct, calib: src.calibration_pct, vo2: vo2.current, mas: vo2.mas, at: new Date().toISOString() };
@@ -382,16 +401,7 @@ function renderVo2Sources(vo2) {
   try {
     prev = JSON.parse(localStorage.getItem(VO2_SNAPSHOT_KEY));
   } catch (e) { /* storage unavailable: no comparison */ }
-  let change = "";
-  if (prev && (prev.vdot !== now.vdot || prev.vo2 !== now.vo2)) {
-    const why = [];
-    if (!src.runs && (prev.race_label !== now.race_label || prev.race !== now.race)) why.push(`reference race time ${prev.race_label || "?"} → ${now.race_label || "?"}`);
-    if (!src.runs && prev.aero !== now.aero) why.push(`aerobic efficiency VDOT ${n(prev.aero)} → ${n(now.aero)}`);
-    if (!src.runs && prev.share !== now.share) why.push(`race weight ${prev.share} → ${now.share} %`);
-    if (prev.calib !== now.calib) why.push(`calibration ${n(prev.calib)} → ${n(now.calib)} %`);
-    const when = new Date(prev.at).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" });
-    change = ` Since ${when}: MAS ${n(prev.mas)} → ${n(now.mas)} km/h` + (why.length ? ` (${why.join("; ")})` : "") + ".";
-  }
+  const change = prev && (prev.vdot !== now.vdot || prev.vo2 !== now.vo2) ? vo2Change(prev, now, Boolean(src.runs)) : "";
   if (!prev || change) {
     try {
       localStorage.setItem(VO2_SNAPSHOT_KEY, JSON.stringify(now));
@@ -428,7 +438,7 @@ function renderVo2Tile(vo2, hrGap) {
   } else {
     value.textContent = "—";
     document.getElementById("vo2-sources").textContent = "";
-    meta.textContent = vo2 && vo2.reason === "hr_max_unknown" ? "Max HR unknown (set HR_MAX in private/.env)." : "Not enough usable recent endurance runs.";
+    meta.textContent = vo2 && vo2.reason === "hr_max_unknown" ? "Max HR unknown: enter it in Set max HR, zones." : "Not enough usable recent endurance runs.";
   }
 
   if (hrGap !== undefined) setHrGapNote("vo2-note", hrGap); // refresh alone: note kept
@@ -471,7 +481,7 @@ function drawVo2Chart() {
   vo2Chart = new Chart(document.getElementById("chart-vo2"), {
     data: {
       // beyond 6 months, the year removes the ambiguity of a day/month date
-      labels: vo2.series.map((p) => new Date(p.week_ending).toLocaleDateString("en-GB", vo2.series.length > 26 ? { month: "2-digit", year: "2-digit" } : { day: "2-digit", month: "2-digit" })),
+      labels: vo2.series.map((p) => fmtDate(new Date(p.week_ending), vo2.series.length > 26 ? { month: "2-digit", year: "2-digit" } : { day: "2-digit", month: "2-digit" })),
       datasets: [{ ...chartLineStyle(curve.color(), data, { fill: true, lastPoint: true }), spanGaps: true }],
     },
     options: chartStyleScales({
@@ -479,12 +489,12 @@ function drawVo2Chart() {
       maintainAspectRatio: false,
       interaction: { mode: "index", intersect: false },
       scales: {
-        x: { ticks: { color: CHART_TEXT_COLOR, maxTicksLimit: 4, maxRotation: 0 }, grid: { display: false } },
-        y: { min: yr.min, max: yr.max, ticks: { color: CHART_TEXT_COLOR, stepSize: yr.step }, grid: { color: CHART_GRID_COLOR } },
+        x: { ticks: { color: THEME.text, maxTicksLimit: 4, maxRotation: 0 }, grid: { display: false } },
+        y: { min: yr.min, max: yr.max, ticks: { color: THEME.text, stepSize: yr.step }, grid: { color: THEME.grid } },
       },
       plugins: {
         legend: { display: false },
-        title: { display: true, text: `${curve.title} · click a figure to switch`, align: "start", color: CHART_TEXT_COLOR, font: { size: 11, weight: "500" }, padding: { top: 0, bottom: 6 } },
+        title: { display: true, text: `${curve.title} · click a figure to switch`, align: "start", color: THEME.text, font: { size: 11, weight: "500" }, padding: { top: 0, bottom: 6 } },
         tooltip: { callbacks: { label: (c) => `${curve.name} ${c.raw}${curve.unit}` } },
       },
     }),
@@ -546,7 +556,7 @@ function renderReadiness(r) {
     const seg = document.createElement("span");
     seg.className = "status-seg";
     seg.style.background = d.level ? READINESS_COLORS[d.level] : "var(--card-border)";
-    seg.title = `${new Date(d.date).toLocaleDateString("en-GB")}: ${d.score != null ? `${d.score}/100` : "no data"}`;
+    seg.title = `${fmtDate(new Date(d.date))}: ${d.score != null ? `${d.score}/100` : "no data"}`;
     box.appendChild(seg);
   });
 }
@@ -590,6 +600,23 @@ function heatNum(x, digits = 1) {
   return `${v > 0 ? "+" : ""}${String(v)}`;
 }
 
+// weather of older runs fetched in the background: the curve is drawn again once it is complete
+const HEAT_POLL_MS = 4000;
+const HEAT_POLL_MAX = 60;
+let heatPoll = 0;
+
+async function followHeatWeather() {
+  const id = ++heatPoll;
+  document.getElementById("coach-environment").textContent += " Weather of older runs being fetched.";
+  for (let i = 0; i < HEAT_POLL_MAX; i++) {
+    await new Promise((resolve) => setTimeout(resolve, HEAT_POLL_MS));
+    if (id !== heatPoll) return;
+    const data = await fetch("/api/fitness/environment").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (id !== heatPoll) return;
+    if (data && !data.filling) return renderEnvironment(data.environment);
+  }
+}
+
 function renderEnvironment(env) {
   heatData = env;
   const note = document.getElementById("coach-environment");
@@ -627,7 +654,6 @@ function renderEnvironment(env) {
 
   const temps = env.runs.map((r) => r.temp_c);
   const minT = Math.min(...temps), maxT = Math.max(...temps);
-  const fmtDate = (d) => new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
   const mid = (b) => (b.from_c + b.to_c) / 2;
   // Y scale based on 5-95 % of easy runs: a few atypical runs do not squash it
   const ys = env.runs.map((r) => r[view.key]).sort((a, b) => a - b);
@@ -643,8 +669,8 @@ function renderEnvironment(env) {
           label: "Median per 5 °C bin",
           type: "line",
           data: env.bins.map((b) => ({ x: mid(b), y: b[view.key], n: b.n })),
-          borderColor: CHART_TEXT_COLOR,
-          backgroundColor: CHART_TEXT_COLOR,
+          borderColor: THEME.text,
+          backgroundColor: THEME.text,
           borderWidth: 2,
           pointRadius: 4,
           tension: 0.3,
@@ -665,16 +691,16 @@ function renderEnvironment(env) {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        x: { type: "linear", title: { display: true, text: "Temperature at start (°C)", color: CHART_TEXT_COLOR },
-          ticks: { color: CHART_TEXT_COLOR }, grid: { color: CHART_GRID_COLOR } },
+        x: { type: "linear", title: { display: true, text: "Temperature at start (°C)", color: THEME.text },
+          ticks: { color: THEME.text }, grid: { color: THEME.grid } },
         // symmetric bounds rounded to a regular step (±60, not ±61)
-        y: { min: -yMax, max: yMax, title: { display: true, text: view.axis, color: CHART_TEXT_COLOR },
-          ticks: { color: CHART_TEXT_COLOR, stepSize: yStep }, grid: { color: CHART_GRID_COLOR } },
+        y: { min: -yMax, max: yMax, title: { display: true, text: view.axis, color: THEME.text },
+          ticks: { color: THEME.text, stepSize: yStep }, grid: { color: THEME.grid } },
       },
       plugins: {
         legend: { display: false },
         tooltip: { callbacks: { label: (c) => c.raw.name !== undefined
-          ? `${fmtDate(c.raw.date)} — ${c.raw.name} (${c.raw.km} km): ${c.raw.x} °C, ${heatNum(c.raw.y)} ${view.unit}`
+          ? `${fmtDate(new Date(c.raw.date))} — ${c.raw.name} (${c.raw.km} km): ${c.raw.x} °C, ${heatNum(c.raw.y)} ${view.unit}`
           : `Bin ${c.raw.x - 2.5}-${c.raw.x + 2.5} °C (${c.raw.n} easy runs): ${heatNum(c.raw.y)} ${view.unit}` } },
       },
     }),
@@ -696,9 +722,9 @@ function renderEnvironment(env) {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
-        x: { ticks: { color: CHART_TEXT_COLOR }, grid: { display: false } },
-        y: { title: { display: true, text: "Cardiac drift (%)", color: CHART_TEXT_COLOR },
-          ticks: { color: CHART_TEXT_COLOR }, grid: { color: CHART_GRID_COLOR } },
+        x: { ticks: { color: THEME.text }, grid: { display: false } },
+        y: { title: { display: true, text: "Cardiac drift (%)", color: THEME.text },
+          ticks: { color: THEME.text }, grid: { color: THEME.grid } },
       },
       plugins: {
         legend: { display: false },
@@ -808,6 +834,17 @@ async function loadCoachAI(refresh = false, cachedOnly = false) {
   });
   advice.textContent = data.weekly_advice;
 }
+
+// Chat over the page; same button or Esc to close
+function coachExpand(on) {
+  setEnlarged(document.querySelector(".coach-tile"), document.getElementById("coach-expand"), on, "the chat"); // ui_states.js
+  scrollChatToEnd();
+}
+
+document.getElementById("coach-expand").addEventListener("click", (e) => coachExpand(e.currentTarget.getAttribute("aria-pressed") !== "true"));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !document.querySelector("dialog[open]") && document.querySelector(".coach-tile.is-enlarged")) coachExpand(false);
+});
 
 // --- Chat with the local coach: response streamed as raw text, rendered via textContent ---
 const chatHistory = [];
@@ -1061,6 +1098,7 @@ async function loadCoach() {
   loadDetectedRaces(); // detected_races.js
   loadRacePrediction(); // dashboard.js: today's prediction tile, above the chat
   renderEnvironment(data.environment);
+  if (data.environment_filling) followHeatWeather();
   loadCoachAI(false, true); // cache only: the model only starts on click
   chatPromptStale = true; // reloaded the next time the bubble is opened
 }
@@ -1137,11 +1175,11 @@ WEEKS_SLIDERS.forEach(([slider]) => {
   const input = document.getElementById(slider);
   input.addEventListener("input", (e) => setSharedWeeks(parseInt(e.target.value, 10)));
   // − / + around the slider: one week per click, for a precise value
-  const step = (delta, label, hint) => {
+  const step = (delta, hint) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "weeks-step";
-    btn.textContent = label;
+    btn.appendChild(signIcon(delta < 0 ? "minus" : "plus"));
     btn.title = hint;
     btn.setAttribute("aria-label", hint);
     btn.addEventListener("click", () => {
@@ -1150,6 +1188,6 @@ WEEKS_SLIDERS.forEach(([slider]) => {
     });
     return btn;
   };
-  input.before(step(-1, "−", "One week less"));
-  input.after(step(1, "+", "One week more"));
+  input.before(step(-1, "One week less"));
+  input.after(step(1, "One week more"));
 });

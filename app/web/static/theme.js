@@ -26,8 +26,7 @@ const SPORT_COLORS = { run: THEME.green, ride: THEME.blue, hike: THEME.violet, s
 
 // Themes (surfaces) and colour sets: MODES / SETS in colors.js, with all the colours.
 
-// A data colour used for a text: as is on the dark theme, mixed with the ink on paper (readable on the
-// light background; same rule as --data-text-mix in style.css)
+// A data colour used for a text: mixed with the ink, to read on the cards (--data-text-mix of the theme, colors.js)
 function themeTextColor(color) {
   return color ? `color-mix(in srgb, ${color} var(--data-text-mix), var(--text))` : "";
 }

@@ -1,5 +1,5 @@
 """Names coming from a source or an imported file (activities, races) are never written as HTML: inside an HTML
-template (a line with a tag) or a Leaflet tooltip they go through escHtml (format.js); elsewhere textContent."""
+template (a line with a tag) they go through escHtml (format.js); elsewhere textContent."""
 
 import re
 from pathlib import Path
@@ -9,10 +9,10 @@ RAW_NAME = re.compile(r"\$\{\s*(?!escHtml\()[\w.?]*\bname\b[^}]*\}")
 
 
 def test_no_raw_name_in_html():
-    """No `${x.name}` on a line that builds HTML (holds a tag) or a Leaflet tooltip, unless escaped."""
+    """No `${x.name}` on a line that builds HTML (holds a tag), unless escaped."""
     bad = []
     for script in sorted(STATIC.glob("*.js")):
         for n, line in enumerate(script.read_text(encoding="utf-8").splitlines(), 1):
-            if ("<" in line and ">" in line or "bindTooltip" in line) and RAW_NAME.search(line):
+            if "<" in line and ">" in line and RAW_NAME.search(line):
                 bad.append(f"{script.name}:{n}: {line.strip()[:120]}")
     assert not bad, "\n".join(bad)

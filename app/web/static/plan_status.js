@@ -23,10 +23,14 @@ function planUpdateAdvice(saved, calibration = null) {
     return { worth: true, calibration: true,
       reason: `MAS / VO2max calibration changed (${fmt(calibration.plan_pct)} → ${fmt(calibration.current_pct)}): update the workouts to apply it` };
   }
-  // B / C races added or removed in Calendar: the next update places them (app/plan/saved.py season_change)
-  if (saved.season_change) return { worth: true, reason: `Calendar changed (${saved.season_change.summary.replace(/^season: /, "")}): update to place them` };
-  if (saved.trip_change) return { worth: true, reason: `${saved.trip_change.summary}: update to place them` };
-  if (saved.interruption_change) return { worth: true, reason: `${saved.interruption_change.summary}: update to apply it` };
+  // a race no plan can follow (beyond the planned range): said, without an update to press
+  if (saved.race_change?.problem) return { worth: false, calendar: true, blocked: true,
+    reason: `Race changed in Calendar (${saved.race_change.summary}), no update possible. ${saved.race_change.problem} The plan stays as it was` };
+  if (saved.race_change) return { worth: true, calendar: true, reason: `Race changed in Calendar (${saved.race_change.summary}): update to follow it` };
+  // B / C races added or removed in Calendar: the next update places them (app/plan/saved_changes.py season_change)
+  if (saved.season_change) return { worth: true, calendar: true, reason: `Calendar changed (${saved.season_change.summary.replace(/^season: /, "")}): update to place them` };
+  if (saved.trip_change) return { worth: true, calendar: true, reason: `${saved.trip_change.summary}: update to place them` };
+  if (saved.interruption_change) return { worth: true, calendar: true, reason: `${saved.interruption_change.summary}: update to apply it` };
   const n = saved.pending ? saved.pending.new_activities : 0;
   const computed = saved.version ? saved.version.computed_at : saved.updated_at;
   const age = planDaysSince(computed);
@@ -53,6 +57,51 @@ function planTuningCount(tuning) {
   return `${n} value${n > 1 ? "s" : ""}${out ? `, ${out} outside the advised range` : ""}${unused}`;
 }
 
+// New plan: explanation in the settings panel, no status line
+function planDraftHint(data) {
+  const maintenance = data.plan && data.plan.maintenance;
+  document.getElementById("plan-setup-hint").textContent = maintenance
+    ? "Fitness maintenance: recomputed at each opening. Save it to freeze its volume and duration, and adjust it to your perceived effort (RPE, intensity slider, recovery weeks)."
+    : "Draft recomputed at each setting change. Save it to follow it: updated from your runs, with its versions kept, and organised by you (drag and drop, several workouts per day).";
+  const custom = data.plan && data.plan.tuning;
+  if (custom) document.getElementById("plan-setup-hint").textContent += ` Custom tuning applied (${planTuningCount(custom)}, Tuning tab).`;
+}
+
+const PLAN_QUALITY_TEXT = { "-2": "no quality workout", "-1": "1 quality / wk", 0: "2 quality / wk", 1: "3 quality / wk" };
+
+// Settings of a saved plan, on one line
+function planOptionsText(data) {
+  const p = data.saved.params;
+  const opts = (data.update_state && data.update_state.options) || {};
+  const maintenance = data.plan && data.plan.maintenance;
+  return [`${opts.runs || p.runs_per_week} runs / wk`, PLAN_QUALITY_TEXT[opts.quality_delta || 0],
+    opts.max_week_km ? `${maintenance ? "" : "cap "}${opts.max_week_km} ${data.plan ? planVolumeUnit(data.plan) : "km"} / wk` : null,
+    opts.long_run === false ? "no long run" : null, maintenance ? planTypeLabels(data.plan.maintenance_types) : null,
+    p.hours_per_week ? `${p.hours_per_week} h / wk with bike` : null, p.bike_easy ? "easy runs by bike" : null,
+    p.test_races === false ? "no test races" : null].filter(Boolean).join(" · ");
+}
+
+function planTuningText(data, changed) {
+  if (changed) {
+    const n = data.update_state.tuning.changes.length;
+    return `${n} value${n > 1 ? "s" : ""} changed since the plan was generated`;
+  }
+  return data.plan && data.plan.tuning ? `custom (${planTuningCount(data.plan.tuning)})` : "default values";
+}
+
+// What the plan is made of, then what may call for an update: [name, text, action available in "Update"]
+function planStatusRows(data, advice, tuningChanged) {
+  const { version: v, updated_at: updated, params: p } = data.saved;
+  return [
+    ["Version", `${v ? v.number : "?"}${v && v.kind === "automatic" ? " (automatic)" : ""} · computed on ${planDateTime(v ? v.computed_at : updated)}`],
+    ["Plan", [p.race_name, p.race_km ? `${p.race_km} km` : null, p.target_s ? `target ${planFmtTime(p.target_s)}` : null,
+      p.start_date ? `start ${planDate(p.start_date)}` : null].filter(Boolean).join(" · ")],
+    ["Options", planOptionsText(data)],
+    ["Runs", advice.worth || advice.blocked ? `${advice.reason}`.replace(/: update the workouts to apply it$/, "") : "no new run since the computation", advice.worth],
+    ["Tuning", planTuningText(data, tuningChanged), tuningChanged],
+  ];
+}
+
 function planRenderStatus(data) {
   const box = document.getElementById("plan-status");
   box.replaceChildren();
@@ -61,52 +110,37 @@ function planRenderStatus(data) {
   const refresh = document.getElementById("plan-refresh-btn");
   if (!saved) {
     tipSetRich(PLAN_PICKER_LABEL, null);
-    // new plan: explanation in the settings panel, no status line
-    const maintenance = data.plan && data.plan.maintenance;
-    document.getElementById("plan-setup-hint").textContent = maintenance
-      ? "Fitness maintenance: recomputed at each opening. Save it to freeze its volume and duration, and adjust it to your perceived effort (RPE, intensity slider, recovery weeks)."
-      : "Draft recomputed at each setting change. Save it to follow it: updated from your runs, with its versions kept, and organised by you (drag and drop, several workouts per day).";
-    const custom = data.plan && data.plan.tuning;
-    if (custom) document.getElementById("plan-setup-hint").textContent += ` Custom tuning applied (${planTuningCount(custom)}, Tuning tab).`;
+    planDraftHint(data);
     return;
   }
-  const v = saved.version;
   const advice = planUpdateAdvice(saved, data.calibration);
   const tuningChanged = Boolean(data.update_state && data.update_state.tuning && data.update_state.tuning.changed);
   refresh.classList.toggle("plan-btn-attention", advice.worth || tuningChanged);
 
-  // what the plan is made of, then what may call for an update (dot: action available in "Update")
-  const p = saved.params;
-  const opts = (data.update_state && data.update_state.options) || {};
-  const quality = { "-2": "no quality workout", "-1": "1 quality / wk", 0: "2 quality / wk", 1: "3 quality / wk" }[opts.quality_delta || 0];
-  const rows = [
-    ["Version", `${v ? v.number : "?"}${v && v.kind === "automatic" ? " (automatic)" : ""} · computed on ${planDateTime(v ? v.computed_at : saved.updated_at)}`],
-    ["Plan", [p.race_name, p.race_km ? `${p.race_km} km` : null, p.target_s ? `target ${planFmtTime(p.target_s)}` : null,
-      p.start_date ? `start ${planDate(p.start_date)}` : null].filter(Boolean).join(" · ")],
-    ["Options", [`${opts.runs || p.runs_per_week} runs / wk`, quality, opts.max_week_km ? `${data.plan && data.plan.maintenance ? "" : "cap "}${opts.max_week_km} km / wk` : null,
-      opts.long_run === false ? "no long run" : null, data.plan && data.plan.maintenance ? planTypeLabels(data.plan.maintenance_types) : null,
-      p.hours_per_week ? `${p.hours_per_week} h / wk with bike` : null, p.bike_easy ? "easy runs by bike" : null,
-      p.test_races === false ? "no test races" : null].filter(Boolean).join(" · ")],
-    ["Runs", advice.worth ? `${advice.reason}`.replace(/: update the workouts to apply it$/, "") : "no new run since the computation", advice.worth],
-    ["Tuning", tuningChanged
-      ? `${data.update_state.tuning.changes.length} value${data.update_state.tuning.changes.length > 1 ? "s" : ""} changed since the plan was generated`
-      : data.plan && data.plan.tuning ? `custom (${planTuningCount(data.plan.tuning)})` : "default values", tuningChanged],
-  ];
+  const rows = planStatusRows(data, advice, tuningChanged);
   // rows on hover of the plan selector (each plan shows its own), to keep the bar short
   tipSetRich(PLAN_PICKER_LABEL, () => {
     const frag = document.createDocumentFragment();
     const dl = el("dl", "plan-status-rows");
     rows.forEach(([k, text, action]) => dl.append(el("dt", null, k), el("dd", action ? "is-action" : null, text)));
-    frag.append(el("span", "ib-title", document.getElementById("plan-saved").selectedOptions[0]?.text || p.race_name || "Saved plan"), dl);
+    frag.append(el("span", "ib-title", document.getElementById("plan-saved").selectedOptions[0]?.text || saved.params.race_name || "Saved plan"), dl);
     if (rows.some((r) => r[2])) frag.append(el("span", "ib-note", "Dot: available in Update"));
     return frag;
   }); // tooltip.js
-  const follow = planFollowBanner(saved);
-  if (follow) box.appendChild(follow);
-  const swap = planLowReadinessSwap(data);
-  if (swap) box.appendChild(swap);
-  const realign = planRealignBanner(data);
-  if (realign) box.appendChild(realign);
+  if (advice.calendar) box.appendChild(planOutdatedBanner(advice.reason, !advice.blocked));
+  box.append(...[planFollowBanner(saved), planLowReadinessSwap(data), planRealignBanner(data)].filter(Boolean));
+}
+
+// Race, trip or interruption changed since the plan was computed: the weeks shown do not have it yet.
+function planOutdatedBanner(reason, update = true) {
+  const box = el("div", "plan-swap plan-realign plan-outdated");
+  box.appendChild(el("span", null, `${reason[0].toUpperCase()}${reason.slice(1)}.`));
+  if (!update) return box;
+  const b = el("button", "plan-action-btn", "Update…");
+  b.type = "button";
+  b.addEventListener("click", () => planUpdateMenu("runs")); // plan_edit.js
+  box.appendChild(b);
+  return box;
 }
 
 // Current version made by the live follow-up: what changed, until "OK" (once per version).
@@ -187,7 +221,7 @@ function planMissedRuns(data) {
   data.plan.weeks.forEach((w, i) => {
     const isLast = data.plan.weeks[i + 1] && data.plan.weeks[i + 1].monday === monday;
     w.days.forEach((d) => {
-      if (d.date >= today) return;
+      if (d.date >= today || d.before_plan) return;
       const planned = d.sessions.some((s) => ["E", "Q", "L", "T"].includes(s.kind));
       if (!planned) return;
       const missed = !(d.done || []).some((x) => x.sport === "run");

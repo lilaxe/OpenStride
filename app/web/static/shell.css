@@ -49,13 +49,6 @@
   fill: var(--accent);
 }
 
-.brand-sub {
-  font-size: var(--fs-xs);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
 .sidebar .tab-nav {
   display: flex;
   flex-direction: column;
@@ -289,12 +282,6 @@ dialog.plan-session-dialog.psd-single {
   font-size: var(--fs-lg);
 }
 
-.psd-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); /* flow | done (laps folded) */
-  gap: 22px;
-}
-
 @media (max-width: 760px) {
   .psd-grid {
     grid-template-columns: 1fr;
@@ -422,6 +409,30 @@ dialog.plan-session-dialog.psd-single {
   padding: 14px 8px 0;
   border-top: 1px solid var(--glass-border);
   font-size: var(--fs-xs);
+}
+
+.profile-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: -4px;
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+}
+
+.profile-open:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+  box-shadow: none;
+}
+
+.profile-text {
+  min-width: 0;
 }
 
 .profile strong {
@@ -581,7 +592,9 @@ button.accent-btn[aria-expanded="true"] {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 180px;
+  min-width: 190px;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
   padding: 8px;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
@@ -622,13 +635,13 @@ button.accent-swatch[aria-checked="true"] {
   color: var(--text);
 }
 
-/* three dots per theme: accent, then data colours (ride, hike) */
+/* three dots: the surfaces of a theme, or the accent and the data colours (ride, hike) of a colour set */
 .accent-dots {
   display: inline-flex;
   flex: none;
 }
 
-.accent-swatch i {
+.accent-dots i {
   width: 14px;
   height: 14px;
   flex: none;
@@ -636,13 +649,68 @@ button.accent-swatch[aria-checked="true"] {
   box-shadow: 0 0 0 2px var(--popover-bg);
 }
 
-.accent-swatch i + i {
+.accent-dots i + i {
   margin-left: -4px;
 }
 
-/* Info bubbles choice (Short / Full): no colour dots */
-.accent-ib .accent-dots {
-  display: none;
+/* icon of a background: in the column of the three dots */
+.accent-swatch .text-ico {
+  display: flex;
+  flex: none;
+  width: 34px;
+  justify-content: center;
+  font-size: 14px;
+}
+
+.accent-swatch + .accent-pop-title {
+  padding-top: 10px;
+}
+
+/* settings panel (settings.js): one line per setting, choice on the right, what it does below */
+.setting {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 16px;
+  width: 300px;
+  padding: 8px;
+  font-size: var(--fs-sm);
+}
+
+.setting + .setting {
+  border-top: 1px solid var(--row-border);
+}
+
+.setting-hint {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.setting-choice {
+  display: flex;
+  gap: 2px;
+}
+
+.setting-choice button {
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  box-shadow: none;
+}
+
+.setting-choice button:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text);
+}
+
+.setting-choice button[aria-checked="true"] {
+  border-color: rgba(var(--accent-rgb), 0.45);
+  background: var(--accent-soft);
+  color: var(--text);
 }
 
 .app-header-top {
@@ -684,7 +752,7 @@ button.accent-swatch[aria-checked="true"] {
   font-size: 34px;
   font-weight: 600;
   letter-spacing: -0.02em;
-  line-height: 1.1;
+  line-height: round(1.1em, 1px); /* whole: the signs of the buttons below stay sharp and centred */
 }
 
 .page-subtitle {

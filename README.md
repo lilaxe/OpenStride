@@ -10,7 +10,7 @@
 **Running analytics and race planning, on the desktop.**<br>
 Training analysis, fitness estimation and race plans computed from the athlete's own activities. Data is stored locally.
 
-<sub><a href="https://github.com/lilaxe/OpenStride/tags"><img src="https://img.shields.io/github/v/tag/lilaxe/OpenStride?sort=semver&label=version&color=3e5f42" alt="Version" height="16" align="top"></a> · Desktop app · Python 3.10+ · local data · Garmin · Strava · `.fit` / `.tcx` / `.gpx`</sub>
+<sub><a href="https://github.com/lilaxe/OpenStride/tags"><img src="https://img.shields.io/github/v/tag/lilaxe/OpenStride?sort=semver&label=version&color=3e5f42" alt="Version" height="16" align="absmiddle"></a> · Desktop app · Python 3.10+ · local data · Garmin · Strava · `.fit` / `.tcx` / `.gpx`</sub>
 
 <br>
 
@@ -26,8 +26,10 @@ Training analysis, fitness estimation and race plans computed from the athlete's
 - **Fitness maintenance.** Hold a weekly volume without a race, with the workout types of your choice in turn.
 - **Trail race plans.** Generate weekly plans for ITRA categories XXS to XXL, including elevation gain and loss targets. When a week lacks D+, the plan shows how much, adds leg strength and, where the terrain allows it, stairs or treadmill climbing.
 - **Terrain constraints.** Define weekday access to trails, hills, stairs and treadmills, accounting for urban environments. Add mountain trips to adapt workouts accordingly.
+- **Routes.** Draw a hike, a trail, a run or a ride along the paths, with its profile, D+ and time. Open and save `.gpx` files, and share the track as a two-sided image with its map, figures and GPS positions.
+- **Strength and anatomy.** Exercises and workouts by muscle, and a 3D anatomy of 115 muscles and 18 nerves: role, movements, and the muscles at work in each sport and exercise.
 - **Transparency.** Few choices in the plan form, every training parameter in the Tuning tab. Definitions, calculations and sources are in Help, with a search that accepts English, French and typing errors.
-- **Local data.** Store all activities locally, never uploaded. Connections are limited to your activity source, weather service and map tile servers.
+- **Local data.** Store all activities locally, never uploaded. Connections: your activity source, the weather service, the map servers, GitHub for new versions, and two services for the routes: one receives the points you place, the other the places you search.
 
 ## Get started
 
@@ -37,7 +39,7 @@ Training analysis, fitness estimation and race plans computed from the athlete's
 
 1. Install Python 3.10 or later from [python.org](https://www.python.org/downloads/) (tick "Add python.exe to PATH").
 2. On GitHub, **Code > Download ZIP**. Before unzipping: right-click the ZIP > **Properties** > tick **Unblock** > OK (Windows then does not warn about the files).
-3. Unzip it where the application will stay, then double-click **`install.bat`**. It takes a few minutes the first time.
+3. Unzip it where the application will stay, then double-click **`install/windows/install.bat`**. It takes a few minutes the first time.
 4. Fill in the activity source in `private\.env` ([settings by source](#settings-by-source)) and open the **OpenStride** shortcut on the desktop.
 
 ### Install on macOS
@@ -46,7 +48,7 @@ Training analysis, fitness estimation and race plans computed from the athlete's
 2. Open **Terminal** and paste this line. It puts the application in your home folder and installs it:
 
 ```
-cd ~ && curl -L https://github.com/lilaxe/OpenStride/archive/refs/heads/main.tar.gz | tar xz && bash OpenStride-main/install.command
+cd ~ && curl -L https://github.com/lilaxe/OpenStride/archive/refs/heads/main.tar.gz | tar xz && bash OpenStride-main/install/mac/install.command
 ```
 
 3. Fill in the activity source in `OpenStride-main/private/.env` ([settings by source](#settings-by-source)) and open **OpenStride** on the desktop. `OpenStride.app` is made on your Mac, so macOS does not treat it as a download.
@@ -55,7 +57,7 @@ Keep the folder out of Downloads, Desktop and Documents: macOS asks for a permis
 
 ### Update or repair
 
-Run `install.bat` or `bash install.command` again: the libraries are updated, `.venv`, `private/.env` and your data are kept. If a step fails, the window shows the reason and the full log is in `private/install.log`.
+Run `install/windows/install.bat` or `bash install/mac/install.command` again: the libraries are set to the versions the tests run with (`constraints.txt`), `.venv`, `private/.env` and your data are kept. If a step fails, the window shows the reason and the full log is in `private/install.log`.
 
 ### Manual install
 
@@ -70,7 +72,7 @@ copy .env.example private\.env        # Create the local environment file
 .venv\Scripts\python.exe run.py       # Launch the application (fill in the activity source in private\.env before)
 ```
 
-Fill in the activity source in `private\.env` before the first start (without a source, files can still be imported). The run is the only command needed afterwards. Desktop shortcut (icon, no console window): double-click `create_shortcut.bat`; `OpenStride.lnk` can then be moved anywhere; run it again if the folder moves. 
+Fill in the activity source in `private\.env` before the first start (without a source, files can still be imported). The run is the only command needed afterwards. Desktop shortcut (icon, no console window): `install/windows/create_shortcut.bat`, or `bash install/mac/create_shortcut.command` on macOS. It can be moved anywhere; make it again if the folder moves.
 
 ### Settings by source
 
@@ -119,6 +121,22 @@ To try the application without an account, use the synthetic dataset: see [Demo 
     <td align="center"><b>Help</b> · How the plan is computed</td>
     <td align="center"><b>Tuning</b> · Plan parameters by family: road, trail, general</td>
   </tr>
+  <tr>
+    <td><img src="screen/map.png" alt="Map: a trail drawn along the paths above Chamonix, with its points, figures and profile" /></td>
+    <td><img src="screen/map_track_3d.png" alt="Map: the same trail in 3D on the relief, with the marked trails and the camera buttons" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Map</b> · Track drawn along the paths, profile and figures</td>
+    <td align="center"><b>Map in 3D</b> · The same track on the relief, marked trails</td>
+  </tr>
+  <tr>
+    <td><img src="screen/anatomy.png" alt="3D anatomy: a head of the quadriceps, its role in running and its attachments" /></td>
+    <td><img src="screen/anatomy_motion.png" alt="3D anatomy in motion: running, muscles at work in red and stretched in blue, with the phases of the stride" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>3D anatomy</b> (Strength) · Role of each muscle</td>
+    <td align="center"><b>In motion</b> · Muscles at work (red) or stretched (blue), by sport and exercise</td>
+  </tr>
 </table>
 
 <table>
@@ -153,11 +171,12 @@ To try the application without an account, use the synthetic dataset: see [Demo 
 | **Overview** | Key indicators, weekly chart (drag to zoom), multisport balance, latest activities, 2D / 3D map with weather |
 | **Analysis** | Training status, race predictions and level read on the last 30 runs (nothing to choose), VO2max (Daniels and Léger, watch calibration), AI model (analysis + chat), HR zones |
 | **Load** | ACWR, monotony, TRIMP, fitness / fatigue / form (CTL / ATL / TSB), easy runs and temperature |
-| **Plan** | Week-by-week plan to a race (5 km to ultra-trail) or fitness maintenance; days laid out by drag and drop, strength included; season (A / B / C races), trail hours and D+ / D−, missing D+ and how to close it, interruption; tracking, planned vs done from the watch laps, perceived effort (RPE), intensity slider, versions, `.fit` / `.ics` export |
+| **Plan** | Week-by-week plan to a race (5 km to ultra-trail) or fitness maintenance; days laid out by drag and drop, strength included; season (A / B / C races), trail volume in km-effort and D+ / D−, missing D+ and how to close it, interruption; tracking, planned vs done from the watch laps, perceived effort (RPE), intensity slider, versions, `.fit` / `.ics` export, printed page with a box to tick per workout |
 | **Calendar** | Records, Riegel projection, training mode, calendar and races (priority, D+ / D−, estimated time, course on a 2D / 3D map), season band, shock weekends and mountain trips |
 | **Health** | Garmin sleep, HRV, resting HR, Body Battery, stress; recovery |
 | **Workouts** | 122 sourced workouts (Daniels, Pfitzinger, Canova, Hansons, French plans…), drawn step by step |
-| **Strength** | Clickable body chart, 52 exercises, 11 template workouts, D+ converted into climbing time and exercises |
+| **Strength** | Clickable body chart, 52 exercises, 11 template workouts, D+ converted into climbing time and exercises; pictures of each exercise; 3D anatomy: 115 muscles, their role, their movements, main nerves; sports and exercises in motion, muscles red when contracted, blue when stretched |
+| **Map** | Tracks drawn along the paths (hike / trail, run, bike): way points, profile, D+, time, surfaces, `.gpx`, 2D / 3D; image to share ("passport") |
 | **Tuning** | Control table for advanced users: plan generation parameters (Road / Trail / General), workout types of each phase and of fitness maintenance, terrain of each weekday |
 | **Help** | Search, concepts, formulas, sources, conversion of D+ into climbing time and strength; **Language** panel with the original French terms |
 | **Database** | All synced activities, search by name and type |
@@ -166,7 +185,7 @@ The period slider (2 calendar weeks at least, up to the oldest activity) is shar
 
 ## Themes
 
-The palette button (top right) offers three themes: **Light paper** (default; Forest, Sand, Dusk, Sky), **Dark paper** (the same four sets, lightened) and **Dark glass** (Jungle, Warm, Ocean, Electric). The colour set drives the interface accent and the data colours (sports, intensity families); amber and red stay warm in every set, as alert colours. All the colours are in one file, `app/web/static/colors.js`.
+The palette button (top right) lists the themes, then the colours of the current one: **Light paper** (default; Forest, Sand, Dusk, Sky), **Dark paper** (the same four sets, lightened), **Dark glass** (Jungle, Warm, Ocean, Electric). Each also has Vice Sunset and Vice Ocean, inspired by GTA 6. The last list is the drawing behind the cards: contour lines (default), dotted relief, dotted waves, ridges, athletics track, grid or none. The colour set drives the interface accent and the data colours (sports, intensity families); amber and red stay warm in every set, as alert colours. All the colours are in one file, `app/web/static/colors.js`.
 
 <table>
   <tr>
@@ -184,7 +203,19 @@ The palette button (top right) offers three themes: **Light paper** (default; Fo
 - **Scope of the plans**: road running from 5 km to the marathon, trail races by ITRA category up to 170 km and 10,000 m D+ (beyond, no plan), and fitness maintenance. Triathlon and track events (400 m to 3,000 m) are not covered; the shortest repetition in a plan is 30 s or 200 m.
 - **Trail evidence**: the trail rules (hours, D+ share, longest effort, back-to-back, shock weekends, taper) are expert rules and inferences from coaching books and published plans, not results validated against races; the race time is a range, wide with few trail results, and none without one. Stairs, treadmill and stair-machine D+ are conversions. Safety gates are warnings, not advice.
 - **Training figures** (workout doses, ranges, recoveries) come from secondary summaries of the books and studies cited in Help > Plan (Sources), and from inferences where no source gives a value. They are orders of magnitude, not validated standards. The full list of limits is in Help > Plan.
+- **Routes**: the way, the altitudes and the times come from free public services and open data, without guarantee. Check a mountain track on an up-to-date map.
+- **Anatomy**: a study aid, not a medical reference.
 - Not medical or coaching advice; a personal-use tool.
+
+## Credits
+
+| Used for | Source |
+|---|---|
+| 3D anatomy | [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html), © The Database Center for Life Science, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), shapes simplified ([changes](app/web/static/anatomy/LICENSE.md)) |
+| Maps | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenSnowMap](https://www.opensnowmap.org/), [Waymarked Trails](https://hiking.waymarkedtrails.org/) (CC BY-SA), [IGN](https://geoservices.ign.fr/) (France); altitudes: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (AWS open data) |
+| Routes and places | [BRouter](https://brouter.de/brouter-web/), [Valhalla](https://valhalla.openstreetmap.de/), [Photon](https://photon.komoot.io/) |
+| Weather | [Open-Meteo](https://open-meteo.com/) |
+| Libraries in the page | [Chart.js](https://www.chartjs.org/), [MapLibre GL](https://maplibre.org/), [Inter](https://rsms.me/inter/) |
 
 ## Demo data
 
@@ -200,7 +231,7 @@ $env:OPENSTRIDE_DATA_DIR = "private/demo"; $env:ATHLETE_NAME = "Demo Runner"; .v
 
 ### How it works
 
-One Python application: a local **FastAPI** server serves the API and the frontend (plain HTML / JS, Chart.js, Leaflet) in a native **pywebview** window. All logic is in Python; JavaScript only displays. Data lives in a local SQLite database (`private/data/`).
+One Python application: a local **FastAPI** server serves the API and the frontend (plain HTML / JS, Chart.js, MapLibre GL) in a native **pywebview** window. All logic is in Python; JavaScript only displays. Data lives in a local SQLite database (`private/data/`).
 
 | Folder `app/` | Role |
 |---|---|
@@ -217,7 +248,9 @@ One Python application: a local **FastAPI** server serves the API and the fronte
 | `season/` | season of several races: model and spacing rules, race ↔ activity links, week frames read by the plan build, trail safety gates, race time estimates |
 | `terrain/` | terrain profile (means of each weekday, mountain trips): model and storage |
 | `workouts/`, `strength/` | libraries |
-| `ai/`, `weather/`, `maps/` | local coach, weather, tile cache |
+| `tracks/` | tracks of the Map tab: way between two points, figures, GPX, saved tracks |
+| `ai/`, `weather/`, `maps/` | local coach, weather, tile cache and altitudes |
+| `system/` | version, backup |
 | `web/static/` | frontend, no bundler |
 
 Dependencies go one way: `config`, `db` → `sources` → `wellness` → `fitness` → `workouts` → `season` → `plan` → `api` (the source clients `garmin` / `strava` and `health` sit above `fitness`, below `api`). No import cycle between files or folders, checked by `tests/architecture`.
@@ -229,10 +262,11 @@ Dependencies go one way: `config`, `db` → `sources` → `wellness` → `fitnes
 
 ### Private data
 
-Everything personal is in `private/` (secrets, database, caches), ignored by git. Activities and health data come back with a sync; saved plans, races, custom workouts and settings can be backed up to `private/backup/<name>.json` with `.venv\Scripts\python.exe scripts/backup_private.py` (never committed).
+Everything personal is in `private/` (secrets, database, caches), ignored by git. Activities and health data come back with a sync; saved plans, races, tracks, custom workouts and settings are saved in one file with Database › Save a backup, or in `private/backup/<name>.json` with `.venv\Scripts\python.exe scripts/backup_private.py` (never committed).
 
 - Reset (button right of the profile): deletes `private/.env`, the database, the caches and the window preferences (also in an `OPENSTRIDE_DATA_DIR` folder), as after a fresh clone; `private/backup/` and the demo database are kept, and the reset is refused while the demo database is open. The application closes; reopening it starts from scratch.
-- Restore after a sync on a new database, app closed: `.venv\Scripts\python.exe scripts/restore_private.py`
+- Restore: Database › Restore a backup, or, app closed, `.venv\Scripts\python.exe scripts/restore_private.py`
+- New version: one request a day to GitHub reads the published changelog, with nothing about you; Settings (top right) turns it off, or `UPDATE_CHECK=0` in `private/.env`.
 
 ### Tests
 

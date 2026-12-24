@@ -1,11 +1,11 @@
 @echo off
 rem OpenStride installation (Windows): double-click this file.
-rem Finds Python 3.10+, then scripts\install.py creates the environment .venv, installs the libraries, creates
+rem Finds Python 3.10+, then install\install.py creates the environment .venv, installs the libraries, creates
 rem private\.env (if absent) and the desktop shortcut.
 rem Can be run again at any time: it keeps .venv and private\.env, and updates the libraries.
-rem Arguments go to scripts\install.py, e.g. install.bat --folder D:\Somewhere (default: the desktop).
+rem Arguments go to install\install.py, e.g. install.bat --folder D:\Somewhere (default: the desktop).
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0..\.."
 
 echo == OpenStride installation ==
 echo.
@@ -22,7 +22,7 @@ if not defined PY (
 
 rem --- the notices Python prints when it starts are kept aside, and shown only if the installation fails ---
 set "ERRORS=%TEMP%\openstride-install-%RANDOM%.txt"
-%PY% scripts\install.py %* 2>"%ERRORS%"
+%PY% install\install.py %* 2>"%ERRORS%"
 if errorlevel 1 (
   findstr /v /c:"platform independent libraries" "%ERRORS%"
   del "%ERRORS%" >nul 2>&1

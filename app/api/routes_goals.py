@@ -17,6 +17,7 @@ from app.imports import course_file
 from app.imports.parse import ImportFileError
 from app.season import spacing
 from app.season.model import Season
+from app.season.race_links import backfill_races
 
 router = APIRouter(prefix="/api/goals")
 
@@ -38,6 +39,7 @@ class EventRequest(BaseModel):
     target_kind: Literal["time", "finish"] | None = None
     target_s: int | None = Field(default=None, gt=0, le=200 * 3600)
     cutoff_h: float | None = Field(default=None, gt=0, le=200)
+    status: Literal["planned", "dns", "dnf"] | None = None  # outcome given by the runner; None: unchanged
 
     @model_validator(mode="after")
     def _trail_has_its_climb(self):
@@ -49,7 +51,7 @@ class EventRequest(BaseModel):
         return self
 
     def attrs(self) -> dict:
-        return self.model_dump(exclude={"name", "event_date", "distance_km", "target"})
+        return self.model_dump(exclude={"name", "event_date", "distance_km", "target", "status"})
 
 
 @router.get("")
@@ -101,6 +103,12 @@ def put_event(event_id: int, req: EventRequest, db: DbSession):
     event = service.update_event(db, event_id, req.name, req.event_date, req.distance_km, req.target, **req.attrs())
     if event is None:
         raise HTTPException(status_code=404, detail="race not found")
+    if req.status:
+        if req.status == "dnf" and req.event_date > date.today():
+            raise HTTPException(status_code=400, detail="a race to come cannot be \"not finished\"")
+        service.set_status(db, event_id, req.status)
+        backfill_races(db)  # back to "as planned": linked to its run again
+        event = next(e for e in service.list_events(db) if e["id"] == event_id)
     return event
 
 
@@ -195,5 +203,5 @@ def get_calendar_year(year: int, db: DbSession):
         m["km"] = round(m["km"] + a["distance_km"], 1)
         m["count"] += 1
     for e in items["events"]:
-        days.setdefault(e["event_date"], {"km": {}, "events": []})["events"].append(e["name"])
+        days.setdefault(e["event_date"], {"km": {}, "events": []})["events"].append(e["name"] + (" (cancelled)" if e["status"] == "dns" else ""))
     return {"year": year, "days": days, "months": months}

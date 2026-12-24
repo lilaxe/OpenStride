@@ -17,7 +17,7 @@ also be deleted by hand, one by one or all at once (the current version is alway
 kept versions numbered again from 1 (renumber).
 
 The comparison (plan_diff) is on the plan as displayed (changes applied), from
-the current week: km per week, changed workouts, level (VDOT), adaptations.
+the current week: volume per week (km, km-effort of a trail week), changed workouts, level (VDOT), adaptations.
 """
 
 import json
@@ -26,6 +26,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app.db.models import SavedPlan, SavedPlanVersion
+from app.plan import effort as ef
 from app.plan import overrides as ov
 
 MAX_VERSIONS = 20
@@ -208,62 +209,78 @@ def _km_groups(weeks: list[dict]) -> list[str]:
     return out
 
 
-def plan_diff(old: dict, new: dict, today: date) -> dict:
-    """Differences between two displayed plans (payloads), from the current week to the race."""
-    current_monday = (today - timedelta(days=today.weekday())).isoformat()
+def _weeks_diff(old: dict, new: dict, today: date) -> list[dict]:
+    """Weeks to come whose volume or sessions differ."""
+    current_monday = _monday_of(today)
     old_weeks = {w["monday"]: w for w in old["plan"]["weeks"]}
     new_weeks = {w["monday"]: w for w in new["plan"]["weeks"]}
-    weeks, changed_sessions = [], 0
-    for monday in sorted(set(old_weeks) | set(new_weeks)):
-        if monday < current_monday:
-            continue
+    weeks = []
+    for monday in sorted(m for m in {*old_weeks, *new_weeks} if m >= current_monday):
         a, b = old_weeks.get(monday), new_weeks.get(monday)
-        before = a["planned_km"] if a else None
-        after = b["planned_km"] if b else None
-        sessions = 0
-        if a and b:
-            old_days = {d["date"]: d for d in a["days"]}
-            for d in b["days"]:
-                if d["date"] >= today.isoformat() and d["date"] in old_days and _signature(d) != _signature(old_days[d["date"]]):
-                    sessions += 1
-        changed_sessions += sessions
+        before = ef.volume(old["plan"], a) if a else None
+        after = ef.volume(new["plan"], b) if b else None
+        old_days = {d["date"]: _signature(d) for d in a["days"]} if a else {}
+        sessions = sum(1 for d in (b["days"] if b else []) if d["date"] >= today.isoformat()
+                       and d["date"] in old_days and _signature(d) != old_days[d["date"]])
         if before != after or sessions:
             weeks.append({"index": (b or a)["index"], "monday": monday, "before_km": before, "after_km": after,
                           "sessions_changed": sessions, "phase": (b or a)["phase"],
                           "days": _days_detail(a, b, today)})
+    return weeks
 
+
+def _trajectory_texts(old: dict, new: dict) -> list[str]:
+    """Adaptations of the progression made since the old plan."""
+    before, after = old["plan"].get("trajectory") or {}, new["plan"].get("trajectory") or {}
     parts = []
-    old_adj = (old["plan"].get("trajectory") or {}).get("adjustments") or []
-    new_adj = (new["plan"].get("trajectory") or {}).get("adjustments") or []
-    for adj in new_adj[len(old_adj):]:
+    for adj in (after.get("adjustments") or [])[len(before.get("adjustments") or []):]:
         if adj.get("kind") == "down":
             parts.append(f"volume adapted downwards from W{adj['from_week']} "
                          f"(done {round(adj['done_ratio'] * 100)} % of planned)")
         elif adj.get("kind") == "date":
             parts.append("race date changed: progression realigned")
-    if not old["plan"].get("trajectory") and new["plan"].get("trajectory"):
+    if after and not before:
         parts.append("plan recomputed with the current generator (progression frozen from now on)")
-    parts += _km_groups(weeks)
-    added = [w for w in weeks if w["before_km"] is None]
-    removed = [w for w in weeks if w["after_km"] is None]
+    return parts
+
+
+def _summary_texts(weeks: list[dict], sessions: int, vdot_before: float | None, vdot_after: float | None) -> list[str]:
+    """Volumes, weeks, paces and workouts changed."""
+    parts = _km_groups(weeks)
+    added = sum(1 for w in weeks if w["before_km"] is None)
+    removed = sum(1 for w in weeks if w["after_km"] is None)
     if added:
-        parts.append(f"{len(added)} week(s) added")
+        parts.append(f"{added} week(s) added")
     if removed:
-        parts.append(f"{len(removed)} week(s) removed")
-    vdot_before, vdot_after = old["plan"].get("vdot"), new["plan"].get("vdot")
+        parts.append(f"{removed} week(s) removed")
     if vdot_before and vdot_after and round(vdot_before, 1) != round(vdot_after, 1):
         parts.append(f"paces realigned VDOT {_num(round(vdot_before, 1))}→{_num(round(vdot_after, 1))}")
-    if changed_sessions:
-        parts.append(f"{changed_sessions} workout{'s' if changed_sessions > 1 else ''} modified")
+    if sessions:
+        parts.append(f"{sessions} workout{'s' if sessions > 1 else ''} modified")
+    return parts
+
+
+def _monday_of(day: date) -> str:
+    return (day - timedelta(days=day.weekday())).isoformat()
+
+
+def plan_diff(old: dict, new: dict, today: date) -> dict:
+    """Differences between two displayed plans (payloads), from the current week to the race. `before_km` and `after_km`
+    are in the `unit` of the plan: km-effort for a trail (app.plan.effort)."""
+    weeks = _weeks_diff(old, new, today)
+    sessions = sum(w["sessions_changed"] for w in weeks)
+    vdot_before, vdot_after = old["plan"].get("vdot"), new["plan"].get("vdot")
+    parts = _trajectory_texts(old, new) + _summary_texts(weeks, sessions, vdot_before, vdot_after)
     old_meta, new_meta = old["plan"].get("meta") or {}, new["plan"].get("meta") or {}
     diff = {
         "changed": bool(weeks) or bool(parts),
         "summary": "; ".join(parts) if parts else "no change",
         "weeks": weeks,
-        "sessions_changed": changed_sessions,
+        "unit": "km-effort" if any(ef.is_trail_week(new["plan"], w) for w in new["plan"]["weeks"]) else "km",
+        "sessions_changed": sessions,
         "vdot": {"before": vdot_before, "after": vdot_after},
-        "peak_km": {"before": old_meta.get("peak_km") or old["plan"].get("peak_km"),
-                    "after": new_meta.get("peak_km") or new["plan"].get("peak_km")},
+        "peak_km": {when: max((ef.volume(of["plan"], w) for w in of["plan"]["weeks"] if w["monday"] >= _monday_of(today)), default=None)
+                    for when, of in (("before", old), ("after", new))},  # weeks to come only, like the rest
         "mp_km_last10w": {"before": old_meta.get("mp_km_last10w"), "after": new_meta.get("mp_km_last10w")},
     }
     if "race_pace_km" in new_meta:  # 5 km / 10 km / half: race-pace km of the specific block

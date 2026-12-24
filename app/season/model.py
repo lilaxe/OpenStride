@@ -64,10 +64,6 @@ class Season:
     def a_races(self) -> tuple[SeasonRace, ...]:
         return tuple(r for r in self.races if r.priority == "A")
 
-    @property
-    def last_race(self) -> SeasonRace | None:
-        return self.races[-1] if self.races else None
-
     @classmethod
     def from_events(cls, events: list[dict], today: date) -> "Season":
         """Races of the season from the races of the Calendar tab: planned, from today, with a plan goal (not "other"),

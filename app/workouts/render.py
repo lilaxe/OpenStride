@@ -16,6 +16,7 @@ from app.fitness.laps import EASY_INTENSITIES  # planned blocks that are not wor
 from app.fitness.vdot import fmt_pace_s
 from app.workouts import tuning_context
 from app.workouts.intensities import (
+    CLIMB_PACE_S,
     INTENSITIES,
     RACE_SPREAD,
     has_override,
@@ -155,36 +156,73 @@ def render_block(block: dict, vdot: float, race_pace: RacePace | None = None) ->
     return dict(found)
 
 
-def _render_block(block: dict, vdot: float, race_pace: RacePace | None = None) -> dict:
-    """Block with its readable text, its target paces and its totals (time, distance).
-    `race_pace`: race pace imposed on its intensity (see RacePace)."""
-    sets = max(1, int(block.get("sets") or 1))
-    reps = max(1, int(block.get("reps") or 1))
+def _block_pace(block: dict, vdot: float, race_pace: RacePace | None) -> tuple[tuple | None, float]:
+    """(target range, pace used for the estimates) of a block, in s/km."""
     _, family, param = INTENSITIES[block["intensity"]]
     # entered sector pace (new plan): takes precedence over the target-time pace
     own = has_override("marathon" if family == "mp_offset" else block["intensity"])
     if race_pace and race_pace.applies(block["intensity"], family) and not own:
         center = race_pace.pace_s + (param if family == "mp_offset" else 0)
-        pace = (center * (1 - RACE_SPREAD), center * (1 + RACE_SPREAD))
-        est_pace = center
-    else:
-        pace = pace_range_s(vdot, block["intensity"], block.get("pct_mas"))
-        est_pace = estimation_pace_s(vdot, block["intensity"], block.get("pct_mas"))
+        return (center * (1 - RACE_SPREAD), center * (1 + RACE_SPREAD)), center
+    return (pace_range_s(vdot, block["intensity"], block.get("pct_mas")),
+            estimation_pace_s(vdot, block["intensity"], block.get("pct_mas")))
 
-    if block.get("distance_m"):
-        rep_m = block["distance_m"]
-        rep_s = rep_m / 1000 * est_pace
-        rep_time_txt = None
-        if pace:
-            lo, hi = rep_m / 1000 * pace[0], rep_m / 1000 * pace[1]
-            rep_time_txt = fmt_clock(lo) if round(lo) == round(hi) else f"{fmt_clock(lo)}-{fmt_clock(hi)}"
-    else:
+
+def _rep_size(block: dict, pace: tuple | None, est_pace: float) -> tuple[float, float, str | None]:
+    """(seconds, metres, time per repetition as text) of one repetition."""
+    if not block.get("distance_m"):
         rep_s = block.get("duration_s") or 0
-        rep_m = rep_s / est_pace * 1000
-        rep_time_txt = None
+        return rep_s, rep_s / max(est_pace, CLIMB_PACE_S.get(block["intensity"], 0)) * 1000, None
+    rep_m = block["distance_m"]
+    text = None
+    if pace:
+        lo, hi = rep_m / 1000 * pace[0], rep_m / 1000 * pace[1]
+        text = fmt_clock(lo) if round(lo) == round(hi) else f"{fmt_clock(lo)}-{fmt_clock(hi)}"
+    return rep_m / 1000 * est_pace, rep_m, text
 
-    kind = block.get("recovery_kind") or "jog"
-    rec_s, rec_m = _recovery_move(vdot, kind, block.get("recovery_s"), block.get("recovery_m"))
+
+def _full_text(block: dict, pace: tuple | None, sets: int, reps: int, rep_time: str | None, recovers: bool, rec_s: float) -> str:
+    """Block in full: repetitions, pace, recoveries, sets."""
+    text = f"{_effort_text(block)} {_intensity_text(block, pace)}"
+    if rep_time and reps * sets > 1:
+        text += f" — {rep_time} per repetition"
+    if reps > 1:
+        text = f"{reps} × {text}"
+        if recovers:
+            amount = fmt_distance(block["recovery_m"]) if block.get("recovery_m") else fmt_duration(rec_s)
+            kind = block.get("recovery_kind") or "jog"
+            text += f", recovery {amount} {RECOVERY_KINDS.get(kind, kind)}"
+    if sets > 1:
+        text = f"{sets} sets of [{text}]"
+        if block.get("set_recovery_s"):
+            text += f", {fmt_duration(block['set_recovery_s'])} jog between sets"
+    return text
+
+
+def _short_text(block: dict, pace: tuple | None, sets: int, reps: int, recovers: bool, rec_s: float) -> str:
+    """Short notation (plan): 2 × (10 × 30" 105 % MAS @3:00-3:05, r 30"), 3' between sets."""
+    short = _short_effort(block, pace)
+    if reps > 1:
+        short = f"{reps} × {short}"
+        if recovers:
+            amount = fmt_distance(block["recovery_m"]) if block.get("recovery_m") else fmt_duration_short(rec_s)
+            kind = block.get("recovery_kind") or "jog"
+            short += f", r {amount}" + ("" if kind == "jog" else f" {RECOVERY_KINDS.get(kind, kind)}")
+    if sets > 1:
+        short = f"{sets} × ({short})"
+        if block.get("set_recovery_s"):
+            short += f", {fmt_duration_short(block['set_recovery_s'])} between sets"
+    return short
+
+
+def _render_block(block: dict, vdot: float, race_pace: RacePace | None = None) -> dict:
+    """Block with its readable text, its target paces and its totals (time, distance).
+    `race_pace`: race pace imposed on its intensity (see RacePace)."""
+    sets = max(1, int(block.get("sets") or 1))
+    reps = max(1, int(block.get("reps") or 1))
+    pace, est_pace = _block_pace(block, vdot, race_pace)
+    rep_s, rep_m, rep_time = _rep_size(block, pace, est_pace)
+    rec_s, rec_m = _recovery_move(vdot, block.get("recovery_kind") or "jog", block.get("recovery_s"), block.get("recovery_m"))
     set_rec_s, set_rec_m = _recovery_move(vdot, "jog", block.get("set_recovery_s"), None)
 
     n_rec = sets * (reps - 1)
@@ -193,60 +231,33 @@ def _render_block(block: dict, vdot: float, race_pace: RacePace | None = None) -
 
     # km at the effort intensity (work): warm-up, cool-down, recoveries and easy blocks excluded
     is_work = block.get("label") not in ("Warm-up", "Cool-down") and block["intensity"] not in EASY_INTENSITIES
-    work_m = sets * reps * rep_m if is_work else 0.0
+    work_m = sets * reps * (rep_s / est_pace * 1000 if block["intensity"] in CLIMB_PACE_S else rep_m) if is_work else 0.0
+    totals = {"total_s": round(total_s), "total_m": round(total_m), "work_m": round(work_m)}
 
     if block.get("rpe"):
         # easy run by feel: no target pace, time estimated from the % MAS range
-        est = fmt_duration(round(total_s / 60) * 60)
+        seconds = round(total_s / 60) * 60
         return {
             **block,
-            "text": f"{_effort_text(block)} RPE {block['rpe']} (≈ {est}, pace by feel)",
-            "short": f"{_effort_text(block)} RPE {block['rpe']} ≈ {fmt_duration_short(round(total_s / 60) * 60)}",
+            "text": f"{_effort_text(block)} RPE {block['rpe']} (≈ {fmt_duration(seconds)}, pace by feel)",
+            "short": f"{_effort_text(block)} RPE {block['rpe']} ≈ {fmt_duration_short(seconds)}",
             "pace_fast_s": None,
             "pace_slow_s": None,
-            "total_s": round(total_s),
-            "total_m": round(total_m),
-            "work_m": round(work_m),
+            **totals,
         }
 
-    effort = f"{_effort_text(block)} {_intensity_text(block, pace)}"
-    if rep_time_txt and reps * sets > 1:
-        effort += f" — {rep_time_txt} per repetition"
-    if reps > 1:
-        effort = f"{reps} × {effort}"
-        if rec_s or rec_m:
-            amount = fmt_distance(block["recovery_m"]) if block.get("recovery_m") else fmt_duration(rec_s)
-            effort += f", recovery {amount} {RECOVERY_KINDS.get(kind, kind)}"
-    if sets > 1:
-        effort = f"{sets} sets of [{effort}]"
-        if block.get("set_recovery_s"):
-            effort += f", {fmt_duration(block['set_recovery_s'])} jog between sets"
-
-    # short notation (plan): "2 × (10 × 30" 105 % MAS @3:00-3:05, r 30"), 3' between sets"
-    short = _short_effort(block, pace)
-    if reps > 1:
-        short = f"{reps} × {short}"
-        if rec_s or rec_m:
-            amount = fmt_distance(block["recovery_m"]) if block.get("recovery_m") else fmt_duration_short(rec_s)
-            short += f", r {amount}" + ("" if kind == "jog" else f" {RECOVERY_KINDS.get(kind, kind)}")
-    if sets > 1:
-        short = f"{sets} × ({short})"
-        if block.get("set_recovery_s"):
-            short += f", {fmt_duration_short(block['set_recovery_s'])} between sets"
-
+    recovers = bool(rec_s or rec_m)
     return {
         **block,
-        "text": effort,
-        "short": short,
+        "text": _full_text(block, pace, sets, reps, rep_time, recovers, rec_s),
+        "short": _short_text(block, pace, sets, reps, recovers, rec_s),
         # one repetition, its recovery and the recovery between sets (workout flow, app.plan.sessions.flow)
         "rep_s": round(rep_s), "rep_m": round(rep_m), "rec_s": round(rec_s), "rec_m": round(rec_m),
         "set_rec_s": round(set_rec_s), "set_rec_m": round(set_rec_m),
         "intensity_label": _intensity_label(block),
         "pace_fast_s": round(pace[0]) if pace else None,
         "pace_slow_s": round(pace[1]) if pace else None,
-        "total_s": round(total_s),
-        "total_m": round(total_m),
-        "work_m": round(work_m),
+        **totals,
     }
 
 

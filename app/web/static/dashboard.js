@@ -1,5 +1,3 @@
-const CHART_TEXT_COLOR = THEME.text;
-const CHART_GRID_COLOR = THEME.grid;
 
 
 const ACTIVITY_COLORS = SPORT_COLORS;
@@ -21,12 +19,9 @@ function colorForActivity(type) {
 const isTimeOnlySport = (sport) => sport === "other";
 
 let weeklyChart = null;
-let map = null;
-let mapLayer = null;
 let currentSport = "all";
 // activities of the period (map + list), by id: target of the clicks on the charts
 const recentById = new Map();
-const traceById = new Map();
 
 function decodePolyline(encoded) {
   if (!encoded) return [];
@@ -115,7 +110,7 @@ function renderSportStats(totals, sport) {
   grid.innerHTML = cards.join("");
 }
 
-const fmt = (v, digits = 1) => (v == null ? "—" : new Intl.NumberFormat("en-GB", { maximumFractionDigits: digits }).format(v));
+const fmt = (v, digits = 1) => (v == null ? "—" : fmtNumber(v, digits));
 
 const KPI_ICONS = {
   distance: '<path d="M4 7h10a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h12"/><circle cx="4" cy="7" r="1.5"/><circle cx="20" cy="19" r="1.5"/>',
@@ -472,7 +467,7 @@ function sessionTooltip(weekly, field, format) {
       title: (items) => {
         const s = items[0] && picked(items[0]);
         if (!s) return items[0]?.label ?? "";
-        const day = new Date(s.date).toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "2-digit" });
+        const day = fmtDate(new Date(s.date), { weekday: "long", day: "2-digit", month: "2-digit" });
         return [s.name ?? "", day];
       },
       label: (c) => {
@@ -630,7 +625,7 @@ function renderChart(weekly = lastWeekly, metric = weeklyMetric) {
   lastWeekly = weekly;
   weeklyMetric = metric;
   const m = WEEKLY_METRICS[metric];
-  const labels = weekly.map((w) => new Date(w.week_start).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" }));
+  const labels = weekly.map((w) => fmtDate(new Date(w.week_start), { day: "2-digit", month: "2-digit" }));
   const series = [
     { key: "run", label: "Running", color: ACTIVITY_COLORS.run },
     { key: "ride", label: "Cycling", color: ACTIVITY_COLORS.ride },
@@ -687,13 +682,13 @@ function renderChart(weekly = lastWeekly, metric = weeklyMetric) {
           stacked: true,
           beginAtZero: true,
           border: { display: false },
-          ticks: { color: CHART_TEXT_COLOR, maxTicksLimit: 5 },
-          grid: { color: CHART_GRID_COLOR },
+          ticks: { color: THEME.text, maxTicksLimit: 5 },
+          grid: { color: THEME.grid },
         },
         x: {
           stacked: true,
           border: { display: false },
-          ticks: { color: CHART_TEXT_COLOR, maxRotation: 0, autoSkipPadding: 18 },
+          ticks: { color: THEME.text, maxRotation: 0, autoSkipPadding: 18 },
           grid: { display: false },
         },
       },
@@ -728,18 +723,12 @@ async function loadSummary(weeks) {
 function renderPeriod(data) {
   // dates in figures (constant length): the period bar does not move with the slider
   const num = { day: "2-digit", month: "2-digit", year: "numeric" };
-  const start = new Date(data.period_start).toLocaleDateString("en-GB", num);
-  const end = new Date(data.period_end).toLocaleDateString("en-GB", num);
+  const start = fmtDate(new Date(data.period_start), num);
+  const end = fmtDate(new Date(data.period_end), num);
   document.getElementById("period-range").textContent = `${start} → ${end}`;
   // same dates next to the week pill of the other tabs (slider period; not a histogram range)
   if (!data.range) document.querySelectorAll(".shared-period-range").forEach((e) => { e.textContent = `${start} → ${end}`; });
 }
-
-// Tiles served by the local backend (proxy + disk cache, see app/maps/tiles.py):
-// the WebView no longer calls the tile servers directly (broken IPv6, refusals, quotas).
-const TILE_URL = "/api/tiles/{z}/{x}/{y}.png";
-const TILE_ATTRIBUTION = "© OpenStreetMap contributors · OpenTopoMap (CC-BY-SA)";
-let tileLayer = null;
 
 function setMapMessage(text) {
   const el = document.getElementById("map-message");
@@ -748,91 +737,21 @@ function setMapMessage(text) {
   el.hidden = !text;
 }
 
-function useTiles() {
-  tileLayer = L.tileLayer(TILE_URL, {
-    attribution: TILE_ATTRIBUTION,
-    maxZoom: 19,
-    updateWhenZooming: false,
-    keepBuffer: 4,
-  });
-  tileLayer.addTo(map);
-}
-
-function ensureMap() {
-  if (map) return true;
-  if (typeof L === "undefined") {
-    setMapMessage("Map library (Leaflet) not loaded — check the internet connection.");
-    return false;
-  }
-  map = L.map("recent-map").setView([46.6, 2.4], 5);
-  useTiles();
-  mapLayer = L.layerGroup().addTo(map);
-  return true;
-}
-
-// Enlarged map: the card covers the page and leaves the sidebar visible (overview.css .map-expanded)
+// Enlarged map (ui_states.js)
 function mapSetExpanded(on) {
-  const card = document.querySelector(".map-card");
-  const btn = document.getElementById("map-expand-btn");
-  if (!card || !btn) return;
-  card.classList.toggle("map-expanded", on);
-  btn.setAttribute("aria-pressed", String(on));
-  btn.setAttribute("aria-label", on ? "Reduce the map" : "Enlarge the map");
-  // both maps read their size from the box: redraw once the layout has changed
-  requestAnimationFrame(() => {
-    if (map) map.invalidateSize();
-    if (typeof map3d !== "undefined" && map3d && typeof map3dActive !== "undefined" && map3dActive) map3d.resize();
-  });
+  setEnlarged(document.querySelector(".map-card"), document.getElementById("map-expand-btn"), on, "the map");
+  requestAnimationFrame(() => { if (map3d) map3d.resize(); }); // map3d.js
 }
 
 document.getElementById("map-expand-btn")?.addEventListener("click", () =>
-  mapSetExpanded(!document.querySelector(".map-card").classList.contains("map-expanded")));
+  mapSetExpanded(!document.querySelector(".map-card").classList.contains("is-enlarged")));
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && document.querySelector(".map-card.map-expanded")) mapSetExpanded(false);
+  if (e.key === "Escape" && document.querySelector(".map-card.is-enlarged")) mapSetExpanded(false);
 });
 
-// Bounds of all the tracks of the map: view restored when the selection is cleared
-let allTracksBounds = null;
-
-function renderMap(activities) {
-  if (!ensureMap()) return;
-  mapLayer.clearLayers();
-  traceById.clear();
-  allTracksBounds = null;
-  const bounds = [];
-  for (const a of activities) {
-    let coords = [];
-    try {
-      coords = decodePolyline(a.summary_polyline);
-    } catch (e) {
-      continue;
-    }
-    if (coords.length) {
-      const trace = L.polyline(coords, { color: colorForActivity(a.type), weight: 3 })
-        .bindTooltip(`${escHtml(a.name)} — ${a.distance_km} km`) // Leaflet tooltips render HTML
-        .on("click", () => focusActivity(a.id))
-        // double-click on the track: activity detail (without the map zoom)
-        .on("dblclick", (e) => { L.DomEvent.stop(e); openActivityDetail(a.id); })
-        .addTo(mapLayer);
-      traceById.set(a.id, trace);
-      bounds.push(...coords);
-    }
-  }
-  map.invalidateSize();
-  if (bounds.length) {
-    allTracksBounds = L.latLngBounds(bounds);
-    map.fitBounds(allTracksBounds, { padding: [20, 20] });
-  }
-  if (typeof map3dSetActivities === "function") map3dSetActivities(activities); // same tracks in 3D (map3d.js)
-}
-
-const SPORT_ICONS = {
-  run: '<circle cx="15" cy="5" r="2"/><path d="M6 11l4-3 4 2 2 3h3M11 9l-1 6-4 5M10 15l4 2 1 4"/>',
-  ride: '<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M13 6h3"/>',
-  hike: '<path d="M3 19l6-10 4 6 2-3 6 7z"/>',
-  swim: '<circle cx="16" cy="6" r="2"/><path d="M3 17c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0 3-1 4.5 0M6 13l4-4 3 3 3-2"/>',
-  other: '<circle cx="12" cy="12" r="7"/><path d="M12 8v4l3 2"/>',
-};
+// hikes drawn as a mountain, as in the filters above the map (icons.js)
+const SPORT_ICONS = { run: ICON_PATHS.run, ride: ICON_PATHS.ride, hike: ICON_PATHS.trail, swim: ICON_PATHS.swim,
+  other: '<circle cx="12" cy="12" r="7"/><path d="M12 8v4l3 2"/>' };
 function sportKeyOf(type) {
   if (RUN_ACTIVITY_TYPES.has(type)) return "run";
   if (RIDE_ACTIVITY_TYPES.has(type)) return "ride";
@@ -850,23 +769,27 @@ function renderRecentList(activities) {
     li.dataset.id = a.id;
     li.addEventListener("click", () => focusActivity(a.id, true));
     li.addEventListener("dblclick", () => openActivityDetail(a.id)); // activity_detail.js
-    li.title = "Double-click: activity detail";
+    li.title = "Show its track on the map";
     const when = a.start_date_local
-      ? new Date(a.start_date_local).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+      ? fmtDate(new Date(a.start_date_local), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
       : "";
-    const weather = a.weather ? `${a.weather.icon} ${Math.round(a.weather.temp_c)}°` : "—";
+    const weather = a.weather ? weatherHtml(a.weather, "°") : "—"; // icons.js
+    const facts = [when, fmtDuration(a.moving_time_s), a.elevation_m ? `+${fmtElevation(a.elevation_m)}` : ""];
     li.innerHTML = `
       <div class="recent-activity">
         <span class="sport-icon" style="--sport-color:${colorForActivity(a.type)}"><svg viewBox="0 0 24 24" aria-hidden="true">${SPORT_ICONS[key]}</svg></span>
         <span class="recent-text">
           <span class="recent-name">${escHtml(a.name)}${a.strength ? ' <span class="strength-badge" title="Tagged as strength: in the strength log and the plan">Strength</span>' : ""}</span>
-          <span class="recent-meta">${when} · ${fmtDuration(a.moving_time_min * 60)}${a.elevation_m ? ` · +${fmtElevation(a.elevation_m)}` : ""}</span>
+          <span class="recent-meta">${facts.filter(Boolean).join(" · ")}</span>
         </span>
       </div>
       <span class="recent-num recent-dist">${key === "other" ? "—" : key === "swim" ? `${fmt(a.distance_km * 1000, 0)} m` : fmtKm(a.distance_km)}</span>
-      <span class="recent-num recent-weather" title="Weather at start">${weather}</span>
-      <span class="recent-chevron" aria-hidden="true">›</span>
+      <span class="recent-num recent-weather${a.weather ? "" : " is-none"}" title="Weather at start">${weather}</span>
+      <button type="button" class="recent-open" title="Activity detail" aria-label="Detail of ${escHtml(a.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     `;
+    const open = li.querySelector(".recent-open");
+    open.addEventListener("click", (e) => { e.stopPropagation(); openActivityDetail(a.id); });
+    open.addEventListener("dblclick", (e) => e.stopPropagation());
     ul.appendChild(li);
   }
 }
@@ -892,7 +815,7 @@ async function loadRecent(weeks) {
   data.activities.forEach((a) => recentById.set(a.id, a));
   document.getElementById("recent-count").textContent = `${data.count} over the period`;
   renderRecentList(data.activities);
-  renderMap(data.activities);
+  map3dSetActivities(data.activities); // map3d.js
 }
 
 // Average speed of an outing by sport: running pace (/km), swimming pace (/100 m), otherwise km/h.
@@ -906,7 +829,7 @@ function activitySpeed(type, distanceKm, movingS) {
 
 // Empty state of the outing card: it keeps its height, so that the list below never shifts
 // under the cursor (a double-click must land on the row of the first click)
-const ACTIVITY_FOCUS_HINT = "Click an activity to show only its track on the map · double-click for its detail";
+const ACTIVITY_FOCUS_HINT = "Click an activity to show only its track on the map · › for its detail";
 
 function showActivityFocusHint() {
   const panel = document.getElementById("activity-focus");
@@ -924,18 +847,18 @@ function focusActivity(id, fromList = false) {
   const panel = document.getElementById("activity-focus");
   panel.classList.remove("is-empty");
   const date = a.start_date_local
-    ? new Date(a.start_date_local).toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" })
+    ? fmtDate(new Date(a.start_date_local), { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" })
     : "";
-  const speed = activitySpeed(a.type, a.distance_km, a.moving_time_min * 60)?.value ?? null;
+  const speed = activitySpeed(a.type, a.distance_km, a.moving_time_s)?.value ?? null;
   const facts = [
     fmtKm(a.distance_km),
-    fmtDuration(a.moving_time_min * 60),
+    fmtDuration(a.moving_time_s),
     speed,
     a.average_heartrate ? `${Math.round(a.average_heartrate)} bpm` : null,
     a.elevation_m ? `D+ ${fmtElevation(a.elevation_m)}` : null,
     a.elevation_m && a.elevation_loss_m != null && a.elevation_loss_source !== "none"
       ? `D− ${fmtLoss(a.elevation_loss_m, a.elevation_loss_source)}` : null,
-    a.weather ? `${a.weather.icon} ${Math.round(a.weather.temp_c)}°C` : null,
+    a.weather ? weatherHtml(a.weather) : null,
   ].filter(Boolean);
   panel.style.setProperty("--focus-color", colorForActivity(a.type));
   panel.innerHTML = `
@@ -944,13 +867,14 @@ function focusActivity(id, fromList = false) {
       <span class="activity-focus-date">${date}</span>
     </div>
     <div class="activity-focus-facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>
+    <button type="button" class="link-btn activity-focus-open">Detail <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     <button type="button" class="activity-focus-close" aria-label="Close">×</button>`;
   panel.querySelector(".activity-focus-close").addEventListener("click", clearActivityFocus);
+  panel.querySelector(".activity-focus-open").addEventListener("click", () => openActivityDetail(id));
   if (strengthTaggable(a)) panel.querySelector(".activity-focus-facts").after(strengthTagToggle(a));
   // double-click on the card: activity detail (activity_detail.js); property, not
   // addEventListener: the card is reused from one activity to the next
-  panel.ondblclick = (e) => { if (!e.target.closest(".activity-focus-close")) openActivityDetail(id); };
-  panel.title = "Double-click: activity detail";
+  panel.ondblclick = (e) => { if (!e.target.closest("button")) openActivityDetail(id); };
 
   document.querySelectorAll("#recent-list li").forEach((li) => {
     const on = Number(li.dataset.id) === id;
@@ -961,13 +885,7 @@ function focusActivity(id, fromList = false) {
   });
 
   // a single track stays on the map, with its usual style (no highlight): the others are removed
-  const target = traceById.get(id);
-  traceById.forEach((t, tid) => { if (tid !== id) mapLayer.removeLayer(t); });
-  if (target && map) {
-    mapLayer.addLayer(target);
-    map.fitBounds(target.getBounds(), { padding: [30, 30] });
-  }
-  if (typeof map3dFocus === "function") map3dFocus(id);
+  setMapMessage(map3dFocus(id) ? "" : "No GPS track for this activity.");
   if (!fromList) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
@@ -978,29 +896,88 @@ function strengthTaggable(a) {
 }
 
 function strengthTagToggle(a) {
-  const label = document.createElement("label");
-  label.className = "strength-tag-toggle";
+  const block = el("div", "strength-tag");
+  const label = el("label", "strength-tag-toggle");
   label.title = "Strength workout: added to the strength log (Strength tab) and shown as done strength in the plan";
-  const box = document.createElement("input");
+  const box = el("input");
   box.type = "checkbox";
   box.checked = Boolean(a.strength);
   label.append(box, document.createTextNode(" Strength"));
-  label.addEventListener("dblclick", (e) => e.stopPropagation()); // not the detail window
+  const detail = el("span", "strength-tag-detail");
+  block.append(label, detail);
+  block.addEventListener("dblclick", (e) => e.stopPropagation()); // not the detail window
+  const url = `/api/strength/activities/${a.id}`;
+  const put = async (body) => {
+    const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  };
+
+  // which workout of the plan it was, and the part done: known only for a tagged activity
+  const showDetail = async () => {
+    detail.replaceChildren();
+    if (!a.strength) return;
+    const res = await fetch(url).catch(() => null);
+    if (!res || !res.ok || !a.strength) return;
+    const { entry, planned } = await res.json();
+    if (!entry || !planned.length) return;
+    const day = planned.filter((p) => p.date === entry.date);
+    let current = entry.session_id || (day.length ? day.reduce((x, y) => (y.equiv_m > x.equiv_m ? y : x)).session_id : "other");
+    if (!planned.some((p) => p.session_id === current)) current = "other";
+    let pct = entry.done_pct ?? 100;
+    const save = async () => {
+      try {
+        await put({ strength: true, session_id: current, done_pct: pct });
+        entry.done_equiv_m = null; // a percentage selection replaces the sets
+        draw();
+        if (planLastData) loadPlan();
+      } catch (e) {
+        setMapMessage(`Strength workout not saved (${e.message}).`);
+      }
+    };
+    const draw = () => {
+      const which = el("select", "ad-category");
+      which.setAttribute("aria-label", "Workout of the plan");
+      planned.forEach((p) => which.appendChild(new Option(p.name, p.session_id, false, p.session_id === current)));
+      which.appendChild(new Option("Another workout", "other", false, current === "other"));
+      which.addEventListener("change", () => { // the part starts again at all of it
+        current = which.value;
+        pct = 100;
+        save();
+      });
+      detail.replaceChildren(which);
+      const workout = planned.find((p) => p.session_id === current);
+      if (workout) detail.appendChild(strengthPartSelect(pct, workout.equiv_m, (v) => { pct = v; save(); }, entry.done_equiv_m));
+    };
+    draw();
+  };
+
   box.addEventListener("change", async () => {
     box.disabled = true;
     try {
-      const res = await fetch(`/api/strength/activities/${a.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ strength: box.checked }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      a.strength = (await res.json()).strength;
+      const change = { strength: box.checked };
+      if (box.checked) {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const { manual, entry } = await res.json();
+        if (!entry && manual?.length) {
+          for (const log of manual) {
+            const link = await appConfirm(`Already logged on ${log.date}: ${log.name}. Link this activity and keep the sets?`,
+              { title: "Same strength workout?", ok: "Link", cancel: "Cancel", other: "Different workout" });
+            if (!link) { box.checked = false; return; }
+            if (link === true) { change.entry_id = log.id; break; }
+          }
+          if (!change.entry_id) Object.assign(change, { session_id: "other", done_pct: 100 });
+        }
+      }
+      a.strength = (await put(change)).strength;
       const row = document.querySelector(`#recent-list li[data-id="${a.id}"] .recent-name`);
       if (row) {
         row.querySelector(".strength-badge")?.remove();
         if (a.strength) row.insertAdjacentHTML("beforeend", ' <span class="strength-badge" title="Tagged as strength: in the strength log and the plan">Strength</span>');
       }
+      showDetail();
+      if (planLastData) loadPlan();
     } catch (e) {
       box.checked = Boolean(a.strength);
       setMapMessage(`Strength tag not saved (${e.message}).`);
@@ -1008,16 +985,15 @@ function strengthTagToggle(a) {
       box.disabled = false;
     }
   });
-  return label;
+  showDetail();
+  return block;
 }
 
 function clearActivityFocus() {
   if (document.getElementById("activity-focus")) showActivityFocusHint();
   document.querySelectorAll("#recent-list li.selected").forEach((li) => li.classList.remove("selected"));
-  if (typeof map3dFocus === "function") map3dFocus(null);
-  if (!map) return;
-  traceById.forEach((t) => mapLayer.addLayer(t)); // all the tracks come back
-  if (allTracksBounds) map.fitBounds(allTracksBounds, { padding: [20, 20] });
+  setMapMessage("");
+  map3dFocus(null); // all the tracks come back
 }
 
 // pace and race times: chrono format (format.js)
@@ -1027,7 +1003,7 @@ function formatDuration(totalSeconds) {
 
 function recordCard(title, rec, mode) {
   if (!rec) return statCard("—", "", title);
-  const date = rec.date ? new Date(rec.date).toLocaleDateString("en-GB") : "";
+  const date = rec.date ? fmtDate(new Date(rec.date)) : "";
   let value, unit;
   if (mode === "elevation") { value = rec.elevation_m; unit = "m elev."; }
   else if (mode === "time") { value = formatHours(rec.moving_time_s / 3600); unit = ""; }
@@ -1041,25 +1017,11 @@ function recordCardHtml(value, unit, title, details) {
   return `<div class="stat-card" title="${recordAttr(details)}"><span class="stat-value">${value}</span><span class="stat-unit">${unit}</span><span class="stat-label">${title}</span></div>`;
 }
 
-// Activity type icons (same paths as the Overview filters): trail = mountain,
-// hiking = walker with a pole
-const SPORT_ICON_PATHS = {
-  run: '<circle cx="15" cy="5" r="2"/><path d="M6 11l4-3 4 2 2 3h3M11 9l-1 6-4 5M10 15l4 2 1 4"/>',
-  trail: '<path d="M3 19l6-10 4 6 2-3 6 7z"/>',
-  ride: '<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M13 6h3"/>',
-  hike: '<circle cx="12" cy="4" r="2"/><path d="M12 7l-1.5 6 3 3v5M10.5 13l-2.5 8M11.5 8.5l3.5 2.5M11 9l-3 3M17 11l1 10"/>',
-};
-
-function sportIcon(key) {
-  const paths = SPORT_ICON_PATHS[key];
-  return paths ? `<svg class="sport-ico" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>` : "";
-}
-
 function renderRecords(data) {
   const cards = Object.entries(data.bests).map(([label, b]) => {
     const short = `Best ${label.replace(/\s*\(.*\)$/, "").replace(/^Half marathon$/i, "Half")}`; // "Best Half": one line
     if (!b) return recordCardHtml("—", "", short, `Best ${label}`);
-    const date = new Date(b.date).toLocaleDateString("en-GB");
+    const date = fmtDate(new Date(b.date));
     const tag = b.exact ? "exact time" : "estimated (avg pace)";
     return recordCardHtml(formatDuration(b.moving_time_s), formatPace(b.pace_min_km), short, `Best ${label} · ${date} — ${tag}`);
   });
@@ -1074,7 +1036,7 @@ function renderRecords(data) {
     box.textContent = "No record less than a year old to project the other distances.";
   } else {
     const p = data.prediction;
-    const date = new Date(p.source_date).toLocaleDateString("en-GB");
+    const date = fmtDate(new Date(p.source_date));
     const rows = p.races.map((r) =>
       `<tr><td>${r.label}</td><td><strong>${formatDuration(r.predicted_seconds)}</strong></td><td>${formatPace(r.predicted_pace_min_km)}</td></tr>`).join("");
     box.innerHTML = `<details class="prediction-details"><summary>Projection (Riegel) from your ${p.source_label} of ${date} ` +

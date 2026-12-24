@@ -1,12 +1,14 @@
-// Overview tab: detail window of an activity (double-click in "Latest activities").
+// Overview tab: detail window of an activity ("›" or double-click in "Latest activities").
 // Same window and same lap table as the detail of a plan workout (plan_session.js:
 // psdLapsTable, psdSummary); data: GET /api/activities/{id}/detail (app/fitness/activity_detail.py).
 // Uses el() (performance.js), planDuration() (plan.js), planRunTypeTag() (plan_feedback.js),
 // formatDuration(), colorForActivity(), recentById (dashboard.js).
 
-function adFact(label, value) {
+function adFact(label, value, icon = null) {
   const box = el("div", "ad-fact");
-  box.append(el("span", "ad-fact-value", value), el("span", "ad-fact-label", label));
+  const figure = el("span", "ad-fact-value", value);
+  if (icon) figure.prepend(textIcon(icon), " "); // icons.js
+  box.append(figure, el("span", "ad-fact-label", label));
   return box;
 }
 
@@ -32,8 +34,8 @@ function adFacts(a, weather) {
   if (a.average_heartrate) facts.push(["Avg HR", `${Math.round(a.average_heartrate)} bpm`]);
   if (a.max_heartrate) facts.push(["Max HR", `${Math.round(a.max_heartrate)} bpm`]);
   if (a.average_cadence) facts.push(["Cadence", adCadence(a)]);
-  if (weather) facts.push(["Weather at start", `${weather.icon} ${Math.round(weather.temp_c)}°C`]);
-  facts.forEach(([l, v]) => grid.appendChild(adFact(l, v)));
+  if (weather) facts.push(["Weather at start", `${Math.round(weather.temp_c)}°C`, weather.icon]);
+  facts.forEach(([l, v, icon]) => grid.appendChild(adFact(l, v, icon)));
   return grid;
 }
 
@@ -97,6 +99,24 @@ function adVerticalForm(a) {
   return form;
 }
 
+// "Delete the activity": out of every computation and of the next syncs; restored in the Database tab
+function adDeleteButton(id, name, dialog) {
+  const button = el("button", "wk-secondary wk-danger ad-delete", "Delete the activity");
+  button.type = "button";
+  button.addEventListener("click", async () => {
+    if (!(await appConfirm("It no longer counts anywhere, and the next syncs leave it out. To restore it: Database › Deleted activities.",
+      { title: `Delete ${name || "the activity"}`, ok: "Delete", danger: true }))) return;
+    const res = await fetch(`/api/activities/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      appAlert("Activity not deleted.");
+      return;
+    }
+    dialog.close();
+    await refreshAllTabs(); // app.js
+  });
+  return button;
+}
+
 async function openActivityDetail(id) {
   const dialog = document.getElementById("plan-session-dialog");
   const body = document.getElementById("psd-body");
@@ -122,7 +142,7 @@ async function openActivityDetail(id) {
   col.style.setProperty("--ad-color", colorForActivity(a.type));
   const head = el("p", "ad-when");
   if (a.start_date_local) {
-    head.textContent = new Date(a.start_date_local).toLocaleString("en-GB",
+    head.textContent = fmtDate(new Date(a.start_date_local),
       { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   }
   if (a.run_type) head.appendChild(planRunTypeTag(a.run_type));
@@ -133,6 +153,7 @@ async function openActivityDetail(id) {
     row.appendChild(activityCategorySelect(a));
     col.appendChild(row);
   }
+  if (recentById.has(id) && strengthTaggable(recent)) col.appendChild(strengthTagToggle(recent)); // dashboard.js
   // D+ editable without a recorded one, indoors (no GPS track) and for an "other" session
   if (!a.elevation_m || a.indoor || a.category === "other" || a.vertical_m) col.appendChild(adVerticalForm(a));
 
@@ -144,5 +165,6 @@ async function openActivityDetail(id) {
     if (sum && a.summary.done) col.appendChild(sum);
     col.appendChild(psdLapsTable(a));
   }
+  col.appendChild(adDeleteButton(a.id, recent.name, dialog));
   body.replaceChildren(col);
 }

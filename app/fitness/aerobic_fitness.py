@@ -736,7 +736,7 @@ def _explain(anchor: _Effort, age_weeks: float, current: float | None, anchor_re
     """Explanation sentences for the interface."""
     ref_hr = round(REF_HR_PCT_MAX * hr_max)
     parts = [(f"Reference race time: {_effort_label(anchor)[0].lower()}{_effort_label(anchor)[1:]} "
-             f"on {anchor.day:%d %b %Y} (VDOT {anchor.vdot:.1f}{_flat_note(anchor)}), {round(age_weeks)} weeks ago.")]
+             f"on {anchor.day:%d/%m/%Y} (VDOT {anchor.vdot:.1f}{_flat_note(anchor)}), {round(age_weeks)} weeks ago.")]
     if ratio:
         trend = "better than " if ratio > 1.01 else "worse than " if ratio < 0.99 else "the same as "
         parts.append(f"In endurance, at {ref_hr} bpm you run at {fmt_pace_s(1000 / current)}/km versus "
@@ -753,7 +753,7 @@ def _explain(anchor: _Effort, age_weeks: float, current: float | None, anchor_re
     parts.append(f"Retained VDOT: {vdot:.1f} (marathon-oriented estimate: endurance and specific paces).")
     if speed:
         parts.append(f"Recent speed: {_effort_label(speed)[0].lower()}{_effort_label(speed)[1:]} "
-                     f"on {speed.day:%d %b} (VDOT {speed.vdot:.1f}{_flat_note(speed)}).")
+                     f"on {speed.day:%d/%m} (VDOT {speed.vdot:.1f}{_flat_note(speed)}).")
     else:
         parts.append("No fast effort in the last 8 weeks: top speed is not measured, "
                      "MAS and threshold workouts will help regain and verify it.")

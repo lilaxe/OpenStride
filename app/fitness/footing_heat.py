@@ -32,7 +32,6 @@ from app.db.models import Activity, ActivityStream
 from app.fitness.activity_types import RUN_TYPES, is_trail
 from app.fitness.aerobic_fitness import _hr_max, flat_factor, ref_speed
 from app.fitness.run_type import classify_run
-from app.weather.cache import get_or_fetch_weather
 
 HISTORY_WEEKS = 104
 MIN_DURATION_S = 20 * 60
@@ -44,7 +43,6 @@ BIN_C = 5
 BIN_MIN_RUNS = 5
 MIN_RUNS = 20
 NEUTRAL_TOLERANCE_PCT = 1.5  # difference from the best (% points) still "without effect"
-WEATHER_FETCH_MAX = 40  # easy runs without cached weather: Open-Meteo calls per request, at most
 DRIFT_SKIP_S = 5 * 60  # warm-up excluded from the drift
 DRIFT_MIN_S = 25 * 60
 
@@ -124,20 +122,24 @@ def _regression(points: list[tuple[float, float]]) -> float | None:
     return sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / den if den else None
 
 
-def _samples(db: Session, today: date, hr_max: float, fetch_weather: bool) -> tuple[list[dict], int]:
+def _hilly(a: Activity) -> bool:
+    return (a.total_elevation_gain or 0) / (a.distance_m / 1000) > MAX_CLIMB_M_PER_KM
+
+
+def without_weather(db: Session, today: date) -> list[Activity]:
+    """Easy runs whose weather was never fetched, the most recent first (see app.fitness.heat_weather)."""
+    return [a for a in reversed(_footings(db, today)) if a.weather_fetched_at is None and a.weather_temp_c is None
+            and a.start_lat is not None and a.start_lng is not None and not _hilly(a)]
+
+
+def _samples(db: Session, today: date, hr_max: float) -> tuple[list[dict], int]:
     """Easy runs with their temperature and efficiency gap to the runs of the same weeks ("residual"), and the
     number of runs left out as too hilly."""
-    samples, fetched, skipped = [], 0, 0
+    samples, skipped = [], 0
     for a in _footings(db, today):
-        if (a.total_elevation_gain or 0) / (a.distance_m / 1000) > MAX_CLIMB_M_PER_KM:
+        if _hilly(a):
             skipped += 1
             continue
-        if a.weather_temp_c is None:
-            if not fetch_weather or fetched >= WEATHER_FETCH_MAX or a.start_lat is None:
-                continue
-            fetched += 1
-            if not get_or_fetch_weather(a, db):
-                continue
         if a.weather_temp_c is None or a.average_heartrate <= HR_REST + 10:
             continue
         speed = a.distance_m / a.moving_time_s * flat_factor(a)
@@ -199,13 +201,12 @@ def _slopes(samples: list[dict], bins: list[dict], first: int, last: int) -> tup
     return warm, cold
 
 
-def footing_heat(db: Session, today: date | None = None, fetch_weather: bool = True) -> dict:
-    """Effect of temperature on easy runs, see the module docstring. `fetch_weather`:
-    False = cached weather only (no network call, e.g. level computation)."""
+def footing_heat(db: Session, today: date | None = None) -> dict:
+    """Effect of temperature on easy runs, see the module docstring. Stored weather only: never a network call."""
     hr_max = _hr_max(db)
     if not hr_max:
         return {"available": False, "reason": "Max HR unknown (can be set in the Analysis tab)."}
-    samples, skipped = _samples(db, today or date.today(), hr_max, fetch_weather)
+    samples, skipped = _samples(db, today or date.today(), hr_max)
     if len(samples) < MIN_RUNS:
         return {"available": False, "n": len(samples),
                 "reason": f"{len(samples)} usable easy runs (HR, weather, comparable fitness): {MIN_RUNS} at least."}

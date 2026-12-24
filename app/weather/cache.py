@@ -12,37 +12,43 @@ from app.weather.client import WeatherUnavailable, get_weather_at, weather_dict
 ARCHIVE_DELAY = timedelta(days=7)
 
 
-def get_or_fetch_weather(activity: Activity, db: Session) -> dict | None:
-    """Cached weather for the activity, or fetch + cache if absent.
+def weather_of(db: Session, activities: list[Activity]) -> dict[int, dict | None]:
+    """Weather of each activity (by id), the missing ones fetched and saved together: the caches are recomputed once.
 
-    The weather of a past day never changes: once fetched it is permanent.
-    `weather_fetched_at` set = "final response" (weather found, or absent for an
-    activity without coordinates / old enough), so as never to hit the API in a loop;
-    a network failure or a run too recent for the archive is not stored.
-    """
-    if activity.weather_fetched_at is not None:
-        if activity.weather_temp_c is None:
-            return None
-        return weather_dict(activity.weather_temp_c, activity.weather_precip_mm, activity.weather_wind_kmh,
-                            activity.weather_code)
+    The weather of a past day never changes: once fetched it is permanent. `weather_fetched_at` set = "final
+    response" (weather found, or none for an old enough activity), so as never to hit the API in a loop; a network
+    failure or a run too recent for the archive is not stored."""
+    missing = [a for a in activities if a.weather_fetched_at is None and a.weather_temp_c is None
+               and None not in (a.start_lat, a.start_lng, a.start_date_local)]
+    if missing:
+        fetch_missing(db, missing)
+    return {a.id: None if a.weather_temp_c is None else weather_dict(a.weather_temp_c, a.weather_precip_mm,
+                                                                     a.weather_wind_kmh, a.weather_code)
+            for a in activities}
 
-    if activity.start_lat is None or activity.start_lng is None or activity.start_date_local is None:
-        activity.weather_fetched_at = datetime.now()
-        db.commit()
-        return None
 
-    try:
-        weather = get_weather_at(activity.start_lat, activity.start_lng, activity.start_date_local)
-    except WeatherUnavailable:
-        return None
-    if weather is None and datetime.now() - activity.start_date_local < ARCHIVE_DELAY:
-        return None
+def fetch_missing(db: Session, activities: list[Activity]) -> bool:
+    """Weather of `activities` (none stored yet), saved in one commit: the caches are recomputed once. False when the
+    API stopped answering; what was received before is kept."""
+    answers, reachable = [], True
+    for a in activities:
+        try:
+            answers.append((a, get_weather_at(a.start_lat, a.start_lng, a.start_date_local)))
+        except WeatherUnavailable:
+            reachable = False
+            break
+    for a, weather in answers:
+        if weather or datetime.now() - a.start_date_local >= ARCHIVE_DELAY:
+            _store(a, weather)
+    db.commit()
+    return reachable
 
+
+def _store(activity: Activity, weather: dict | None) -> None:
+    """Final response of the archive (None: no data for this place and time)."""
     activity.weather_fetched_at = datetime.now()
     if weather:
         activity.weather_temp_c = weather["temp_c"]
         activity.weather_precip_mm = weather["precip_mm"]
         activity.weather_wind_kmh = weather["wind_kmh"]
         activity.weather_code = weather["code"]
-    db.commit()
-    return weather

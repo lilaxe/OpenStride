@@ -22,17 +22,23 @@ function appDialogEnsure() {
   const ok = document.createElement("button");
   ok.type = "submit";
   ok.value = "ok";
-  actions.append(cancel, ok);
+  const other = document.createElement("button");
+  other.type = "submit";
+  other.value = "other";
+  other.className = "wk-danger";
+  actions.append(cancel, other, ok);
   form.append(title, text, actions);
   dialog.appendChild(form);
   document.body.appendChild(dialog);
-  appDialogBox = { dialog, title, text, cancel, ok };
+  appDialogBox = { dialog, title, text, cancel, other, ok };
   return appDialogBox;
 }
 
-// Resolves true on the confirm button, false on Cancel, Escape or a click outside the window.
-function appDialogOpen(message, { title = "", ok = "OK", cancel = "Cancel", danger = false, alertOnly = false } = {}) {
+// Resolves true on the confirm button, false on Cancel, Escape or a click outside the window; `other`: label of a
+// second choice, resolves "other". One question at a time: another one (double click) is dropped, answered false.
+function appDialogOpen(message, { title = "", ok = "OK", cancel = "Cancel", other = "", danger = false, alertOnly = false } = {}) {
   const box = appDialogEnsure();
+  if (box.dialog.open) return Promise.resolve(false);
   box.title.textContent = title;
   box.title.hidden = !title;
   box.text.textContent = message;
@@ -40,9 +46,11 @@ function appDialogOpen(message, { title = "", ok = "OK", cancel = "Cancel", dang
   box.ok.classList.toggle("wk-danger", danger);
   box.cancel.textContent = cancel;
   box.cancel.hidden = alertOnly;
+  box.other.textContent = other;
+  box.other.hidden = !other;
   box.dialog.returnValue = "";
   return new Promise((resolve) => {
-    box.dialog.addEventListener("close", () => resolve(box.dialog.returnValue === "ok"), { once: true });
+    box.dialog.addEventListener("close", () => resolve(box.dialog.returnValue === "other" ? "other" : box.dialog.returnValue === "ok"), { once: true });
     box.dialog.showModal();
     box.ok.focus();
   });
@@ -56,9 +64,10 @@ function appAlert(message, options = {}) {
   return appDialogOpen(message, { ...options, alertOnly: true });
 }
 
-// click on the backdrop (outside the window): same as Cancel
+// click on the backdrop (outside the window): same as Cancel, except the second click of a double click on the button
+// that opened the window
 document.addEventListener("click", (e) => {
-  if (!appDialogBox || e.target !== appDialogBox.dialog) return;
+  if (!appDialogBox || e.target !== appDialogBox.dialog || e.detail > 1) return;
   const r = appDialogBox.dialog.getBoundingClientRect(); // the window's own padding is not outside
   const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
   if (!inside) appDialogBox.dialog.close("cancel");

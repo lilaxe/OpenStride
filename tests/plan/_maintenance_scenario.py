@@ -14,7 +14,7 @@ def _weeks(plan: dict) -> list:
 
 
 def run() -> dict:
-    from app.plan import saved, tuning, tuning_store
+    from app.plan import saved, saved_options, tuning, tuning_store
 
     db = SessionLocal()
     try:
@@ -25,13 +25,13 @@ def run() -> dict:
         out = {"created": _weeks(stored["plan"]), "volume": stored["plan"]["maintenance_volume"]}
         out["recomputed"] = _weeks(saved._candidate(db, row, TODAY)["stored"]["plan"])
         shown = saved.load_plan(db, plan_id, TODAY)
-        out["options"] = saved.options_state(json.loads(row.params_json), shown["plan"], TODAY)
+        out["options"] = saved_options.options_state(json.loads(row.params_json), shown["plan"], TODAY)
         change = {"runs": 2, "max_week_km": 20}
         out["preview"] = saved.preview_options(db, plan_id, change, TODAY)["label"]
         saved.apply_options(db, plan_id, change, today=TODAY)
         db.refresh(row)
         out["after"] = _weeks(saved.load_plan(db, plan_id, TODAY)["plan"])
-        out["options_after"] = saved.options_state(json.loads(row.params_json), json.loads(row.payload_json)["plan"], TODAY)
+        out["options_after"] = saved_options.options_state(json.loads(row.params_json), json.loads(row.payload_json)["plan"], TODAY)
         tuning_store.save(db, {tuning.TYPES_KEY: ["speed"]})
         out["tuning"] = saved.tuning_state(db, row)
         saved.apply_tuning(db, plan_id, today=TODAY)

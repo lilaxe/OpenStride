@@ -17,7 +17,7 @@ from app.api.deps import DbSession
 from app.ai.llm_settings import active_model, installed_models, is_installed, set_model
 from app.db.models import Activity
 from app.fitness import cache as fitness_cache
-from app.fitness import coach_settings, manual_races, physio_settings, race_exclusions
+from app.fitness import coach_settings, heat_weather, manual_races, physio_settings, race_exclusions
 from app.fitness.activity_types import OVERVIEW_SPORT_TYPES, KNOWN_TYPES
 from app.fitness.coach_analysis import get_coach_analysis
 from app.fitness.dashboard import get_dashboard, window_bounds
@@ -29,7 +29,8 @@ from app.fitness.records import get_records
 from app.fitness.training_status import estimate_vo2max
 from app.plan.training_week import training_week_facts
 from app.strength import journal
-from app.weather.cache import get_or_fetch_weather
+from app.weather.cache import weather_of
+from app.workouts import nutrition
 
 router = APIRouter(prefix="/api/fitness")
 
@@ -38,6 +39,12 @@ router = APIRouter(prefix="/api/fitness")
 def fitness_summary(weeks: int = 12, sport: str = "all", start: date | None = None, end: date | None = None):
     """`start` / `end`: range selected on the Overview histogram (instead of the last `weeks` weeks)."""
     return get_dashboard(weeks=weeks, sport=sport, start=start, end=end)
+
+
+@router.get("/environment")
+def fitness_environment(db: DbSession):
+    """Effect of temperature on easy runs, read again while the weather of older runs is being fetched."""
+    return {"filling": heat_weather.filling(), "environment": fitness_cache.heat_env(db, date.today())}
 
 
 @router.get("/history-weeks")
@@ -67,9 +74,11 @@ def fitness_prediction(db: DbSession):
 def _coach_analysis(db: DbSession, weeks: int) -> dict:
     """Analysis of the period, plus, in the "Training comment" mode, the current week of the saved plan
     (planned vs done, app.plan.training_week): added here, the plan package depending on fitness."""
-    coach = get_coach_analysis(weeks=weeks)
-    week = training_week_facts(db, date.today()) if coach["goal"]["mode"] == "training_comment" else None
-    return {**coach, "training_week": week}
+    def compute() -> dict:
+        coach = get_coach_analysis(weeks=weeks)
+        week = training_week_facts(db, date.today()) if coach["goal"]["mode"] == "training_comment" else None
+        return {**coach, "training_week": week}
+    return fitness_cache.same_moment(("coach", weeks, date.today()), compute)  # the tab asks for it twice at once: panels, AI text
 
 
 @router.get("/coach")
@@ -120,6 +129,7 @@ class PhysioSettings(BaseModel):
     hr_max: int | None = Field(default=None, ge=120, le=230)
     zones: list[int] | None = None  # upper bounds of Z1 to Z4 (bpm)
     vo2max_pct: float | None = Field(default=None, ge=-30, le=30)  # calibration of the estimated VO2max
+    weight_kg: float | None = Field(default=None, ge=30, le=200)
 
 
 @router.get("/physio-settings")
@@ -140,6 +150,25 @@ def put_physio_settings(body: PhysioSettings, db: DbSession):
     if (before["hr_max"], before["zones"]) != (saved["hr_max"], saved["zones"]):
         fitness_cache.invalidate()
     return saved
+
+
+class NutritionBody(BaseModel):
+    """A planned workout (`fit` steps) or a run done (distance, time, D+)."""
+    blocks: list[dict] = Field(default_factory=list, max_length=60)
+    km: float | None = Field(default=None, gt=0, le=500)
+    seconds: float | None = Field(default=None, gt=0, le=400_000)
+    gain_m: float = Field(default=0, ge=0, le=40_000)
+
+
+@router.post("/nutrition")
+def nutrition_estimate(body: NutritionBody, db: DbSession):
+    """Energy and carbohydrate of a run at the current level; None without a level or a duration."""
+    level, weight = current_level(db), physio_settings.get(db)["weight_kg"]
+    try:
+        found = nutrition.estimate(level["vdot"], weight, body.blocks, body.km, body.seconds, body.gain_m) if level else None
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(400, "unreadable steps") from None
+    return {"weight_kg": weight, "estimate": found}
 
 
 @router.get("/detected-races")
@@ -247,6 +276,7 @@ def fitness_recent(db: DbSession, weeks: int = 12, sport: str = "all", start: da
         query = query.filter(or_(Activity.type.is_(None), Activity.type.notin_(KNOWN_TYPES)))
     rows = query.order_by(Activity.start_date_local.desc()).all()
     strength = journal.tagged_activity_ids(db, [a.id for a in rows])
+    weather = weather_of(db, rows)
     activities = [
         {
             "id": a.id,
@@ -254,7 +284,7 @@ def fitness_recent(db: DbSession, weeks: int = 12, sport: str = "all", start: da
             "type": a.type,
             "start_date_local": a.start_date_local.isoformat() if a.start_date_local else None,
             "distance_km": round((a.distance_m or 0) / 1000, 2),
-            "moving_time_min": round((a.moving_time_s or 0) / 60, 1),
+            "moving_time_s": round(a.moving_time_s or 0),
             "elevation_m": round(a.total_elevation_gain or 0),
             "elevation_loss_m": round(a.elevation_loss_m) if a.elevation_loss_m is not None else None,
             "elevation_loss_source": a.elevation_loss_source,
@@ -262,7 +292,7 @@ def fitness_recent(db: DbSession, weeks: int = 12, sport: str = "all", start: da
             "start_lat": a.start_lat,
             "start_lng": a.start_lng,
             "summary_polyline": a.summary_polyline or None,  # "" = FIT read, no GPS
-            "weather": get_or_fetch_weather(a, db),
+            "weather": weather[a.id],
             "strength": a.id in strength,  # tagged as strength (Strength log, plan)
         }
         for a in rows

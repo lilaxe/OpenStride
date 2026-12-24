@@ -16,7 +16,7 @@ function isoDate(y, m, d) {
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
+  if (text !== undefined) node.textContent = typeof text === "string" ? together(text) : text; // format.js
   return node;
 }
 
@@ -65,10 +65,12 @@ function racePriority(e) {
 }
 
 function raceDate(e) {
-  return new Date(`${e.event_date}T00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  return fmtDate(new Date(`${e.event_date}T00:00`)); // dd/mm/yyyy
 }
 
 function raceWhen(e) {
+  if (e.status === "dns") return e.days_left < 0 ? "not started" : "cancelled";
+  if (e.status === "dnf") return "not finished";
   if (e.days_left < 0) return e.status === "done" ? "done" : "past";
   return e.days_left === 0 ? "today" : e.days_left === 1 ? "tomorrow" : `in ${e.days_left} days`;
 }
@@ -88,8 +90,8 @@ function raceEstimate(e) {
     : "Estimated time: today's level over this distance, as the prediction of the Analysis tab";
   box.title += `. Range: ${fmt(est.low_s)} – ${fmt(est.high_s)}`;
   const cutoff = { comfortable: "cut-off comfortable", tight: "cut-off tight", at_risk: "cut-off at risk" }[est.cutoff_level];
-  if (cutoff) box.append(el("span", `race-line race-cutoff-${est.cutoff_level}`, cutoff));
-  box.append(el("strong", null, fmt(est.mid_s)));
+  box.append(el("span", "race-line", "Estimated time"), el("strong", null, fmt(est.mid_s)));
+  if (cutoff) box.append(el("span", `race-line race-cutoff race-cutoff-${est.cutoff_level}`, cutoff));
   return box;
 }
 
@@ -122,8 +124,35 @@ function renderEvents() {
   }
 }
 
-function raceButton(className, text, title, onClick) {
-  const b = el("button", `wk-secondary ${className}`, text);
+// Race deleted or cancelled: when a saved plan prepares it, asks whether to keep that plan, then runs `change`. A deletion
+// is always confirmed: the race was typed by hand. False: nothing changed.
+async function raceWithPlans(e, verb, change) {
+  const res = await fetch("/api/plan/saved");
+  const plans = (res.ok ? await res.json() : []).filter((p) => p.params.event_id === e.id);
+  let answer = true;
+  if (plans.length) {
+    const [it, many] = plans.length > 1 ? ["them", "s"] : ["it", ""];
+    answer = await appConfirm(`This race has ${plans.length > 1 ? `${plans.length} saved plans` : "a saved plan"}. Keep ${it}, with the date of the race, or delete ${it}?`,
+      { title: `${verb} ${e.name}`, ok: `Keep the plan${many}`, other: `Delete the plan${many}` });
+  } else if (verb === "Delete") {
+    answer = await appConfirm("It leaves the Calendar for good, with its course.", { title: `Delete ${e.name}`, ok: "Delete", danger: true });
+  }
+  if (!answer) return false;
+  const res2 = await change();
+  if (answer !== "other" || (res2 && !res2.ok)) return res2 || true;
+  for (const p of plans) {
+    await fetch(`/api/plan/saved/${p.id}`, { method: "DELETE" });
+    if (planSavedId() === String(p.id)) planSetSavedId(""); // plan.js
+  }
+  planSavedListLoaded = false; // read again when the Plan tab opens
+  return res2 || true;
+}
+
+const raceDelete = (e) => raceWithPlans(e, "Delete", () => fetch(`/api/goals/events/${e.id}`, { method: "DELETE" }));
+
+function raceButton(className, content, title, onClick) { // content: text or icon
+  const b = el("button", `wk-secondary ${className}`);
+  b.append(content);
   b.type = "button";
   b.title = title;
   b.setAttribute("aria-label", title);
@@ -133,7 +162,7 @@ function raceButton(className, text, title, onClick) {
 
 // One race: icon of its kind, name and date, figures, estimated time; a click opens its page (race_course.js)
 function eventItem(e) {
-  const li = el("li", "race-row" + (e.days_left < 0 ? " past" : ""));
+  const li = el("li", "race-row" + (e.days_left < 0 || e.status === "dns" ? " past" : ""));
   const figures = [];
   if (e.distance_km) figures.push(fmtKm(e.distance_km));
   if (e.elevation_gain_m != null) figures.push(`${fmtElevation(e.elevation_gain_m)} D+`);
@@ -152,10 +181,10 @@ function eventItem(e) {
 
   const actions = el("div", "race-actions");
   actions.append(
-    raceButton("race-map-btn", e.has_course ? "Course" : "+ Course", e.has_course ? "See the course on the map" : "Add a course file (.gpx...)", () => racePageOpen(e)),
-    raceButton("event-edit", "✎", "Edit", () => eventFormFill(e)),
-    raceButton("event-del", "×", "Delete", async () => {
-      await fetch(`/api/goals/events/${e.id}`, { method: "DELETE" });
+    raceButton("race-map-btn", e.has_course ? "Course" : "+ GPX", e.has_course ? "See the course on the map" : "Add a course file (.gpx...)", () => racePageOpen(e)),
+    raceButton("event-edit", signIcon("pencil"), "Edit", () => eventFormFill(e)),
+    raceButton("event-del", signIcon("close"), "Delete", async () => {
+      if (!(await raceDelete(e))) return;
       if (eventEditId === e.id) eventFormReset();
       markCoachStale();
       await loadGoals();
@@ -188,6 +217,11 @@ function eventFormFill(e) {
   eventField("loss").value = e.elevation_loss_m ?? "";
   eventField("cutoff").value = e.cutoff_h ?? "";
   eventField("finish").checked = e.target_kind === "finish";
+  const gone = e.days_left < 0;
+  eventField("status").replaceChildren(...[["planned", gone ? "Run" : "Planned"], ["dns", gone ? "Not started" : "Cancelled"],
+    ...(e.days_left <= 0 ? [["dnf", "Not finished"]] : [])].map(([v, t]) => new Option(t, v)));
+  eventField("status").value = ["dns", "dnf"].includes(e.status) ? e.status : "planned";
+  eventField("status-box").hidden = false;
   eventField("submit").textContent = "Save";
   eventField("fold-title").textContent = `Edit ${e.name}`;
   eventField("cancel").hidden = false;
@@ -207,6 +241,7 @@ function eventFormReset() {
   eventCourseNote("");
   eventField("cancel").hidden = true;
   eventField("error").hidden = true;
+  eventField("status-box").hidden = true;
 }
 
 function eventCourseNote(text) {
@@ -322,7 +357,7 @@ function renderCalendarYear(data) {
       const iso = isoDate(calYear, m, d);
       const info = data.days[iso];
       const cell = el("span", "cal-mini-day" + (iso === todayIso ? " today" : ""));
-      const tip = [new Date(iso + "T00:00").toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "2-digit" })];
+      const tip = [fmtDate(new Date(iso + "T00:00"), { weekday: "short", day: "2-digit", month: "2-digit" })];
       if (info) {
         const sports = Object.entries(info.km).filter(([sport]) => calShown(sport)).sort((a, b) => b[1] - a[1]);
         if (sports.length) {
@@ -349,7 +384,7 @@ function renderCalendarYear(data) {
 }
 
 function renderCalendar(data) {
-  document.getElementById("cal-title").textContent = new Date(calYear, calMonth - 1, 1).toLocaleDateString("en-GB", {
+  document.getElementById("cal-title").textContent = fmtDate(new Date(calYear, calMonth - 1, 1), {
     month: "long",
     year: "numeric",
   });
@@ -357,7 +392,7 @@ function renderCalendar(data) {
   const byDay = {};
   const add = (date, item) => (byDay[date] = byDay[date] || []).push(item);
   data.activities.filter((a) => calShown(a.sport)).forEach((a) => add(a.date, { kind: a.sport, label: String(a.distance_km), unit: " km", title: `${CAL_SPORT_LABEL[a.sport]} — ${a.name} (${fmtKm(a.distance_km)}, ${fmtDuration(a.moving_time_min * 60)})` }));
-  data.events.filter(() => calShown("event")).forEach((e) => add(e.event_date, { kind: "event", label: e.name, title: `Race — ${e.name}` }));
+  data.events.filter(() => calShown("event")).forEach((e) => add(e.event_date, { kind: e.status === "dns" ? "event cal-event-off" : "event", label: e.name, title: `Race — ${e.name}${e.status === "dns" || e.status === "dnf" ? ` (${raceWhen(e)})` : ""}` }));
 
   const grid = document.getElementById("cal-grid");
   grid.className = "cal-grid";
@@ -425,11 +460,16 @@ document.getElementById("event-form").addEventListener("submit", async (e) => {
     // target time: set in the plan (New plan › Race), not on the race
   };
   const editing = eventEditId != null;
-  const res = await fetch(editing ? `/api/goals/events/${eventEditId}` : "/api/goals/events", {
+  const race = editing && goalsState.events.find((x) => x.id === eventEditId);
+  if (editing) body.status = eventField("status").value;
+  const send = () => fetch(editing ? `/api/goals/events/${eventEditId}` : "/api/goals/events", {
     method: editing ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  const cancelled = race && race.days_left >= 0 && body.status === "dns" && race.status !== "dns";
+  const res = await (cancelled ? raceWithPlans(race, "Cancel", send) : send());
+  if (!res) return;
   if (!res.ok) {
     // validation message of the server (priority missing, trail without D+...)
     const detail = (await res.json().catch(() => ({}))).detail;

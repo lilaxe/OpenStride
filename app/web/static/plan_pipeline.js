@@ -2,7 +2,7 @@
 //   - the horizontal flowchart of the 7 stages (Macro phases → Week budget → Week training needs → Workout
 //     structure selection → Workout dosing → Assembly → Plan check; the same for road and trail, `trail` = what
 //     trail adds, green row) and the Updates loop. A stage opens its block in the page (index.html, #pp-stage-N),
-//     which holds the text; `in` / `out` also feed the Plan tab panel (plan_explain.js);
+//     which holds the text; `in` / `out`: its tooltip;
 //   - the Glossary (single place where every term of the Help › Plan is defined), the dosing table and the
 //     load index B (slots of the stage 5 block), the limits;
 //   - the term links: the first use of a defined term in each stage block is underlined and links to its
@@ -16,13 +16,13 @@ const PLAN_PIPELINE_STAGES = [
     name: "Macro phases", sub: "phases, volume",
     in: ["recent volume, capacity", "race date, target time", "runs / wk"],
     out: ["phase per week", "recovery weeks", "km / wk trajectory"],
-    trail: ["hours, not km", "length by ITRA category", "weekly D+ ramp"],
+    trail: ["km-effort: km + D+ / 100", "length by ITRA category", "weekly D+ ramp"],
   },
   {
     name: "Week budget", sub: "capacity, budgets", back: "capacity of a week bounds the volume trajectory (stage 1)",
     in: ["week km, phase", "runs, qualities / wk", "longest run"],
     out: ["long run km", "quality slots + budget", "easy-run envelope"],
-    trail: ["long effort in time", "back-to-back weekends", "D+ / D− per week"],
+    trail: ["long run in km-effort", "back-to-back weekends", "D+ / D− per week"],
   },
   {
     name: "Week training needs", sub: "domain + dose per slot",
@@ -169,7 +169,7 @@ const PLAN_PIPELINE_GLOSSARY = [
   ["Threshold blocks", "Long-run format with blocks of about 2 km at threshold, 500 m jogged in between; occasional, never for beginners.", ["threshold blocks"]],
   ["Goal-pace blocks", "Long-run format with short blocks at the goal race pace in the second half (5 km about 0.5 km, 10 km about 1 km, half about 2 km).", ["goal-pace blocks"]],
   ["A / B / C race (priority)", "Role of a race in the season: A = main goal (full peak and taper), B = secondary (mini-taper, no full peak), C = run as a workout at controlled effort, no taper. Asked for every race in Races.", []],
-  ["Back-to-back (weekend)", "Trail long-effort format: a long run, then a second long day the next day at 60 % of its duration (e.g. 5 h + 3 h), on tired legs; in the last big weeks of the specific block. Not the same as hard days on consecutive days (flagged by the layout).", []],
+  ["Back-to-back (weekend)", "Two long runs on consecutive days, the second at 60 % of the first (e.g. 5 h + 3 h), on tired legs. Trail plans, last big weeks of the specific block.", []],
   ["Big descent", "Week with one outing carrying at least half of the race D- (long run or downhill session): a primer 10-12 weeks before the race, then every 3 weeks, none in the last 14 days (21 for XL-XXL).", ["big descent", "big-descent"]],
   ["Coverage (vertical)", "D+ the sessions place with the means of their days (terrain profile) divided by the D+ the race asks for, per week and per block. Below 80 % in the specific block: substitutes are listed.", ["vertical coverage"]],
   ["D+ / D-", "Elevation gain / loss in metres (dénivelé positif / négatif). D+ drives the climbing work; D- is the load of the eccentric work of descents.", ["D\\+", "D-(?![n\\d])"]],
@@ -178,11 +178,11 @@ const PLAN_PIPELINE_GLOSSARY = [
   ["Governing goal", "Goal (race profile) that rules a week of the season: its phase, volume, workouts and taper; the next A race ahead of the week.", ["governing goal"]],
   ["Interruption", "Declared break without running (injury, illness, other): the runs become cross-training of the tolerated activities, the return follows a ramp, the goal is reviewed (keep, finish, shorter course or later race).", []],
   ["ITRA category", "Class of a trail race by km-effort: XXS < 25, XS 25-44, S 45-74, M 75-114, L 115-154, XL 155-209, XXL 210 and more. Sets the volume, the long efforts and the taper of the plan.", ["ITRA"]],
-  ["km-effort", "ITRA measure of a trail race or outing: km + D+ (m) / 100; D- is ignored. 70 km with 4,700 m D+ = 117 km-effort (category L).", ["km-effort", "effort-km"]],
+  ["km-effort", "ITRA measure of a trail race or outing: km + D+ (m) / 100; D- is ignored. 70 km with 4,700 m D+ = 117 km-effort (category L). Unit of the volume of a trail plan.", ["km-effort", "effort-km"]],
   ["Macrocycle", "Preparation from base to taper for one A race: 20 weeks (30 for trail XL-XXL). A later A race closer than that shares the specific block (double peak).", ["macrocycle"]],
   ["Mini-taper", "Taper of a B race: the week at about 70 % of the load level, nothing hard in the 48 h before, no long run; easy days after.", ["mini-taper"]],
   ["Muscular endurance", "Trail strength session (\"Trail muscular endurance and eccentric\": step-ups, slow step-downs, eccentric squats, wall sit) and long-climb stimulus on a short hill; trains climbing and braking strength under fatigue.", []],
-  ["Climbing circuit", "Strength workout of a trail week that places less than 80 % of its D+: split squats or split jumps, squats, step-ups, lunges, 4 to 8 sets of 10. Its climbing work (reps × rise × load, about 90-230 m) is not counted in the D+ of the week.", []],
+  ["Climbing circuit", "Strength workout of a trail week that places less than 80 % of its D+. Three versions in turn: climb, descent, mixed. Body weight only, sized by the D+ missing.", []],
   ["Power hike", "Fast hiking on a steep grade (12-15 %, treadmill or mountain) at HR zone 2-3, poles if the race uses them; most of the climbing time of a long race is walked.", ["power hike", "power hikes"]],
   ["Return ramp", "Volume of the weeks after an interruption: 75 % after a break of a week or less, then 65, 55 and 50 %, climbing back over 2 to 6 weeks.", ["return ramp"]],
   ["Season", "The planned races of the next 12 months, up to the last A race; the plans are built around its A races, with their B and C races placed in them.", []],
@@ -292,12 +292,13 @@ function planPipelineGoto(id) {
   target.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function planPipelineNode(stage, i) {
+function planPipelineNode(stage, i, open) {
   const node = el("a", "pp-node");
   const id = stage.id || `pp-stage-${i + 1}`;
   node.href = `#${id}`;
   node.append(el("span", "pp-num", stage.num || String(i + 1)), el("strong", null, stage.name), el("small", null, stage.sub));
-  node.addEventListener("click", (e) => { e.preventDefault(); planPipelineGoto(id); });
+  node.addEventListener("click", (e) => { e.preventDefault(); open(id); });
+  if (stage.in) node.title = `In: ${stage.in.join(" · ")}\nOut: ${stage.out.join(" · ")}`;
   if (stage.back) {
     const back = el("span", "pp-back", "↰ 1");
     back.title = stage.back;
@@ -306,37 +307,24 @@ function planPipelineNode(stage, i) {
   return node;
 }
 
-// Inputs / outputs of a stage: what it receives (mostly the previous stage's output) and what it hands on.
-// Shared with the "How is this plan computed?" panel of the Plan tab (plan_explain.js).
-function planPipelineIo(stage, className = "pp-io") {
-  const box = el("div", className);
-  [["in", stage.in], ["out", stage.out]].forEach(([key, items]) => {
-    const row = el("div", `pp-io-row pp-io-${key}`);
-    const list = el("span", "pp-io-items");
-    items.forEach((t) => list.appendChild(el("span", null, t)));
-    row.append(el("b", null, key), list);
-    box.appendChild(row);
-  });
-  return box;
-}
-
 // Builds the flowchart into `container`: the 7 stages, what a trail plan adds to each (green), the Updates loop.
-// The data, assumptions and sources of a stage are in its block (index.html), not on the chart.
-function planRenderPipeline(container) {
+// The data, assumptions and sources of a stage are in its block (index.html), not on the chart. Also in the Plan tab
+// (plan_explain.js): `trail` false for a road plan, `open` shows a stage.
+function planRenderPipeline(container, { trail: withTrail = true, open = planPipelineGoto } = {}) {
   if (!container) return;
   container.replaceChildren();
-  const scroll = el("div", "pp-scroll");
   const chart = el("div", "pp-chart");
   PLAN_PIPELINE_STAGES.forEach((s, i) => {
     const col = 1 + i * 2;
     const place = (node, row) => { node.style.gridColumn = String(col); node.style.gridRow = String(row); chart.appendChild(node); };
-    place(planPipelineNode(s, i), 1);
+    place(planPipelineNode(s, i, open), 1);
     if (i < PLAN_PIPELINE_STAGES.length - 1) {
       const arrow = el("span", "pp-arrow", "→");
       arrow.style.gridColumn = String(col + 1);
       arrow.style.gridRow = "1";
       chart.appendChild(arrow);
     }
+    if (!withTrail) return;
     const trail = el("div", "pp-cell");
     trail.dataset.family = "trail";
     s.trail.forEach((t) => trail.appendChild(el("span", "pp-chip pp-trail", t)));
@@ -345,7 +333,7 @@ function planRenderPipeline(container) {
   const arrow = el("div", "pp-return");
   arrow.style.setProperty("--a", "1");
   arrow.style.setProperty("--b", "6");
-  arrow.appendChild(planPipelineNode(PLAN_PIPELINE_UPDATES, 7));
+  arrow.appendChild(planPipelineNode(PLAN_PIPELINE_UPDATES, 7, open));
   chart.appendChild(arrow);
   const loops = el("div", "pp-loops");
   loops.appendChild(el("strong", null, "↺ Feedback"));
@@ -355,8 +343,7 @@ function planRenderPipeline(container) {
     loops.appendChild(item);
   });
   chart.appendChild(loops);
-  scroll.appendChild(chart);
-  container.appendChild(scroll);
+  container.appendChild(chart);
 }
 
 // Glossary: top-level Help section (table Term | Meaning), built on first use like the pipeline

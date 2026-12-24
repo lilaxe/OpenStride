@@ -16,8 +16,10 @@ for these goals (the marathon summary is unchanged).
 """
 
 from app.goals.modes import phase_label
+from app.plan import effort as ef
 from app.plan.intensity import plan_intensity
 from app.plan.road_goals import road_goal
+from app.plan.trail_goals import is_trail_goal
 
 MP_TARGET_KM, MP_MAX_KM = 45, 130
 MP_PEAK_RATIO = (0.5, 1.4)  # Pfitzinger 18/55 0,51 ; Hansons 1,32-1,41
@@ -26,22 +28,10 @@ MP_WINDOW_WEEKS = 10
 CORE_WEEKS = 8  # "core" of the prep: last load weeks before the taper
 
 
-def plan_meta(plan: dict) -> dict:
-    """Summary of the plan weeks (past weeks included for a saved plan)."""
-    every = plan["weeks"]
-    # season plan (app.plan.chain): the figures are those of the preparation of the race asked for
-    season = plan.get("season_plan")
-    weeks = [w for w in every if not season or w.get("part") == season["main"]] or every
-    sessions = [(w, s) for w in weeks for d in w["days"] for s in d["sessions"]]
-    mp_total = sum(s.get("mp_km", 0) for _, s in sessions)
-    mp_last = sum(s.get("mp_km", 0) for w, s in sessions
-                  if w.get("weeks_to_race") is not None and w["weeks_to_race"] < MP_WINDOW_WEEKS)
-    longs = [s.get("total_km", 0) for _, s in sessions if s["kind"] == "L"]
-    loading = [w["target_km"] for w in weeks if w["phase"] not in ("taper",) and not w.get("recovery_week")]
-    core = loading[-CORE_WEEKS:]
-
+def _phase_spans(weeks: list[dict]) -> list[dict]:
+    """Phases of the plan with their first and last week."""
     phases: list[dict] = []
-    for w in every:
+    for w in weeks:
         if phases and phases[-1]["phase"] == w["phase"]:
             phases[-1]["to_week"] = w["index"]
         else:
@@ -49,25 +39,47 @@ def plan_meta(plan: dict) -> dict:
                            "from_week": w["index"], "to_week": w["index"]})
     for p in phases:
         p["weeks"] = p["to_week"] - p["from_week"] + 1
+    return phases
 
-    marathon = plan.get("goal") == "marathon" and not plan.get("maintenance")
-    trajectory = plan.get("trajectory") or {}
-    meta = {
-        "peak_km": max((w["target_km"] for w in weeks), default=0),
+
+def _volume_meta(plan: dict, weeks: list[dict], dated: list[tuple]) -> dict:
+    """Highest and usual weekly volume, km at marathon pace."""
+    core = [w["target_km"] for w in weeks if w["phase"] != "taper" and not w.get("recovery_week")][-CORE_WEEKS:]
+    peak = max((w["target_km"] for w in weeks), default=0)
+    mp_last = round(sum(s.get("mp_km", 0) for w, _, s in dated
+                        if w.get("weeks_to_race") is not None and w["weeks_to_race"] < MP_WINDOW_WEEKS))
+    return {
+        "peak_km": peak,
         "core_km": round(sum(core) / len(core)) if core else None,
-        "mp_km_total": round(mp_total),
-        "mp_km_last10w": round(mp_last),
-        **_mp_meta(round(mp_last), max((w["target_km"] for w in weeks), default=0), marathon),
-        "longest_long_run_km": round(max(longs, default=0), 1),
+        "mp_km_total": round(sum(s.get("mp_km", 0) for _, _, s in dated)),
+        "mp_km_last10w": mp_last,
+        **_mp_meta(mp_last, peak, plan.get("goal") == "marathon" and not plan.get("maintenance")),
+    }
+
+
+def plan_meta(plan: dict) -> dict:
+    """Summary of the plan weeks (past weeks included for a saved plan)."""
+    every = plan["weeks"]
+    # season plan (app.plan.chain): the figures are those of the preparation of the race asked for
+    season = plan.get("season_plan")
+    weeks = [w for w in every if not season or w.get("part") == season["main"]] or every
+    dated = [(w, d, s) for w in weeks for d in w["days"] for s in d["sessions"]]
+    longs = [s for _, _, s in dated if s["kind"] == "L"]
+    # These are inputs from generation. Rebuilding the summary cannot recover them from workouts.
+    meta = {
+        **{k: v for k, v in (plan.get("meta") or {}).items() if k in ("terrain", "recent_gain_per_km")},
+        **_volume_meta(plan, weeks, dated),
+        "longest_long_run_km": round(max((s.get("total_km", 0) for s in longs), default=0), 1),
         "taper_weeks": sum(1 for w in weeks if w["phase"] == "taper"),
-        "phases": phases,
-        "test_races": [
-            {"week": w["index"], "date": d["date"], "name": s["name"]}
-            for w in weeks for d in w["days"] for s in d["sessions"] if s["kind"] == "T"
-        ],
-        "adjustments": trajectory.get("adjustments", []),
+        "phases": _phase_spans(every),
+        "test_races": [{"week": w["index"], "date": d["date"], "name": s["name"]} for w, d, s in dated if s["kind"] == "T"],
+        "adjustments": (plan.get("trajectory") or {}).get("adjustments", []),
         "intensity": plan_intensity(plan),
     }
+    if is_trail_goal(plan.get("goal") or ""):  # peak_km and core_km are in km-effort, like the targets of the weeks
+        longest = max(longs, key=ef.session_effort, default={})
+        meta.update(volume_unit="km-effort", longest_effort_km=round(ef.session_effort(longest), 1),
+                    longest_effort_run={"km": longest.get("total_km"), "gain_m": longest.get("gain_m")})
     road = None if plan.get("maintenance") else road_goal(plan.get("goal"))
     if road:
         meta.update(_race_pace_meta(plan, road))

@@ -9,7 +9,8 @@
 //           green = run / endurance, blue = ride / marathon pace, violet = hike, amber = threshold,
 //           red = MAS / alerts, teal = secondary. Amber and red stay warm everywhere (alert colours).
 //           Run / ride / hike take three distinct lightnesses in each set, so that they stay readable
-//           side by side in a stack, including with deuteranopia.
+//           side by side in a stack, including with deuteranopia. Distances and contrasts checked by
+//           tests/ui/test_palettes.py: run it after changing a colour.
 //
 // To try a colour: change it here and reload. The variables derived from these ones (borders, veils,
 // input fields...) are computed in style.css from --ink-rgb, --accent-rgb... and follow.
@@ -55,12 +56,12 @@ const MODES = {
       "--popover-solid": "#ffffff",
       "--option-bg": "#ffffff",
       "--backdrop": "rgba(40, 41, 44, 0.25)",
-      "--map-filter": "grayscale(0.65) brightness(1.04) contrast(0.9)",
       "--texture": paperGrain(0.2, 0.2, 0.21),
       "--texture-opacity": "0.3",
+      "--pattern-ink": "rgba(var(--ink-rgb), calc(0.12 * var(--pattern-k)))", // drawing of the background (BACKGROUNDS)
       "--sidebar-bg": "rgba(240, 240, 241, 0.72)",
       "--sidebar-bg-narrow": "rgba(246, 246, 247, 0.95)",
-      "--data-text-mix": "55%",
+      "--data-text-mix": "50%",
     },
     chart: { text: "#626366", grid: "rgba(44, 45, 48, 0.09)", surface: "#fcfcfc", white: "#38393b", grey: "#a0a1a4",
       slate: "#cfd0d2", tooltipBg: "#ffffff", tooltipBorder: "rgba(44, 45, 48, 0.18)", tooltipText: "#2a2b2d" },
@@ -96,12 +97,12 @@ const MODES = {
       "--popover-solid": "#2f3032",
       "--option-bg": "#2c2d2f",
       "--backdrop": "rgba(0, 0, 0, 0.5)",
-      "--map-filter": "invert(1) hue-rotate(180deg) grayscale(0.6) brightness(0.88) contrast(0.9)",
       "--texture": paperGrain(1, 1, 1),
       "--texture-opacity": "0.05",
+      "--pattern-ink": "rgba(var(--ink-rgb), calc(0.06 * var(--pattern-k)))",
       "--sidebar-bg": "rgba(28, 29, 31, 0.78)",
       "--sidebar-bg-narrow": "rgba(30, 31, 33, 0.96)",
-      "--data-text-mix": "100%",
+      "--data-text-mix": "70%",
     },
     chart: { text: "#b1b3b6", grid: "rgba(255, 255, 255, 0.07)", surface: "#2b2c2e", white: "#ecedee", grey: "#8b8d91",
       slate: "#4d4f53", tooltipBg: "#2f3032", tooltipBorder: "rgba(255, 255, 255, 0.16)", tooltipText: "#ecedee" },
@@ -135,12 +136,12 @@ const MODES = {
       "--popover-solid": "#101613", // info bubbles
       "--option-bg": "#121316", // native option list
       "--backdrop": "rgba(0, 0, 0, 0.55)", // behind a modal window
-      "--map-filter": "invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9)", // light OSM tiles darkened
-      "--texture": 'url("/static/topo.svg") top center / 100% auto repeat-y',
-      "--texture-opacity": "0.06",
+      "--texture": "none",
+      "--texture-opacity": "1",
+      "--pattern-ink": "rgba(var(--accent-rgb), calc(0.1 * var(--pattern-k)))",
       "--sidebar-bg": "rgba(10, 14, 12, 0.72)",
       "--sidebar-bg-narrow": "rgba(12, 16, 14, 0.88)",
-      "--data-text-mix": "100%", // share of a data colour when it colours a text (the rest: the ink)
+      "--data-text-mix": "90%", // share of a data colour when it colours a text (the rest: the ink)
     },
     chart: { text: "#a3aba6", grid: "rgba(255, 255, 255, 0.06)", surface: "#141a17", white: "#f2f5f1", grey: "#7d8681",
       slate: "#4b544f", tooltipBg: "#0e1311", tooltipBorder: "rgba(255, 255, 255, 0.16)", tooltipText: "#f2f5f1" },
@@ -152,42 +153,75 @@ const MODES = {
 const SETS = {
   "forest": { mode: "paper", label: "Forest", hint: "earthy greens, from sage to pine",
     accent: "#3e5f42", hover: "#334f37", onAccent: "#ffffff",
-    green: "#5a8a5c", blue: "#2f4a40", violet: "#a6b38c", amber: "#c99350", red: "#b8584f", teal: "#7d9f8f" },
+    green: "#547f60", blue: "#2c473c", violet: "#a1b795", amber: "#d18d47", red: "#c14c34", teal: "#6f9d91" },
   "sand": { mode: "paper", label: "Sand", hint: "cinnamon, latte and toasted brown",
     accent: "#7c573a", hover: "#674830", onAccent: "#ffffff",
-    green: "#9c6a47", blue: "#dfb893", violet: "#5e4330", amber: "#d08a3a", red: "#b5524a", teal: "#b08a6d" },
+    green: "#896d4f", blue: "#ccad95", violet: "#5a2d19", amber: "#d4790d", red: "#a12a31", teal: "#ac8b6d" },
   "dusk": { mode: "paper", label: "Dusk", hint: "night blue, slate and peach",
     accent: "#2b4b5c", hover: "#223d4b", onAccent: "#ffffff",
-    green: "#3d6377", blue: "#a9b4c2", violet: "#eeaa78", amber: "#e0a060", red: "#c4604f", teal: "#6f8ea3" },
+    green: "#326580", blue: "#8b98af", violet: "#f99c6b", amber: "#ca8300", red: "#a85753", teal: "#56839f" },
   "sky": { mode: "paper", label: "Sky", hint: "sky blue, cobalt and navy",
     accent: "#266ca9", hover: "#0f2573", onAccent: "#ffffff",
-    green: "#266ca9", blue: "#0f2573", violet: "#ade1fb", amber: "#dda15e", red: "#c4604f", teal: "#6fa3cf" },
+    green: "#106dc0", blue: "#0c247e", violet: "#91b7d4", amber: "#d49750", red: "#bf5a4e", teal: "#6196cd" },
   // Dark paper: the same four colour sets as Light paper, lightened to read on the dark paper
   "forest-night": { mode: "night", label: "Forest", hint: "earthy greens, from sage to pine",
     accent: "#8fbf93", hover: "#a8d0ab", onAccent: "#10200f",
-    green: "#7fb283", blue: "#4f7a66", violet: "#cfdcb4", amber: "#e0b268", red: "#e07a70", teal: "#9cc4b2" },
+    green: "#79ae5d", blue: "#5c7c71", violet: "#c8e0b6", amber: "#ecb83d", red: "#f68e8f", teal: "#89c4b4" },
   "sand-night": { mode: "night", label: "Sand", hint: "cinnamon, latte and toasted brown",
     accent: "#d4a77c", hover: "#e2bd98", onAccent: "#2a1a0c",
-    green: "#c48a5e", blue: "#ecd0b0", violet: "#8a6648", amber: "#e0a050", red: "#d9776c", teal: "#c9a68a" },
+    green: "#d58803", blue: "#fdeed4", violet: "#8c6f60", amber: "#eeb887", red: "#ff6f74", teal: "#bda68e" },
   "dusk-night": { mode: "night", label: "Dusk", hint: "night blue, slate and peach",
     accent: "#8fb3c9", hover: "#a9c6d8", onAccent: "#0d1b24",
-    green: "#6f9bb3", blue: "#c4cdd8", violet: "#e8975f", amber: "#e8b070", red: "#de7a68", teal: "#8fb0c4" },
+    green: "#5a92ae", blue: "#c6d5eb", violet: "#fa8735", amber: "#f1be77", red: "#b97065", teal: "#79b6ce" },
   "sky-night": { mode: "night", label: "Sky", hint: "sky blue, cobalt and navy",
     accent: "#5fa8e0", hover: "#8cc2ec", onAccent: "#04152b",
-    green: "#4d95d1", blue: "#2f74d0", violet: "#bfe9ff", amber: "#e8b070", red: "#de7a68", teal: "#7fb8e0" },
+    green: "#6aa1ce", blue: "#1f70ec", violet: "#bbeafa", amber: "#e1b57e", red: "#cd7566", teal: "#89c0e8" },
   "forest-dark": { mode: "dark", label: "Jungle", hint: "mint to deep green",
     accent: "#7fdcb0", hover: "#a3e8c6", onAccent: "#06170f", glow: "rgba(110, 200, 160, 0.07)",
-    green: "#7fdcb0", blue: "#3fa37e", violet: "#d4f5e4", amber: "#f0b35a", red: "#ff6b6b", teal: "#5cc0b8" },
+    green: "#61e1aa", blue: "#46a485", violet: "#dff6e6", amber: "#f1ae59", red: "#f76671", teal: "#26c6c6" },
   "warm": { mode: "dark", label: "Warm", hint: "honey, orange and red",
     accent: "#f2b33d", hover: "#f6c66a", onAccent: "#1f1203", glow: "rgba(240, 160, 60, 0.07)",
-    green: "#f6c344", blue: "#e5852e", violet: "#fde6b0", amber: "#d9642a", red: "#ff3b30", teal: "#f3d27a" },
+    green: "#eac917", blue: "#ef8a4b", violet: "#fef2c6", amber: "#b26954", red: "#fe0d08", teal: "#ebd295" },
   "ocean": { mode: "dark", label: "Ocean", hint: "light to navy blues",
     accent: "#6fc4ec", hover: "#97d5f2", onAccent: "#031423", glow: "rgba(80, 160, 230, 0.08)",
-    green: "#6fc4ec", blue: "#2f7fd0", violet: "#c9ecf8", amber: "#f0a13a", red: "#ff6b81", teal: "#4fd1e0" },
+    green: "#79b8e3", blue: "#167ae6", violet: "#c1edfd", amber: "#e7a144", red: "#f7708e", teal: "#2dd6d8" },
   "electrique": { mode: "dark", label: "Electric", hint: "electric green (original theme)",
     accent: "#c6f24e", hover: "#d6fa72", onAccent: "#0c1405", glow: "rgba(150, 220, 90, 0.07)",
-    green: "#a6dd5c", blue: "#4db4ec", violet: "#b59cf2", amber: "#f0a13a", red: "#ff5a5f", teal: "#3fd0c0" },
+    green: "#aef168", blue: "#57c1ee", violet: "#9384e3", amber: "#f59d34", red: "#f95b6c", teal: "#24d6bc" },
+  "vice-sunset": { mode: "paper", label: "Vice Sunset", hint: "rose, turquoise and violet",
+    accent: "#b8336a", hover: "#992757", onAccent: "#ffffff",
+    green: "#2a8d99", blue: "#593f8b", violet: "#eb9eb5", amber: "#d68739", red: "#b74748", teal: "#8683cb" },
+  "vice-ocean": { mode: "paper", label: "Vice Ocean", hint: "petrol blue, pink and mint",
+    accent: "#17697f", hover: "#115467", onAccent: "#ffffff",
+    green: "#cd538b", blue: "#105471", violet: "#8cbdb6", amber: "#d69744", red: "#a02c2b", teal: "#4f9dc8" },
+  "vice-sunset-night": { mode: "night", label: "Vice Sunset", hint: "rose, turquoise and violet",
+    accent: "#ff8fb8", hover: "#ffadcb", onAccent: "#33091d",
+    green: "#67b7bb", blue: "#8463d4", violet: "#ffc9e0", amber: "#efaa5c", red: "#fe5f55", teal: "#9a9fef" },
+  "vice-ocean-night": { mode: "night", label: "Vice Ocean", hint: "turquoise, pink and mint",
+    accent: "#6fd3dc", hover: "#94e2e8", onAccent: "#06242a",
+    green: "#f887c1", blue: "#1b81b3", violet: "#adf1ea", amber: "#faba66", red: "#fd614e", teal: "#85baf4" },
+  "vice-sunset-glass": { mode: "dark", label: "Vice Sunset", hint: "rose, turquoise and violet",
+    accent: "#ff8fb8", hover: "#ffadcb", onAccent: "#33091d", glow: "rgba(255, 100, 160, 0.08)",
+    green: "#67b7bb", blue: "#8463d4", violet: "#ffc9e0", amber: "#efaa5c", red: "#fe5f55", teal: "#9a9fef" },
+  "vice-ocean-glass": { mode: "dark", label: "Vice Ocean", hint: "turquoise, pink and mint",
+    accent: "#6fd3dc", hover: "#94e2e8", onAccent: "#06242a", glow: "rgba(90, 211, 220, 0.08)",
+    green: "#f887c1", blue: "#1b81b3", violet: "#adf1ea", amber: "#faba66", red: "#fd614e", teal: "#85baf4" },
 };
+
+// Drawing of the background, the same in every theme: a mask filled with --pattern-ink (style.css); icons: icons.js.
+// Drawings: scripts/make_topo_texture.py, make_track_texture.py, make_backgrounds.py
+const pageDrawing = (file) => ({ image: `url("/static/${file}")`, size: "100% auto", repeat: "repeat-y" });
+const BACKGROUNDS = {
+  topo: { label: "Contour lines", hint: "relief of a topographic map", ...pageDrawing("topo.svg") },
+  relief: { label: "Dotted relief", hint: "hills drawn by dots", ...pageDrawing("relief.svg") },
+  waves: { label: "Dotted waves", hint: "swell drawn by dots", ...pageDrawing("waves.svg") },
+  ridges: { label: "Ridges", hint: "elevation profiles one behind the other", ...pageDrawing("ridges.svg") },
+  track: { label: "Track", hint: "lanes of an athletics track", ...pageDrawing("track.svg"), strength: 2 }, // lines that fade
+  grid: { label: "Grid", hint: "squared paper", size: "26px 26px", repeat: "repeat",
+    image: "linear-gradient(#000 1px, transparent 1px), linear-gradient(90deg, #000 1px, transparent 1px)" }, // fixed: mask, no colour
+  none: { label: "None", hint: "plain background" },
+};
+const DEFAULT_BACKGROUND = "topo";
 
 const DEFAULT_MODE = "paper";
 const DEFAULT_THEME = "forest";
@@ -225,6 +259,10 @@ function buildThemeCss() {
     Object.entries(SETS).filter(([k, t]) => t.mode === mode && t !== base).forEach(([k, t]) => {
       css += block(mode === "dark" ? `:root[data-accent="${k}"]` : `:root[data-theme="${mode}"][data-accent="${k}"]`, setVars(t));
     });
+  });
+  Object.entries(BACKGROUNDS).filter(([, b]) => b.image).forEach(([k, b]) => {
+    css += block(`:root[data-background="${k}"]`, { "--pattern": b.image, "--pattern-size": b.size, "--pattern-repeat": b.repeat,
+      "--pattern-k": b.strength || 1 });
   });
   return css;
 }

@@ -15,6 +15,17 @@ const TN_ZONES_TITLE = "Pace zones";
 const TN_SAVE_DELAY_MS = 600;
 const TN_TERRAIN_WORDS = "terrain stairs treadmill stair machine climb hills trails means";
 
+// Icon of each section: before its title and on its shortcuts (toolbar, plan form)
+const TN_ICONS = {
+  "Macro phases": "phases", "Week budget": "budget", "Week training needs": "needs", Advanced: "settings",
+  [TN_CATEGORIES_TITLE]: "quality", "Double threshold (on demand)": "double_quality", "Long efforts": "route",
+  "D+ and descent": "up_down", Terrain: "trail", "Heart rate and weight": "heart", [TN_ZONES_TITLE]: "stopwatch", "Bike alternatives": "ride",
+};
+
+const tnSlug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+// icon of the section an anchor of the page points to (links of the plan form)
+const tnAnchorIcon = (anchor) => TN_ICONS[Object.keys(TN_ICONS).find((t) => anchor.endsWith(`-${tnSlug(t)}`)) || "Terrain"];
+
 let tnState = null; // { groups, goals, params: [...], matrix, outside_advised }
 let tnTimer = null;
 let tnLoaded = false;
@@ -631,7 +642,9 @@ function tnZones(zones) {
 // info: { definition, tips } of the section, given in an ⓘ bubble next to its title (not on the page)
 function tnGroup(title, content, info = null) {
   const wrap = el("section", "card tn-card tn-group");
-  const h = el("h4", "help-sub tn-title", title);
+  wrap.dataset.title = title;
+  const h = el("h4", "help-sub tn-title");
+  h.append(textIcon(TN_ICONS[title]), title);
   if (info) {
     const frag = document.createDocumentFragment();
     frag.append(el("span", "ib-title", title), el("span", "ib-lead", info.definition),
@@ -645,11 +658,16 @@ function tnGroup(title, content, info = null) {
 // Families of the page: parameters that apply only to road goals, only to trail goals, or to both
 const TN_ROAD_GOALS = ["5k", "10k", "half", "marathon"];
 const TN_FAMILIES = [
+  ["profile", "Profile", "Your heart rate and weight, used by every tab."],
   ["road", "Road", "Parameters of the 5 km to marathon plans only."],
   ["trail", "Trail", "Parameters of the trail plans only (XXS to XXL)."],
   ["general", "General (road and trail)", "Parameters shared by every plan."],
 ];
 const TN_TERRAIN = document.getElementById("terrain-card"); // static card (terrain.js), placed in the Trail family
+TN_TERRAIN.querySelector(".tn-title").prepend(textIcon(TN_ICONS.Terrain));
+const TN_PROFILE = document.getElementById("profile-card"); // static card (physio.js)
+TN_PROFILE.querySelector(".tn-title").prepend(textIcon("heart"));
+const TN_PROFILE_WORDS = "profile heart rate max hr zones weight kg";
 
 function tnFamily(param) {
   const goals = param.applies || [];
@@ -658,15 +676,8 @@ function tnFamily(param) {
   return "general";
 }
 
-function tnRender() {
-  const search = document.getElementById("tn-search").value.trim().toLowerCase();
-  const filter = document.getElementById("tn-filter").value;
-  const only = document.getElementById("tn-family").value; // "", road, trail, general
-  const host = document.getElementById("tn-groups");
-  host.replaceChildren();
-  const matches = (text) => !search || text.toLowerCase().includes(search);
-  // sections of each family, in order: parameter groups, then the family's own tables and options
-  const sections = { road: [], trail: [], general: [] };
+// Parameter groups of each family that match the search and the filter
+function tnParamSections(sections, { matches, filter }) {
   tnState.groups.forEach((group) => {
     TN_FAMILIES.forEach(([family]) => {
       const params = tnState.params.filter((p) => p.group === group && tnFamily(p) === family
@@ -677,6 +688,10 @@ function tnRender() {
       if (params.length) sections[family].push(tnGroup(group, tnTable(params)));
     });
   });
+}
+
+// Tables and options of their own: categories, double threshold, HR zones, bike
+function tnOwnSections(sections, { matches, filter, search }) {
   const showMatrix = matches(`${TN_CATEGORIES_TITLE} ${TN_CATEGORIES_WORDS}`) && filter !== "outside"
     && (filter !== "modified" || tnMatrixModified() || tnTypesModified());
   if (showMatrix) sections.road.push(tnGroup(TN_CATEGORIES_TITLE, tnMatrix(), tnState.matrix));
@@ -688,9 +703,31 @@ function tnRender() {
   if (matches(`${TN_BIKE_TITLE} cycling`) && (filter === "all" || (filter === "modified" && !tnBike.enabled))) {
     sections.general.push(tnGroup(TN_BIKE_TITLE, tnBikeBody(), TN_BIKE_INFO));
   }
-  // Terrain (terrain.js): last section of the Trail family, shown by the search on its name, hidden by the filters
-  TN_TERRAIN.hidden = filter !== "all" || (search !== "" && !TN_TERRAIN_WORDS.includes(search));
+}
+
+// Static cards, first (Profile) and last (Trail: Terrain, terrain.js): shown by the search on their name, hidden by the filters
+function tnCardSections(sections, { filter, search, only }) {
+  const hidden = (words) => filter !== "all" || (search !== "" && !words.includes(search));
+  TN_TERRAIN.hidden = hidden(TN_TERRAIN_WORDS) || Boolean(only && only !== "trail");
   if (!TN_TERRAIN.hidden) sections.trail.push(TN_TERRAIN);
+  TN_PROFILE.hidden = hidden(TN_PROFILE_WORDS) || Boolean(only);
+  if (!TN_PROFILE.hidden) sections.profile.push(TN_PROFILE);
+}
+
+function tnRender() {
+  const search = document.getElementById("tn-search").value.trim().toLowerCase();
+  const filter = document.getElementById("tn-filter").value;
+  const only = document.getElementById("tn-family").value; // "", road, trail, general
+  const host = document.getElementById("tn-groups");
+  host.after(TN_PROFILE, TN_TERRAIN); // static cards: always in the page, their scripts look for their fields
+  host.replaceChildren();
+  const matches = (text) => !search || text.toLowerCase().includes(search);
+  // sections of each family, in order: parameter groups, then the family's own tables and options
+  const sections = { profile: [], road: [], trail: [], general: [] };
+  const asked = { matches, filter, search, only };
+  tnParamSections(sections, asked);
+  tnOwnSections(sections, asked);
+  tnCardSections(sections, asked);
   TN_FAMILIES.forEach(([family, title, lead]) => {
     if ((only && only !== family) || !sections[family].length) return;
     const head = el("div", `tn-family tn-family-${family}`);
@@ -698,7 +735,7 @@ function tnRender() {
     head.append(el("h3", "section-label tn-family-title", title), el("span", "tn-family-lead", lead));
     host.append(head, ...sections[family].map((s) => {
       s.dataset.family = family;
-      if (!s.id) s.id = `tn-${family}-${s.querySelector(".tn-title").firstChild.textContent.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+      if (!s.id) s.id = `tn-${family}-${tnSlug(s.dataset.title)}`;
       return s;
     }));
   });
@@ -709,6 +746,7 @@ function tnRender() {
   tnState.zones.zones.forEach(tnZoneRefresh);
   tnRefreshCount();
   if (tnPendingAnchor) {
+    tnMeasureBar(); // its links have just been written: the card stops below them
     document.getElementById(tnPendingAnchor)?.scrollIntoView({ block: "start" });
     tnPendingAnchor = null;
   }
@@ -731,16 +769,18 @@ function tnRenderNav(host) {
   const nav = document.getElementById("tn-nav");
   nav.replaceChildren();
   TN_FAMILIES.forEach(([family, title]) => {
-    const groups = [...host.querySelectorAll(`:scope > .tn-group[data-family="${family}"], :scope > #terrain-card`)]
+    const groups = [...host.querySelectorAll(`:scope > .tn-group[data-family="${family}"], :scope > #terrain-card, :scope > #profile-card`)]
       .filter((g) => g.dataset.family === family && !g.hidden);
     if (!groups.length) return;
     const row = el("div", `tn-nav-row tn-nav-${family}`);
-    row.appendChild(el("span", "tn-nav-family", title.replace(/ \(.*\)$/, "")));
+    const links = el("div", "tn-nav-links");
+    row.append(el("span", "tn-nav-family", title.replace(/ \(.*\)$/, "")), links);
     groups.forEach((g) => {
-      const b = el("button", "tn-nav-link", g.querySelector(".tn-title, .section-label").firstChild.textContent);
+      const b = el("button", "tn-nav-link");
       b.type = "button";
+      b.append(textIcon(TN_ICONS[g.dataset.title]), g.dataset.title);
       b.addEventListener("click", () => g.scrollIntoView({ behavior: "smooth", block: "start" }));
-      row.appendChild(b);
+      links.appendChild(b);
     });
     nav.appendChild(row);
   });
@@ -770,8 +810,9 @@ function tnFadeSoon() {
 window.addEventListener("scroll", tnFadeSoon, { passive: true });
 
 // Height of the floating toolbar (its rows wrap with the width): sections reached by a link stop below it
+const tnMeasureBar = () => document.getElementById("tab-tuning").style.setProperty("--tn-bar-h", `${Math.round(TN_BAR.offsetHeight)}px`);
 const tnBarResize = new ResizeObserver(() => {
-  document.getElementById("tab-tuning").style.setProperty("--tn-bar-h", `${Math.round(TN_BAR.offsetHeight)}px`);
+  tnMeasureBar();
   tnFadeSoon();
 });
 tnBarResize.observe(TN_BAR);
@@ -894,6 +935,7 @@ async function loadTuning() {
   tnFillPresets();
   tnSetStatus("");
   if (typeof loadTerrain === "function") loadTerrain(); // terrain.js
+  loadProfile(); // physio.js
 }
 
 document.getElementById("tn-search").addEventListener("input", () => { if (tnLoaded) tnRender(); });

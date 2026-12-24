@@ -2,7 +2,7 @@
 arrow on the top straight, on a white square with rounded corners.
 
 Writes assets/icons/openstride.ico (16 to 256 px, used by the desktop shortcut, see
-scripts/create_shortcut.py) and assets/icons/openstride.png (256 px). Drawn at 4x then reduced
+install/windows/create_shortcut.py, and by the window) and assets/icons/openstride.png (256 px). Drawn at 4x then reduced
 (anti-aliasing).
 
 Usage: .venv/Scripts/python scripts/make_icons.py

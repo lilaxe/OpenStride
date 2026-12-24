@@ -1,8 +1,11 @@
-"""Installation scripts: scripts/install.py (Windows and macOS) and scripts/create_mac_app.py."""
+"""Installation folder: install/install.py (Windows and macOS), the files to double-click and the shortcuts."""
 
 import importlib.util
 import io
 import plistlib
+import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -11,14 +14,14 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _load(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+def _load(path):
+    spec = importlib.util.spec_from_file_location(path.replace("/", "_"), ROOT / "install" / f"{path}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-install, mac_app = _load("install"), _load("create_mac_app")
+install, mac_app = _load("install"), _load("mac/create_shortcut")
 NOTICE = "Could not find platform independent libraries <prefix>"
 
 
@@ -55,3 +58,32 @@ def test_mac_application_starts_this_folder(tmp_path):
     script = (app / "Contents" / "MacOS" / info["CFBundleExecutable"]).read_bytes().decode()
     assert "exec '/Applications/My Apps/OpenStride/.venv/bin/python' run.py" in script
     assert "\r" not in script and script.startswith("#!/bin/bash\n")
+
+
+@pytest.mark.parametrize("system, extension", [("windows", ".bat"), ("mac", ".command")])
+def test_each_system_has_its_two_files(system, extension):
+    """Installation and shortcut for each system; the files they start exist, from the root of the repository."""
+    folder = ROOT / "install" / system
+    assert {f.stem for f in folder.glob(f"*{extension}")} == {"install", "create_shortcut"}
+    assert install.ROOT == mac_app.ROOT == ROOT
+    for f in folder.glob(f"*{extension}"):
+        text = f.read_text(encoding="utf-8")
+        assert "../.." in text.replace("\\", "/")
+        for script in re.findall(r"install[\\/][\w\\/]*\.py", text):
+            assert (ROOT / script.replace("\\", "/")).is_file(), script
+
+
+def test_mac_files_have_unix_line_endings():
+    """bash does not run a file with Windows line endings."""
+    assert not [f.name for f in (ROOT / "install" / "mac").glob("*.command") if b"\r" in f.read_bytes()]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows files")
+def test_shortcut_file_says_when_openstride_is_not_installed(tmp_path):
+    """create_shortcut.bat before the installation: what to do, instead of a path error."""
+    target = tmp_path / "install" / "windows"
+    target.mkdir(parents=True)
+    shutil.copy(ROOT / "install" / "windows" / "create_shortcut.bat", target)
+    done = subprocess.run(["cmd", "/c", str(target / "create_shortcut.bat")], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                          timeout=30)
+    assert "run install.bat first" in done.stdout and not done.stderr

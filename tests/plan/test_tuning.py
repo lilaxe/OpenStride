@@ -91,7 +91,7 @@ def test_defaults_are_provided_where_read():
 
 def test_defaults_are_the_constants_of_the_modules():
     """The default of a parameter is the value of the constant it replaces."""
-    from app.plan import generator, long_runs, periodization, volume
+    from app.plan import long_runs, periodization, trajectory, volume
     assert tuning.default("taper_weeks", "marathon") == periodization.TAPER_WEEKS["marathon"] == 3
     assert tuning.default("taper_weeks", "half") == periodization.DEFAULT_TAPER_WEEKS
     assert tuning.default("peak_km", "marathon") == volume.PEAK_KM["marathon"]
@@ -100,7 +100,7 @@ def test_defaults_are_the_constants_of_the_modules():
     assert tuning.default("long_step") == long_runs.LONG_STEP
     assert tuning.default("long_share_peak", "marathon") == long_runs.LONG_SHARE_PEAK["marathon"]
     assert tuning.default("long_share_peak", "half") == long_runs.LONG_SHARE
-    assert tuning.default("ramp_max_factor") == generator.RAMP_MAX_FACTOR
+    assert tuning.default("ramp_max_factor") == trajectory.RAMP_MAX_FACTOR
 
 
 def test_overrides_equal_to_the_defaults_give_the_same_plan():
@@ -357,21 +357,21 @@ def test_ladder_cache_is_keyed_on_the_entered_sector_paces():
 def test_a_stored_plan_is_displayed_with_its_own_tuning():
     """Display-time re-rendering of a saved plan enters the tuning stored with it."""
     pytest.importorskip("sqlalchemy")
-    from app.plan import saved
+    from app.plan import saved_view
     stored = {"plan": {"tuning": {"overrides": {tuning.ZONES_KEY: {"easy": [0.5, 0.55]}}}}}
-    with saved._frozen(stored):
+    with saved_view.frozen_tuning(stored):
         assert tuning.pace_zone("easy", (0.65, 0.7)) == (0.5, 0.55)
     assert tuning.pace_zone("easy", (0.65, 0.7)) == (0.65, 0.7)
-    with saved._frozen({"plan": {}}):  # saved before the tuning existed: the defaults
+    with saved_view.frozen_tuning({"plan": {}}):  # saved before the tuning existed: the defaults
         assert tuning.pace_zone("easy", (0.65, 0.7)) == (0.65, 0.7)
 
 
 def test_advanced_defaults_are_the_constants_of_the_modules():
     """The Advanced parameters default to the constants and tables they replace."""
-    from app.plan import dosing, generator, road_goals
-    assert tuning.default("easy_max_share") == generator.EASY_MAX_SHARE
-    assert tuning.default("easy_max_km") == generator.EASY_MAX_KM
-    assert tuning.default("easy_max_long_ratio") == generator.EASY_MAX_LONG_RATIO
+    from app.plan import dosing, road_goals, trajectory
+    assert tuning.default("easy_max_share") == trajectory.EASY_MAX_SHARE
+    assert tuning.default("easy_max_km") == trajectory.EASY_MAX_KM
+    assert tuning.default("easy_max_long_ratio") == trajectory.EASY_MAX_LONG_RATIO
     assert tuning.default("threshold_weekly_cap") == dosing.THRESHOLD_CAP_SHARE
     assert tuning.default("mas_weekly_cap_km") == dosing.MAS_CAP_KM
     assert tuning.default("window_min_variants") == dosing.WINDOW_MIN_VARIANTS

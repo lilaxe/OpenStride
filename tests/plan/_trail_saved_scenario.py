@@ -23,7 +23,7 @@ def _b2b_week(plan: dict) -> dict | None:
 
 def run() -> dict:
     from app.goals import service as goals
-    from app.plan import saved
+    from app.plan import saved, saved_edits
 
     monday = TODAY - timedelta(days=TODAY.weekday())
     race_day = monday + timedelta(weeks=22, days=6)
@@ -43,11 +43,11 @@ def run() -> dict:
         longs = [d["date"] for d in week["days"] for s in d["sessions"] if s["kind"] == "L"]
         free = next(d["date"] for d in week["days"] if not d["sessions"] and d["date"] not in longs)
         # move the second long effort to a free day of the week, then reset the edit
-        out["move_refused"] = saved.set_overrides(db, plan_id, {free: {"kind": "L", "from": longs[1]}}, TODAY)
+        out["move_refused"] = saved_edits.set_overrides(db, plan_id, {free: {"kind": "L", "from": longs[1]}}, TODAY)
         moved = _b2b_week_by_monday(saved.load_plan(db, plan_id, TODAY)["plan"], week["monday"])
         out["after_move"] = sorted(d["date"] for d in moved["days"] for s in d["sessions"] if s["kind"] == "L")
         out["expected_after_move"] = sorted([longs[0], free])
-        saved.reset_overrides(db, plan_id, TODAY)
+        saved_edits.reset_overrides(db, plan_id, TODAY)
         restored = _b2b_week_by_monday(saved.load_plan(db, plan_id, TODAY)["plan"], week["monday"])
         out["after_reset"] = sorted(d["date"] for d in restored["days"] for s in d["sessions"] if s["kind"] == "L")
         out["longs"] = sorted(longs)

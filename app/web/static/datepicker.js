@@ -17,11 +17,11 @@ function dpIso(y, m, d) {
   return `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
-function dpButton(cls, text, onClick, label) {
+function dpButton(cls, content, onClick, label) { // content: text or icon
   const b = document.createElement("button");
   b.type = "button";
   b.className = cls;
-  b.textContent = text;
+  b.append(content);
   if (label) b.setAttribute("aria-label", label);
   b.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -54,13 +54,13 @@ function dpRender() {
   const head = document.createElement("div");
   head.className = "dp-head";
   const title = document.createElement("strong");
-  title.textContent = new Date(y, m, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  title.textContent = fmtDate(new Date(y, m, 1), { month: "long", year: "numeric" });
   head.append(
-    dpButton("dp-nav", "«", () => dpShift(-12), "Previous year"),
-    dpButton("dp-nav", "‹", () => dpShift(-1), "Previous month"),
+    dpButton("dp-nav", signIcon("first"), () => dpShift(-12), "Previous year"),
+    dpButton("dp-nav", signIcon("before"), () => dpShift(-1), "Previous month"),
     title,
-    dpButton("dp-nav", "›", () => dpShift(1), "Next month"),
-    dpButton("dp-nav", "»", () => dpShift(12), "Next year"),
+    dpButton("dp-nav", signIcon("after"), () => dpShift(1), "Next month"),
+    dpButton("dp-nav", signIcon("last"), () => dpShift(12), "Next year"),
   );
   dpPop.appendChild(head);
 
@@ -84,7 +84,7 @@ function dpRender() {
     if (iso === dpInput.value) cls.push("sel");
     const b = dpButton(cls.join(" "), String(d.getDate()), () => dpSet(iso));
     b.disabled = (min && iso < min) || (max && iso > max);
-    b.title = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    b.title = fmtDate(d, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     grid.appendChild(b);
   }
   dpPop.appendChild(grid);
@@ -93,7 +93,7 @@ function dpRender() {
   foot.className = "dp-foot";
   const todayBtn = dpButton("dp-link", "Today", () => dpSet(todayIso));
   todayBtn.disabled = (min && todayIso < min) || (max && todayIso > max);
-  foot.append(dpButton("dp-link", "Effacer", () => dpSet("")), todayBtn);
+  foot.append(dpButton("dp-link", "Clear", () => dpSet("")), todayBtn);
   dpPop.appendChild(foot);
 }
 

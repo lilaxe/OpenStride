@@ -1,5 +1,5 @@
 // Plan tab: perceived effort of workouts (RPE 1-10, pain) and plan intensity slider
-// (app/plan/feedback.py, generator.ADJUST_EFFECTS). RPE is recorded on each completed run; the
+// (app/plan/feedback.py, build_week.ADJUST_EFFECTS). RPE is recorded on each completed run; the
 // "Perceived effort" card (saved plan) summarises the current week and the past week, suggests
 // a slider position and applies it on request (upcoming weeks recomputed).
 // Uses el() (performance.js), planSend() (plan_edit.js), loadPlan() (plan.js).
@@ -116,11 +116,11 @@ function planRpeBox(run) {
   return box;
 }
 
-// Adherence of a week (plan/tracking.py): workouts done, partial, missed, and km done within the plan;
+// Adherence of a week (plan/tracking.py): workouts done, partial, missed, and km (trail: km-effort) done within the plan;
 // tooltip of the week's adherence tag (plan.js).
 function planAdherenceTitle(a) {
   return `${a.done} done, ${a.partial} partial, ${a.missed} missed (of ${a.count}). ` +
-    `${a.done_km} / ${a.planned_km} km within the plan. Quality: km at pace only (watch laps).`;
+    `${a.done_km} / ${a.planned_km} ${a.unit || "km"} within the plan. Quality: km at pace only (watch laps).`;
 }
 
 // Strength on a past day or today: "done" box, stored in the strength log
@@ -128,35 +128,44 @@ function planAdherenceTitle(a) {
 // A planned strength workout is also done when an activity of the day was tagged as strength
 // (Overview tab): it then shows the activity name, without the box (untag from the Overview).
 // Returns the strength entries of the day not attached to a planned workout (planStrengthDoneItem).
+// Entry of the strength log a planned workout of the day is done by, null when none
+function planStrengthEntry(d, s, used = new Set()) {
+  const entries = d.strength_done || [];
+  const own = entries.filter((x) => x.session_id === s.id && !used.has(x.id));
+  return own.find((x) => x.activity_id == null) || own[0]
+    || entries.find((x) => x.activity_id != null && !x.session_id && !used.has(x.id)) || null;
+}
+
+const planStrengthWord = (entry) => (entry.done_pct != null ? `done ${entry.done_pct} %` : "done");
+
 function planMarkStrength(d, sessionEls, today) {
   const entries = d.strength_done || [];
   if (d.date > today) return entries;
   const used = new Set();
   d.sessions.forEach((s, i) => {
     if (s.kind !== "S" || !sessionEls[i]) return;
-    const own = entries.find((x) => x.session_id === s.id);
-    const tagged = own ? null : entries.find((x) => x.activity_id != null && !used.has(x.id));
-    if (own) used.add(own.id);
-    if (tagged) {
-      used.add(tagged.id);
-      const note = el("span", "plan-strength-done", "✓ done");
-      note.title = `Activity tagged as strength in the Overview tab: ${tagged.name}`;
+    const entry = planStrengthEntry(d, s, used);
+    if (entry) used.add(entry.id);
+    if (entry?.activity_id != null) {
+      const note = el("span", "plan-strength-done", entry.done_pct === 0 ? "0 % done" : `✓ ${planStrengthWord(entry)}`);
+      note.title = `Activity tagged as strength in the Overview tab: ${entry.name}. Part done: open the workout.`;
       sessionEls[i].querySelector(".plan-session-kind-row").appendChild(note);
-      sessionEls[i].classList.add("plan-session-done");
+      if (entry.done_pct !== 0) sessionEls[i].classList.add("plan-session-done");
       return;
     }
-    const entry = own;
     const label = el("label", "plan-strength-done");
     const box = el("input");
     box.type = "checkbox";
-    box.checked = Boolean(entry);
-    label.append(box, el("span", "plan-strength-word", entry ? "done" : "done?"));
-    label.title = "Tick when the strength workout is done: it goes into the strength log (Strength tab).";
+    box.checked = Boolean(entry && entry.done_pct !== 0);
+    label.append(box, el("span", "plan-strength-word", entry ? planStrengthWord(entry) : "done?"));
+    label.title = "Tick when the strength workout is done, then open it to enter the part done. It goes into the strength log (Strength tab).";
     box.addEventListener("change", async () => {
       box.disabled = true;
       const minutes = Math.round((s.total_s || 0) / 60) || null;
       const res = entry
-        ? await fetch(`/api/strength/log/${entry.id}`, { method: "DELETE" })
+        ? await fetch(`/api/strength/log/${entry.id}`, box.checked
+          ? { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done_pct: 100 }) }
+          : { method: "DELETE" })
         : await fetch("/api/strength/log", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -166,8 +175,8 @@ function planMarkStrength(d, sessionEls, today) {
       else box.disabled = false;
     });
     sessionEls[i].querySelector(".plan-session-kind-row").appendChild(label);
-    if (entry) sessionEls[i].classList.add("plan-session-done");
-    else if (d.date < today) sessionEls[i].classList.add("plan-session-missed");
+    if (box.checked) sessionEls[i].classList.add("plan-session-done");
+    else if (d.date < today && !d.before_plan) sessionEls[i].classList.add("plan-session-missed");
   });
   return entries.filter((x) => !used.has(x.id));
 }
@@ -177,7 +186,8 @@ function planMarkStrength(d, sessionEls, today) {
 function planStrengthDoneItem(entry) {
   const item = el("div", "plan-done plan-done-strength");
   const head = el("div", "plan-done-head");
-  head.appendChild(el("span", "plan-done-kind", "✓ Done · strength"));
+  const status = entry.done_pct === 0 ? "Strength · 0 %" : `✓ Done · strength${entry.done_pct != null ? ` · ${entry.done_pct} %` : ""}`;
+  head.appendChild(el("span", "plan-done-kind", status));
   item.appendChild(head);
   item.appendChild(el("strong", "plan-done-name", entry.name || "Strength"));
   if (entry.minutes) item.appendChild(el("span", "plan-done-total", `${entry.minutes} min`));

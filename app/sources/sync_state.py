@@ -1,5 +1,7 @@
 """Sync state shared by the sources: last sync date, purge of other sources."""
 
+from bisect import bisect_left, bisect_right
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, or_
@@ -7,13 +9,13 @@ from sqlalchemy.orm import Session
 
 from app.config import HISTORY_START_DATE
 from app.db.database import SessionLocal
-from app.db.models import Activity, ActivityLaps, ActivityStream, AppSetting
+from app.db.identity import WINDOW, compatible, move_exclusion
+from app.db.models import Activity, ActivityFeedback, ActivityLaps, ActivityStream, AppSetting, RaceEvent, StrengthLog
 
 LAST_SYNC_SETTING = "last_sync"
 HISTORY_START_SETTING = "history_start"
 DEFAULT_FIRST_SYNC_WEEKS = 104  # period offered at the first sync
 IMPORT_SOURCE = "import"  # Activity.source of the activities imported from files (see app.imports)
-IMPORT_DUPLICATE_WINDOW_S = 120  # same start (+/-) = the same activity
 
 
 def listed_from(source: str) -> str | None:
@@ -111,26 +113,63 @@ def purge_other_sources(db: Session, source: str) -> int:
     return len(ids)
 
 
-def drop_imported_duplicates(db: Session) -> int:
-    """Delete the imported activities that a sync has since brought itself (same start time, within
-    IMPORT_DUPLICATE_WINDOW_S): the synced one is kept, so the run counts once. Called within the sync
-    transaction, after the upsert."""
-    imported = db.query(Activity).filter(Activity.source == IMPORT_SOURCE).all()
-    if not imported:
-        return 0
-    window = timedelta(seconds=IMPORT_DUPLICATE_WINDOW_S)
-    ids = []
-    for act in imported:
-        if act.start_date is None:
+def _merge_import(db: Session, old: Activity, new: Activity) -> bool:
+    """Preserve independent user edits. Conflicting edits require manual reconciliation."""
+    feedback = db.get(ActivityFeedback, old.id)
+    if feedback and db.get(ActivityFeedback, new.id):
+        return False
+    if old.category_override and new.category_override and old.category_override != new.category_override:
+        return False
+    if feedback:
+        feedback.activity_id = new.id
+    if old.category_override and not new.category_override:
+        new.type_original = f"{new.type}|{new.sport_type}"
+        new.category_override, new.type, new.sport_type = old.category_override, old.type, old.sport_type
+    if len(old.summary_polyline or "") > len(new.summary_polyline or ""):
+        new.summary_polyline = old.summary_polyline
+    move_exclusion(db, old.id, new.id)
+    for model in (RaceEvent, StrengthLog):
+        db.query(model).filter(model.activity_id == old.id).update({model.activity_id: new.id})
+    for model, fields in ((ActivityStream, ("time_json", "heartrate_json", "distance_json", "altitude_json")),
+                          (ActivityLaps, ("laps_json",))):
+        source = db.get(model, old.id)
+        if source is None:
             continue
-        twin = (db.query(Activity.id)
-                .filter(or_(Activity.source.is_(None), Activity.source != IMPORT_SOURCE))
-                .filter(Activity.start_date >= act.start_date - window, Activity.start_date <= act.start_date + window)
-                .first())
-        if twin:
-            ids.append(act.id)
-    if ids:
-        for model in (ActivityStream, ActivityLaps):
-            db.query(model).filter(model.activity_id.in_(ids)).delete(synchronize_session=False)
-        db.query(Activity).filter(Activity.id.in_(ids)).delete(synchronize_session=False)
-    return len(ids)
+        target = db.get(model, new.id)
+        # Keep a complete stream together, never mix samples from different recordings.
+        def score(row):
+            return sum(len(getattr(row, field) or "") for field in fields)
+        if target is None and score(source):
+            source.activity_id = new.id
+        else:
+            if target and score(source) > score(target):
+                for field in fields:
+                    setattr(target, field, getattr(source, field))
+            db.delete(source)
+    db.delete(old)
+    return True
+
+
+def drop_imported_duplicates(db: Session) -> int:
+    """Match both directions in two narrow reads. Load full records only for unique matches."""
+    db.flush()
+    query = db.query(Activity.id, Activity.type, Activity.start_date, Activity.distance_m,
+                     Activity.elapsed_time_s, Activity.moving_time_s).filter(Activity.start_date.isnot(None))
+    imports = query.filter(Activity.source == IMPORT_SOURCE).order_by(Activity.start_date).all()
+    if not imports:
+        return 0
+    rows = (query.filter(or_(Activity.source.is_(None), Activity.source != IMPORT_SOURCE),
+                         Activity.start_date.between(imports[0].start_date - WINDOW, imports[-1].start_date + WINDOW))
+            .order_by(Activity.start_date).all())
+    dates = [row.start_date for row in rows]
+    matches, counts = {}, Counter()
+    for a in imports:
+        start, end = bisect_left(dates, a.start_date - WINDOW), bisect_right(dates, a.start_date + WINDOW)
+        candidates = [b.id for b in rows[start:end] if compatible(a, b)]
+        counts.update(candidates)
+        if len(candidates) == 1:
+            matches[a.id] = candidates[0]
+    merged = sum(_merge_import(db, db.get(Activity, old), db.get(Activity, new))
+                 for old, new in matches.items() if counts[new] == 1)
+    db.flush()
+    return merged

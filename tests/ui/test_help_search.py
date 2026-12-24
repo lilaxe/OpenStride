@@ -28,6 +28,19 @@ def test_french_term_also_searches_the_english_one():
     assert _run(f"helpSearchQueries('affutage', helpSearchPairs({rows}))") == ["affutage", "taper"]
 
 
+def test_question_finds_the_closest_passage():
+    """A whole question, in English or in French, finds the passage that shares its rare words; words such as "I am" do
+    not count, and a question about nothing in the Help finds nothing."""
+    entries = json.dumps([{"title": t, "titleNorm": t.lower(), "weight": 1, "leaves": [{"text": x, "norm": x}]} for t, x in (
+        ("I am injured", "enter the start of the break"), ("Move a workout", "drag it onto another day"),
+        ("Taper", "a workout is shorter before the race"), ("Zones", "time spent in each zone"))])
+    pairs = json.dumps([["deplacer", "move"], ["seance", "workout"]])
+    find = "helpSearchQuestion('%s', { entries: " + entries + ", pairs: " + pairs + " }).map((h) => h.entry.title)[0] || null"
+    assert _run(find % "what if I am injured") == "I am injured"
+    assert _run(find % "déplacer une séance") == "Move a workout"
+    assert _run(find % "print on paper") is None
+
+
 def test_search_matches_the_start_of_words():
     """A search matches the start of a word only, and special characters (D+) are taken literally."""
     assert _run("['mas 14', 'thomas'].map((t) => helpSearchRegexes('mas')[0].test(t))") == [True, False]

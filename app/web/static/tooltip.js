@@ -107,8 +107,20 @@ document.addEventListener("mouseout", (e) => {
   tipEnsureBox().hidden = true;
 });
 
+// Visible area around an element: the window, or the modal window it is in (it cuts what overflows)
+function tipArea(node) {
+  const dialog = node.closest("dialog[open]");
+  const area = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  if (!dialog) return area;
+  const r = dialog.getBoundingClientRect();
+  const left = r.left + dialog.clientLeft;
+  const top = r.top + dialog.clientTop;
+  return { left: Math.max(area.left, left), top: Math.max(area.top, top),
+    right: Math.min(area.right, left + dialog.clientWidth), bottom: Math.min(area.bottom, top + dialog.clientHeight) }; // scroll bars left out
+}
+
 // ⓘ bubbles (.info): opened to the left when they would overflow the right edge of the
-// window, upwards when they would overflow the bottom and there is more room above. Their width follows
+// visible area, upwards when they would overflow the bottom and there is more room above. Their width follows
 // the content (style.css): when neither side has room for it, the bubble opens on the wider side,
 // narrowed to it.
 function tipPlaceInfo(info) {
@@ -116,26 +128,27 @@ function tipPlaceInfo(info) {
   if (!bubble || info.classList.contains("psd-ib-wide")) return; // placed by its own code (plan_session.js)
   info.classList.remove("info-flip", "info-up");
   bubble.style.maxWidth = "";
+  const area = tipArea(info);
   const anchor = info.getBoundingClientRect();
   let r = bubble.getBoundingClientRect();
-  if (r.right > window.innerWidth - 8) {
+  if (r.right > area.right - 8) {
     info.classList.add("info-flip");
     r = bubble.getBoundingClientRect();
-    if (r.left < 8) {
-      const right = window.innerWidth - 8 - anchor.left;
-      const left = anchor.right - 8;
+    if (r.left < area.left + 8) {
+      const right = area.right - 8 - anchor.left;
+      const left = anchor.right - area.left - 8;
       if (right >= left) info.classList.remove("info-flip");
       bubble.style.maxWidth = `${Math.max(right, left)}px`;
       r = bubble.getBoundingClientRect();
     }
   }
-  if (r.bottom > window.innerHeight - 8 && anchor.top > window.innerHeight - anchor.bottom) info.classList.add("info-up");
+  if (r.bottom > area.bottom - 8 && anchor.top - area.top > area.bottom - anchor.bottom) info.classList.add("info-up");
 }
 
 // ⓘ bubbles in two levels. Hover shows the essentials: title, lead and the first rows. A click on the ⓘ
 // (or on "Details") pins the bubble open with everything: sections, formulas, notes. The personal
 // values written live into a bubble (.info-live, .info-bubble-details, [data-ib-keep]) always show. Setting
-// "Info bubbles › Full" (theme menu, accent.js) shows everything on hover, as before.
+// "Info bubbles › Full" (settings.js) shows everything on hover, as before.
 const IB_KEEP = 4; // lead / rows / formula shown on hover after the title
 const IB_MIN_HIDDEN = 2; // fewer hidden items: all shown (the "Details" line would take as much room)
 const IB_LEVEL_KEY = "info-bubbles";

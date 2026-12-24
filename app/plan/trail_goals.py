@@ -15,10 +15,11 @@ published 50 km-100 mile plans):
 | L | 20-24 wk | 9-12 | 60-80 % | 6-8 h | 3-4 | 2-3 | 14-21 d |
 | XL-XXL | 24-30 wk | 10-14 | 40-60 % | 8-10 h | 3-5 | >= 3 | 21 d |
 
-Milestone M3 reads these values step by step: the volume in hours (V2-3.2), the long effort in time and the
-back-to-back weekends (V2-3.3), the D+ / D- channels (V2-3.4), the trail structures and phase content
-(V2-3.5, V2-3.6). Until a step replaces it, the build reads the km tables of a road `reference` goal (the
-half marathon for XXS-XS, the marathon beyond): declared here, never a silent fallback.
+The volume of a trail plan is in km-effort (app.plan.effort): the hours of the table are turned into km-effort at the
+runner's easy speed, which does not depend on the terrain. Long effort and back-to-back weekends: app.plan.trail_long;
+D+ / D- channels: app.plan.load_channels; trail structures and phase content: app.plan.trail_content. What none of
+them sets is read from the km tables of a road `reference` goal (the half marathon for XXS-XS, the marathon beyond):
+declared here, never a silent fallback.
 """
 
 from dataclasses import dataclass
@@ -28,8 +29,8 @@ from app.goals.races import ITRA_CATEGORIES, MAX_DISTANCE_KM, MAX_GAIN_M, itra_c
 
 PREFIX = "trail-"
 CATEGORIES = tuple(c for c, _ in reversed(ITRA_CATEGORIES))  # XXS ... XXL
-# Volume in hours (V2-3.2): the peak week of a category in hours, read in its range from the runs per week (3 runs:
-# low end, 6 and more: high end) [assumption]; km follow at the easy speed of the athlete, they are shown, not set.
+# Peak week: the hours of the category, read in its range from the runs per week (3 runs: low end, 6 and more: high
+# end) [assumption], counted in km-effort at the easy speed of the athlete.
 EASY_SHARE_OF_MAS = 0.65  # easy running speed, share of MAS (app.fitness.vdot "easy" zone 65-70 %)
 LIMIT_TEXT = f"Plans cover trail races up to {MAX_DISTANCE_KM:.0f} km and {MAX_GAIN_M:,.0f} m D+"
 
@@ -48,7 +49,7 @@ class TrailGoal:
     taper_days: int  # taper length, race day included [assumption]
     taper_cut: float  # volume cut of the taper [assumption]
     specific_weeks: tuple[int, int]  # specific block (race-effort climbs, descents, back-to-back) [inference]
-    reference: str  # road goal whose km tables the build reads until M3 replaces them
+    reference: str  # road goal whose km tables the build reads for what the trail rules do not set
 
     @property
     def key(self) -> str:
@@ -85,7 +86,7 @@ TRAIL_GOALS: dict[str, TrailGoal] = {g.key: g for g in (
 
 
 def easy_kmh(vdot: float) -> float:
-    """Easy running speed (km/h) that turns hours into km."""
+    """Easy speed (km-effort per hour): turns the hours of the categories into km-effort, and km-effort into time."""
     return mas_kmh(vdot) * EASY_SHARE_OF_MAS
 
 
@@ -95,8 +96,8 @@ def peak_hours(goal: str, runs: int) -> float:
     return lo + (hi - lo) * min(max((runs - 3) / 3, 0.0), 1.0)
 
 
-def peak_km(goal: str, runs: int, vdot: float) -> float:
-    """Peak weekly km of a trail goal: its peak hours at the easy speed."""
+def peak_effort_km(goal: str, runs: int, vdot: float) -> float:
+    """Peak weekly km-effort of a trail goal: its peak hours at the easy speed."""
     return peak_hours(goal, runs) * easy_kmh(vdot)
 
 

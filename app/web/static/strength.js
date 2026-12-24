@@ -153,7 +153,12 @@ function stRefreshSelection() {
     chip.addEventListener("click", () => stToggle(m.key));
     chips.appendChild(chip);
   });
-  document.getElementById("st-clear").style.visibility = stSelected.size ? "" : "hidden"; // space kept
+  if (stSelected.size) {
+    const none = el("button", "st-chip st-chip-none", "Deselect all");
+    none.type = "button";
+    none.addEventListener("click", stDeselectAll);
+    chips.appendChild(none);
+  }
 }
 
 function stToggle(key) {
@@ -185,93 +190,152 @@ function stRenderFilters() {
 
 }
 
-// Exercise card: name, dose and main muscles; technique, benefit for running, secondary muscles,
-// level and equipment on hover (rich tooltip, tooltip.js)
-function stExerciseCard(ex) {
-  const card = el("div", "wk-card st-exercise");
-  const title = el("div", "wk-card-title");
-  title.appendChild(stZoneIcon(ex.zone, ex.zone_label));
-  title.appendChild(el("strong", null, ex.name));
-  title.appendChild(el("span", "wk-total", ex.dose));
-  card.appendChild(title);
-  const tags = el("div", "wk-tags");
-  ex.primary_labels.forEach((t) => tags.appendChild(el("span", "wk-tag", t)));
-  card.appendChild(tags);
-  tipSetRich(card, () => {
-    const frag = document.createDocumentFragment();
-    frag.append(el("span", "ib-title", ex.name),
-      el("span", "ib-sec", "Technique"), el("span", "ib-row", ex.cues),
-      el("span", "ib-sec", "For running"), el("span", "ib-row", ex.running));
-    const more = [ex.secondary_labels.length ? `Also: ${ex.secondary_labels.join(", ")}` : null,
-      `${ex.level} · ${ex.equipment_labels.join(" / ")}`].filter(Boolean);
-    more.forEach((t) => frag.append(el("span", "ib-note", t)));
-    return frag;
-  });
-  return card;
+// One line per exercise or workout, opened with a click: name and dose, then one quiet line; the content below it
+function stRow(zone, zoneLabel, name, amount, sub) {
+  const row = el("details", "st-row");
+  const summary = el("summary", "st-row-head");
+  const text = el("span", "st-row-text");
+  const line = el("span", "st-row-sub");
+  line.append(...[sub].flat());
+  text.append(el("strong", null, name), line);
+  summary.append(stZoneIcon(zone, zoneLabel), text, el("span", "st-row-amount", amount));
+  row.appendChild(summary);
+  return row;
 }
 
-function stStepList(exercises) {
-  const ol = el("ol", "wk-steps");
+function stFact(label, text) {
+  const p = el("p", "st-fact");
+  p.append(el("strong", null, label), el("span", null, text)); // one block: a term may become a link to the Help
+  return p;
+}
+
+const ST_GEAR_SHORT = { none: "body weight", band: "band", weights: "weights", bench: "bench or step", pullup_bar: "pull-up bar" };
+const stGear = (keys) => keys.map((k) => ST_GEAR_SHORT[k] || k).join(" or ");
+
+// How to do it, what it brings, what else it works
+function stExerciseFacts(ex) {
+  const facts = [stFact("How", ex.cues), stFact("For running", ex.running)];
+  const also = [...ex.primary_labels.slice(1), ...ex.secondary_labels];
+  if (also.length) facts.push(stFact("Also works", also.join(", ")));
+  if (ex.equiv_m) facts.push(stFact("D+", `this dose is worth about ${ex.equiv_m} m`));
+  return facts;
+}
+
+// Pictures of the exercise on a transparent body (anatomy_motion.js), drawn when its row opens; opened in 3D by a click on
+// them or a double click on the row
+async function stOpenMotion(ex) {
+  await stLoadAnatomy();
+  await anOpen(ex);
+}
+
+function stWithPictures(row, head, body, ex) {
+  const open3d = () => {
+    row.open = true;
+    return stOpenMotion(ex);
+  };
+  head.addEventListener("dblclick", () => open3d().catch(() => {}));
+  row.addEventListener("toggle", async () => {
+    if (!row.open || body.querySelector(".st-pictures")) return;
+    const box = el("button", "st-pictures", "Loading the pictures…");
+    box.type = "button";
+    box.title = "Open in 3D";
+    box.addEventListener("click", () => open3d().catch(() => {}));
+    body.prepend(box);
+    try {
+      await stLoadAnatomy();
+      box.replaceChildren(...await anExercisePictures(ex));
+    } catch { // no WebGL 2: the text remains
+      box.hidden = true;
+    }
+  });
+}
+
+function stExerciseRow(ex) {
+  const row = stRow(ex.zone, ex.zone_label, ex.name, ex.dose, `${ex.level} · ${stGear(ex.equipment)}`);
+  const body = el("div", "st-row-body");
+  body.append(...stExerciseFacts(ex));
+  row.appendChild(body);
+  stWithPictures(row, row.firstChild, body, ex);
+  return row;
+}
+
+function stSessionRow(s) {
+  const sub = [`${s.exercises.length} exercises`, s.level];
+  if (stSelected.size > 1) sub.push(`works ${s.coverage} of your ${stSelected.size} muscles`);
+  const needs = s.missing_keys.map((k) => ST_GEAR_SHORT[k]).join(", "); // equipment not ticked: the row stays, in grey
+  const row = stRow(s.zone, s.zone_label, s.name, `${s.duration_min} min`,
+    needs ? [`${sub.join(" · ")} · `, el("span", "st-needs", `needs ${needs}`)] : sub.join(" · "));
+  row.classList.toggle("is-lacking", Boolean(needs));
+  const body = el("div", "st-row-body");
+  body.append(el("p", "st-fact", s.description));
+  const steps = el("div", "st-steps");
+  s.exercises.forEach((ex) => { // opened: how to do it
+    const step = el("details", "st-step");
+    const head = el("summary", ex.primary.some((m) => stSelected.has(m)) ? "is-target" : null); // works a selected muscle
+    head.append(el("span", null, ex.name), el("span", "st-step-dose", ex.dose));
+    const how = el("div");
+    how.append(...stExerciseFacts(ex));
+    step.append(head, how);
+    stWithPictures(step, head, how, ex);
+    steps.appendChild(step);
+  });
+  body.append(steps, stFact("Format", s.format), stFact("When", s.when));
+  if (s.equiv_m >= 10) body.append(stFact("D+", `worth about ${s.equiv_m} m, apart from the D+ of the runs`));
+  row.appendChild(body);
+  return row;
+}
+
+// Exercises under the selected muscle they work most, then those that only help
+function stExerciseGroups(exercises) {
+  const groups = stCatalog.muscles.filter((m) => stSelected.has(m.key)).map((m) => ({ title: m.label, rows: [] }));
+  const keys = stCatalog.muscles.filter((m) => stSelected.has(m.key)).map((m) => m.key);
+  const others = { title: "Work it as a secondary muscle", rows: [] };
   exercises.forEach((ex) => {
-    const li = el("li", "st-step");
-    li.appendChild(stZoneIcon(ex.zone, ex.zone_label));
-    li.appendChild(el("strong", null, ex.name));
-    li.appendChild(document.createTextNode(` : ${ex.dose}`));
-    li.appendChild(el("span", "wk-step-note", ` (${ex.primary_labels.join(", ")})`));
-    li.title = ex.cues;
-    ol.appendChild(li);
+    const i = keys.indexOf(ex.primary.find((m) => stSelected.has(m)));
+    (i < 0 ? others : groups[i]).rows.push(ex);
   });
-  return ol;
+  return [...groups, others].filter((g) => g.rows.length);
 }
 
-function stSessionCard(s) {
-  const card = el("details", "wk-card");
-  const summary = el("summary", "wk-card-summary");
-  const title = el("div", "wk-card-title");
-  title.appendChild(stZoneIcon(s.zone, s.zone_label));
-  title.appendChild(el("strong", null, s.name));
-  title.appendChild(el("span", "wk-total", `~${s.duration_min} min`));
-  summary.appendChild(title);
-  const tags = el("div", "wk-tags");
-  s.covered.forEach((t) => tags.appendChild(el("span", "wk-tag", t)));
-  tags.appendChild(el("span", "wk-tag wk-tag-muted", s.level));
-  // neutral tags: a mismatch is information, not an alert
-  if (s.missing_gear.length) {
-    // one line, shortened in a narrow card; the full list on hover
-    const miss = el("span", "wk-tag wk-tag-muted st-missing", `missing: ${s.missing_gear.join(", ")}`);
-    miss.title = `Missing equipment: ${s.missing_gear.join(", ")}`;
-    tags.appendChild(miss);
-  }
-  summary.appendChild(tags);
-  card.appendChild(summary);
-  card.appendChild(el("p", "wk-desc", s.description));
-  const when = el("p", "wk-when");
-  when.appendChild(el("span", "wk-sub", "When to place it: "));
-  when.appendChild(document.createTextNode(s.when));
-  card.appendChild(when);
-  card.appendChild(el("p", "wk-when", s.format));
-  card.appendChild(stStepList(s.exercises));
-  return card;
+// Exercises or workouts: one list at a time, at full height. Until a button is used: workouts, then the exercises
+// once a muscle is selected
+let stViewChosen = false;
+
+function stShowView(view) {
+  document.querySelectorAll("#st-views button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.view === view);
+    b.setAttribute("aria-pressed", b.dataset.view === view ? "true" : "false");
+  });
+  document.getElementById("st-exercises").hidden = view !== "exercises";
+  document.getElementById("st-sessions").hidden = view !== "sessions";
 }
+
+document.querySelectorAll("#st-views button").forEach((b) => b.addEventListener("click", () => {
+  stViewChosen = true;
+  stShowView(b.dataset.view);
+}));
 
 function stRenderResults(data) {
-
+  if (!stViewChosen) stShowView(stSelected.size ? "exercises" : "sessions");
   const sessions = document.getElementById("st-sessions");
-  sessions.replaceChildren();
-  document.getElementById("st-sessions-title").textContent = stSelected.size ? "Template workouts targeting your selection" : "Template workouts";
-  if (!data.sessions.length) sessions.appendChild(el("p", "load-note", "No template workout targets these muscles."));
-  data.sessions.forEach((s) => sessions.appendChild(stSessionCard(s)));
+  sessions.replaceChildren(...data.sessions.map(stSessionRow));
+  if (!data.sessions.length) sessions.appendChild(el("p", "load-note", "No workout targets these muscles."));
+  document.getElementById("st-session-count").textContent = data.sessions.length;
 
   const list = document.getElementById("st-exercises");
   list.replaceChildren();
-  document.getElementById("st-exercise-count").textContent = stSelected.size ? `(${data.exercises.length})` : "";
+  document.getElementById("st-exercise-count").textContent = stSelected.size ? data.exercises.length : "";
   if (!stSelected.size) {
     // nothing selected: what to do, in the fixed-size box (ui_states.js)
     list.appendChild(emptyState({ icon: "dumbbell", title: "No muscle selected", text: "Click areas of the body (front or back) to list the matching exercises." }));
   } else if (!data.exercises.length) {
     list.appendChild(el("p", "load-note", "No exercise with this equipment. Tick some equipment."));
+  } else {
+    stExerciseGroups(data.exercises).forEach((g) => {
+      list.appendChild(el("h4", "st-group", g.title));
+      g.rows.forEach((ex) => list.appendChild(stExerciseRow(ex)));
+    });
   }
-  data.exercises.forEach((ex) => list.appendChild(stExerciseCard(ex)));
 }
 
 async function stLoadSuggestions() {
@@ -290,41 +354,117 @@ async function stLoadSuggestions() {
   }
 }
 
-// D+ converter: climbing time on the means of the terrain profile, then strength for the same climbing work
-// (values from app/strength/vertical.py and app/plan/urban.py)
-let stClimbMeans = [];
+// D+ converter: energy of the strength exercises against that of a climb (values from app/strength/vertical.py)
+let stProfileWeight = null;
 
-async function stLoadClimbMeans() {
+async function stLoadWeight() {
+  const input = document.getElementById("st-climb-weight");
   try {
-    const res = await fetch("/api/terrain");
-    if (!res.ok) return;
-    stClimbMeans = (await res.json()).climb_means || [];
+    const res = await fetch("/api/fitness/physio-settings");
+    stProfileWeight = res.ok ? (await res.json()).weight_kg : null;
   } catch {
-    stClimbMeans = [];
+    stProfileWeight = null;
+  }
+  if (document.activeElement !== input) input.value = stProfileWeight ?? "";
+  stRenderClimb();
+}
+
+// Weight typed here: saved in the profile (physio.js), used by the energy of the workouts too
+async function stSaveWeight() {
+  const input = document.getElementById("st-climb-weight");
+  if (!input.validity.valid) return;
+  try {
+    await physioPut({ weight_kg: input.valueAsNumber || null });
+    stProfileWeight = physioSettings.weight_kg;
+  } catch {
+    input.value = stProfileWeight ?? "";
   }
   stRenderClimb();
 }
 
+const stClimbReps = {}; // reps typed under "My session", by exercise
+
+function stClimbInput(id, min, max) {
+  return Math.min(max, Math.max(min, Number(document.getElementById(id).value) || 0));
+}
+
+const stMetres = (v) => (v >= 10 || Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(1));
+
+// Body weight (kg); null when unknown or out of bounds
+function stWeight() {
+  const input = document.getElementById("st-climb-weight");
+  return input.validity.valid ? input.valueAsNumber || null : null;
+}
+
+// Added load as a share of the body weight; 0 without a known weight
+const stLoadShare = () => (stWeight() ? stClimbInput("st-climb-load", 0, 150) / stWeight() : 0);
+
+// D+ equivalent of one rep (m), with the box and the load of the form
+function stEquiv(x) {
+  const { step_base_m: base, step_per_box_m: perM } = stCatalog.climbing;
+  return (x.box ? base + (perM * stClimbInput("st-climb-box", 10, 60)) / 100 : x.equiv_m) * (1 + stLoadShare());
+}
+
 function stRenderClimb() {
   const c = stCatalog.climbing;
-  const metres = Math.min(3000, Math.max(0, Number(document.getElementById("st-climb-m").value) || 0));
-  const load = Math.min(30, Math.max(0, Number(document.getElementById("st-climb-load").value) || 0)) / 100;
+  const metres = stClimbInput("st-climb-m", 0, 3000);
+  const weightInput = document.getElementById("st-climb-weight");
+  const kg = stWeight();
+  const load = stClimbInput("st-climb-load", 0, 150);
+  document.getElementById("st-climb-share").textContent = !load ? "" : kg ? `= ${Math.round(stLoadShare() * 100)}% of body weight` : "enter your weight to count it";
+  document.getElementById("strength-dplus").classList.toggle("is-loaded", stLoadShare() > 0); // figures it changes: in colour
+  const energy = (m) => {
+    const perKg = c.kcal_kg_100m * m / 100;
+    return kg ? `${stMetres(perKg * kg)} kcal` : `${perKg.toFixed(2)} kcal/kg`;
+  };
+  document.getElementById("st-energy-ref").textContent = `≈ ${c.kcal_kg_100m.toFixed(2)} kcal/kg`;
+  document.getElementById("st-energy-distance").textContent =
+    `${metres} m D+ · ${kg ? `at ${kg} kg` : weightInput.validity.valid ? "per kg" : "enter 30–200 kg"}`;
+  document.getElementById("st-energy-target").textContent = `≈ ${energy(metres)}`;
   const n = (v) => Math.ceil(v - 1e-9).toLocaleString("en-US");
   const row = (cells) => {
     const tr = el("tr");
-    cells.forEach((t) => tr.appendChild(el("td", null, t)));
+    cells.forEach((t) => tr.appendChild(t instanceof Node ? t : el("td", null, t)));
     return tr;
   };
-  const how = {
-    stairs: `easy climb, walk down (time included); ${n(metres / c.stair_m)} steps`,
-    stair_machine: "60 steps a minute, no hands", treadmill: "walk at 5 km/h, no hands",
-  };
-  document.getElementById("st-climb-rows").replaceChildren(
-    ...stClimbMeans.map((m) => row([m.label[0].toUpperCase() + m.label.slice(1), fmtDuration((metres / m.rate_m_h) * 3600), "Yes", how[m.means]])),
-    ...c.exercises.map((x) => row([x.label, `${n(metres / (x.rise_m * (1 + load)))} reps`, "No", "inside the climbing circuit"])));
-  const [low, high] = c.circuit_m;
-  document.getElementById("st-climb-note").textContent = `Strength is dosed in workouts: one climbing circuit a week (${low} to ${high} m of `
-    + "climbing work), not the reps of a whole hill." + (stClimbMeans.length ? "" : " No stairs, stair machine or treadmill in Tuning › Terrain.");
+  // the inputs of "My session" are kept while the other cells change
+  const body = document.getElementById("st-climb-exercises");
+  if (!body.children.length) {
+    c.exercises.forEach((x) => {
+      const input = el("input");
+      Object.assign(input, { type: "number", min: 0, max: 99999, step: 1, placeholder: "0", ariaLabel: `${x.label}: my reps` });
+      input.addEventListener("input", () => {
+        stClimbReps[x.id] = Math.min(99999, Math.max(0, Math.floor(Number(input.value) || 0)));
+        stRenderClimb();
+      });
+      const cell = el("td");
+      cell.append(input, el("span", "st-climb-got st-load-dep"));
+      const name = el("td");
+      const open = el("button", "st-open");
+      Object.assign(open, { type: "button", title: "See the movement in 3D" });
+      open.append(textIcon("play"), x.label + (x.measured ? "" : " *"));
+      open.addEventListener("click", () => stOpenMotion(x).catch(() => {}));
+      name.appendChild(open);
+      body.appendChild(row([name, "", "", cell]));
+    });
+  }
+  let total = 0;
+  c.exercises.forEach((x, k) => {
+    const equiv = stEquiv(x);
+    const mine = (stClimbReps[x.id] || 0) * equiv;
+    total += mine;
+    const cells = body.children[k].children;
+    const set = x.set_reps * equiv;
+    cells[1].replaceChildren(`${x.set_text} · `, el("span", "st-load-dep", `≈ ${energy(set)} (${stMetres(set)} m)`));
+    cells[2].replaceChildren(el("span", "st-load-dep", `${n(metres / equiv)} reps`));
+    cells[3].querySelector(".st-climb-got").textContent = `${energy(mine)} · ${stMetres(mine)} m`;
+  });
+  const about = total ? "≈ " : "";
+  document.getElementById("st-energy-session").textContent = about + energy(total);
+  document.getElementById("st-dplus-session").textContent = `${about}${stMetres(total)} m`;
+  document.getElementById("st-climb-total").textContent = total
+    ? `Your reps use about as much energy as climbing ${stMetres(total)} m${metres ? ` (${Math.round(total / metres * 100)}% of target energy)` : ""}.`
+    : "Enter total reps for both legs and all sets. The comparison is not a workout prescription.";
 }
 
 async function loadStrength() {
@@ -334,14 +474,46 @@ async function loadStrength() {
     stRenderDiagram();
     stRenderFilters();
     stRenderClimb();
-    ["st-climb-m", "st-climb-load"].forEach((id) => document.getElementById(id).addEventListener("input", stRenderClimb));
+    ["st-climb-m", "st-climb-weight", "st-climb-load", "st-climb-box"].forEach((id) => document.getElementById(id).addEventListener("input", stRenderClimb));
+    document.getElementById("st-climb-weight").addEventListener("change", stSaveWeight);
   }
-  stLoadClimbMeans(); // the terrain may have changed since the last visit
+  stLoadWeight();
   stLoadSuggestions();
 }
 
-document.getElementById("st-clear").addEventListener("click", () => {
+function stDeselectAll() {
   stSelected.clear();
   stRefreshSelection();
   stLoadSuggestions();
+}
+
+// 3D anatomy: script, drawing and styles loaded at the first opening (anatomy.js)
+let stAnatomyReady = null;
+
+function stLoadAnatomy() {
+  const add = (tag, attrs) => new Promise((resolve, reject) => {
+    const node = Object.assign(document.createElement(tag), attrs);
+    node.onload = resolve;
+    node.onerror = () => reject(new Error("file not found"));
+    document.head.appendChild(node);
+  });
+  stAnatomyReady ??= Promise.all([
+    add("link", { rel: "stylesheet", href: "/static/anatomy.css" }),
+    ["anatomy_gl", "body_pose", "body_things", "body_motions", "body_muscles", "anatomy", "anatomy_motion"] // in this order
+      .reduce((before, name) => before.then(() => add("script", { src: `/static/${name}.js` })), Promise.resolve()),
+  ]).catch((e) => { stAnatomyReady = null; throw e; });
+  return stAnatomyReady;
+}
+
+document.getElementById("st-anatomy").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
+  button.disabled = true;
+  try {
+    await stLoadAnatomy();
+    button.disabled = false;
+    await anOpen();
+  } catch (error) {
+    button.disabled = false;
+    button.title = `3D anatomy unavailable (${error.message})`;
+  }
 });

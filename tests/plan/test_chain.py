@@ -100,6 +100,40 @@ def test_plan_ends_with_its_race(monkeypatch):
     assert [a["name"] for a in service.season_anchors(object(), events[1], TODAY)] == ["Marathon", "Trail B"]
 
 
+def test_two_races_in_the_same_week(monkeypatch):
+    """Two races on the same day or the same week: a single preparation, that of the race asked for, else of the
+    higher priority."""
+    road, trail = race(20, 21.1, "Half", "B"), race(20, 35, "Trail", "B", kind="trail", elevation_gain_m=1500)
+    monkeypatch.setattr(service, "list_events", lambda db: [road, trail])
+    trail["id"] = 99
+    for asked in (road, trail):
+        anchors = service.season_anchors(object(), asked, TODAY)
+        assert [a["name"] for a in anchors] == [asked["name"]]
+        assert any(s["kind"] == "R" for s in sessions(season(anchors), asked["event_date"]))
+    first, later = race(12, 21.1, "Half"), race(12, 10, "City 10 km", "B")
+    first["event_date"] = (TODAY + timedelta(weeks=12, days=5)).isoformat()  # Saturday, then Sunday
+    last = race(30, 42.195, "Marathon", "C")
+    monkeypatch.setattr(service, "list_events", lambda db: [first, later, last])
+    assert [a["name"] for a in service.season_anchors(object(), last, TODAY)] == ["Half", "Marathon"]
+
+
+def test_plan_of_a_race_run_for_the_finish():
+    """Plan asked for a race too close to the A race before it: it is built, the race on its day in the recovery."""
+    races = [race(12, 42.195, "Marathon"), race(14, 10, "City 10 km", "C")]
+    plan = season(races, main=1)
+    assert plan["season_plan"]["races"][1]["finish_only"] and plan["goal"] == "10k"
+    assert any(s.get("season_race") == "C" for s in sessions(plan, races[1]["event_date"]))
+    assert plan["trajectory"]["n_weeks"] == len(plan["weeks"]) and plan["trajectory"]["version"]
+    later = season(races, main=1, offset=4, trajectory=plan["trajectory"])  # computed again a month later
+    assert [w["index"] for w in later["weeks"]] == list(range(5, len(plan["weeks"]) + 1))
+
+
+def test_race_asked_for_and_cancelled():
+    """The race chosen for the plan was cancelled and no other is left: fitness maintenance, no error."""
+    assert service._requested_race([], 7, None, False, TODAY) is None
+    assert service._requested_race([race(9, 10, "Next")], 7, None, False, TODAY)["name"] == "Next"
+
+
 def test_priority_of_the_race_prepared_lightens_its_week_only():
     """B or C race prepared: a single taper week (70 % / 90 % of the peak); A: the taper of the distance."""
     assert sum(f.taper_step is not None for f in race_frames("marathon", 16)) == 3
@@ -158,26 +192,26 @@ def test_marathon_is_followed_by_four_days_without_running():
 def test_update_option_switches_the_other_races():
     """"Other races" in Update with new options: stored in the settings, named in the version summary, and an
     unchanged option keeps the settings as they are."""
-    from app.plan import saved
+    from app.plan import saved_options
     plan = {"goal": "marathon", "runs_per_week": 4, "weeks": []}
     params = {"runs_per_week": 4}
-    new = saved._with_options(params, plan, {"other_races": False}, TODAY)
+    new = saved_options.with_options(params, plan, {"other_races": False}, TODAY)
     assert new["other_races"] is False
-    before, after = saved.options_state(params, plan, TODAY), saved.options_state(new, plan, TODAY)
+    before, after = saved_options.options_state(params, plan, TODAY), saved_options.options_state(new, plan, TODAY)
     assert before["other_races"] and not after["other_races"]
-    assert "other races ignored" in saved._options_label(before, after)
+    assert "other races ignored" in saved_options.options_label(before, after)
 
 
 def test_update_option_switches_strength():
     """Strength in Update with new options: stored in the settings, named in the version summary; on by default."""
-    from app.plan import saved
+    from app.plan import saved_options
     plan = {"goal": "marathon", "runs_per_week": 4, "weeks": []}
     params = {"runs_per_week": 4}
-    new = saved._with_options(params, plan, {"strength": False}, TODAY)
+    new = saved_options.with_options(params, plan, {"strength": False}, TODAY)
     assert new["strength"] is False
-    before, after = saved.options_state(params, plan, TODAY), saved.options_state(new, plan, TODAY)
+    before, after = saved_options.options_state(params, plan, TODAY), saved_options.options_state(new, plan, TODAY)
     assert before["strength"] and not after["strength"]
-    assert "strength off" in saved._options_label(before, after)
+    assert "strength off" in saved_options.options_label(before, after)
 
 
 def test_strength_warning_links_to_the_option():

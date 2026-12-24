@@ -15,7 +15,6 @@ from app.db.models import Activity, ActivityFeedback, ActivityStream
 
 # Altitude changes smaller than this are noise (GPS / barometer); same threshold as the D+ of imported files
 THRESHOLD_M = 3.0
-SOURCES = ("device", "profile", "estimated", "none")
 
 
 def gain_loss(altitudes: list[float | None], threshold: float = THRESHOLD_M) -> tuple[float, float] | None:

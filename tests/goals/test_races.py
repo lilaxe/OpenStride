@@ -102,3 +102,30 @@ def test_old_database_gains_the_columns():
     assert {"kind", "priority", "elevation_gain_m", "elevation_loss_m", "status", "activity_id"} <= cols
     with engine.begin() as conn:
         assert conn.execute(text("SELECT name FROM race_events")).scalar() == "x"
+
+
+def test_cancelled_race_leaves_the_plans(db):
+    """A cancelled race stays in the list but is no longer offered to the plans; "planned" brings it back."""
+    e = service.add_event(db, "City 10K", date(2099, 3, 1), 10.0, None, priority="A")
+    service.set_status(db, e["id"], "dns")
+    assert service.list_events(db)[0]["status"] == "dns" and service.upcoming_events(db) == []
+    service.set_status(db, e["id"], "planned")
+    assert [u["id"] for u in service.upcoming_events(db)] == [e["id"]]
+
+
+def test_status_is_kept_when_the_runs_are_linked(db):
+    """A race not started is never linked to a run of its day; one not finished keeps its status; back to
+    "planned", it is linked again."""
+    e = service.add_event(db, "Trail", date(2026, 11, 1), 30.0, None, priority="A", elevation_gain_m=1500)
+    _run(db, 7, (2026, 11, 1), 29, 900)
+    db.commit()
+    service.set_status(db, e["id"], "dns")
+    backfill_races(db, TODAY)
+    assert db.get(RaceEvent, e["id"]).activity_id is None
+    service.set_status(db, e["id"], "planned")
+    backfill_races(db, TODAY)
+    race = db.get(RaceEvent, e["id"])
+    assert (race.activity_id, race.status) == (7, "done")
+    service.set_status(db, e["id"], "dnf")
+    backfill_races(db, TODAY)
+    assert (race.activity_id, race.status) == (7, "dnf")

@@ -127,7 +127,7 @@ function wkRenderBasis() {
   // remembered basis no longer available (e.g. not enough recent runs) -> first available
   if (!options.some((o) => o.kind === wkBasis.kind)) wkBasis = { kind: options[0].kind };
 
-  wkBasisSlider(box, options);
+  stopSlider(box, options.map((o) => ({ key: o.kind, label: o.label })), wkBasis.kind, "Pace calculation basis", wkSelectBasis); // ui_states.js
 
   const limits = WK_MANUAL_LIMITS[wkBasis.kind];
   // space always reserved to the right of the buttons: the entry field appears without shifting the page
@@ -150,7 +150,7 @@ function wkRenderBasis() {
     const cal = ref.level.calibration_pct ? `, calibration ${ref.level.calibration_pct > 0 ? "+" : ""}${String(ref.level.calibration_pct)} % from the Analysis tab` : "";
     note.textContent = `Paces computed for your MAS of the day, ${ref.mas} km/h (read on your last runs${cal}): the same level as the plan and the prediction.`;
   } else if (wkBasis.kind === "records" && ref.records_vdot) {
-    note.textContent = `Paces computed for a MAS of ${ref.mas} km/h, derived from "${ref.records_vdot.activity}" (${ref.records_vdot.distance_km} km, ${new Date(ref.records_vdot.date).toLocaleDateString("en-GB")}).`;
+    note.textContent = `Paces computed for a MAS of ${ref.mas} km/h, derived from "${ref.records_vdot.activity}" (${ref.records_vdot.distance_km} km, ${fmtDate(new Date(ref.records_vdot.date))}).`;
   } else if (wkBasis.kind === "manual") {
     note.textContent = `Paces simulated for a VO2 of ${ref.value} (MAS ${ref.mas} km/h).`;
   } else if (wkBasis.kind === "mas") {
@@ -158,39 +158,6 @@ function wkRenderBasis() {
   } else {
     note.textContent = `Paces computed for your current estimated VO2max (${ref.value}, MAS ${ref.mas} km/h, median of the last 28 days).`;
   }
-}
-
-// One stop per basis, as the Road / Trail slider of the Help; kept from one render to the next (drag, keyboard focus)
-function wkBasisSlider(box, options) {
-  const kinds = options.map((o) => o.kind).join();
-  if (box.dataset.kinds !== kinds) {
-    box.dataset.kinds = kinds;
-    box.style.setProperty("--stops", options.length);
-    const labels = el("div", "help-fam-labels");
-    options.forEach((o) => {
-      const b = el("button");
-      b.type = "button";
-      b.tabIndex = -1;
-      b.addEventListener("click", () => wkSelectBasis(o.kind));
-      labels.appendChild(b);
-    });
-    const range = el("input");
-    Object.assign(range, { type: "range", min: 0, max: options.length - 1, step: 1 });
-    range.setAttribute("aria-label", "Pace calculation basis");
-    const dot = "radial-gradient(circle, var(--text-muted) 5px, transparent 5.5px)";
-    range.style.background = [...options.map((_, i) => `${dot} ${(i / (options.length - 1)) * 100}% center / var(--thumb) 100% no-repeat`),
-      "linear-gradient(rgba(var(--ink-rgb), 0.14) 0 0) center / calc(100% - 14px) 6px no-repeat"].join(", ");
-    range.addEventListener("input", () => [...labels.children].forEach((b, i) => b.classList.toggle("is-on", i === Number(range.value))));
-    range.addEventListener("change", () => wkSelectBasis(kinds.split(",")[Number(range.value)]));
-    box.replaceChildren(labels, range);
-  }
-  const at = options.findIndex((o) => o.kind === wkBasis.kind);
-  [...box.firstChild.children].forEach((b, i) => {
-    b.textContent = options[i].label;
-    b.classList.toggle("is-on", i === at);
-  });
-  box.lastChild.value = at;
-  box.lastChild.setAttribute("aria-valuetext", options[at].label);
 }
 
 function wkSelectBasis(kind) {
@@ -284,6 +251,9 @@ function wkInitStatic() {
     head.appendChild(el("span", "wk-type-count"));
     btn.append(head, el("span", "wk-type-purpose", c ? WK_TYPE_PURPOSE[c] || "" : "the whole library"));
   });
+  const types = document.getElementById("wk-categories");
+  types.style.setProperty("--line", wkState.categories.length + 1);
+  types.style.setProperty("--half", Math.ceil((wkState.categories.length + 1) / 2));
   wkBuildFilter("wk-goals", wkGoals, wkState.goals, (btn, g) => { btn.textContent = !g ? "All" : WK_GOAL_LABELS[g] || g; });
   wkBuildFilter("wk-levels", wkLevels, wkState.levels, (btn, l) => { btn.textContent = l ? wkCapital(l) : "All"; });
 
@@ -539,7 +509,8 @@ function wkAddBlock(b = {}) {
     });
     tools.appendChild(b2);
   });
-  const del = el("button", "wk-icon wk-danger", "×");
+  const del = el("button", "wk-icon wk-danger");
+  del.appendChild(signIcon("close"));
   del.type = "button";
   del.title = "Delete the block";
   del.addEventListener("click", () => {
@@ -647,7 +618,7 @@ async function wkPreview() {
   w.blocks.forEach((b) => {
     const li = el("li");
     if (b.label) li.appendChild(el("span", "wk-step-label", `${b.label}: `));
-    li.appendChild(document.createTextNode(b.text));
+    li.appendChild(document.createTextNode(together(b.text)));
     ol.appendChild(li);
   });
   box.appendChild(ol);

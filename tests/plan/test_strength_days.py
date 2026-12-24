@@ -6,7 +6,7 @@ import pytest
 
 from app.plan.generator import build_plan
 from app.plan.placement import strength_count, strength_layout
-from app.plan.saved import _with_options, options_state
+from app.plan.saved_options import with_options, options_state
 
 TODAY = date(2027, 1, 4)
 RACE = {"event_date": "2027-03-28", "name": "Race", "distance_km": 21.1}
@@ -76,5 +76,5 @@ def test_layout_shows_the_strength_days():
 def test_options_of_a_saved_plan():
     """Update stores the number; with fewer sessions than chosen days, the first days are kept."""
     plan = {"goal": "half", "runs_per_week": 4, "weeks": []}
-    new = _with_options({"strength_days": "0,2,4"}, plan, {"strength_per_week": 2}, TODAY)
+    new = with_options({"strength_days": "0,2,4"}, plan, {"strength_per_week": 2}, TODAY)
     assert options_state(new, plan, TODAY)["strength_per_week"] == 2 and new["strength_days"] == "0,2"

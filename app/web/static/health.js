@@ -10,7 +10,6 @@ const SLEEP_STAGES = [
   ["rem_h", "REM", "green"],
   ["awake_h", "Awake", "violet"],
 ];
-const HEALTH_GOAL_COLOR = THEME.white;
 
 const healthCharts = {};
 let healthRequestId = 0;
@@ -19,7 +18,7 @@ let healthRequestId = 0;
 // the current, incomplete day is marked.
 function healthLabel(iso, today) {
   if (iso === today) return "today";
-  return new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" });
+  return fmtDate(new Date(`${iso}T00:00:00`), { day: "2-digit", month: "2-digit" });
 }
 
 function healthNum(v, unit = "") {
@@ -60,12 +59,12 @@ function healthOptions(unit, { legend = false, stacked = false, min, ticks = 10 
     maintainAspectRatio: false,
     interaction: { mode: "index", intersect: false },
     plugins: {
-      legend: { display: legend, labels: { color: CHART_TEXT_COLOR, boxWidth: 12 } },
+      legend: { display: legend, labels: { color: THEME.text, boxWidth: 12 } },
     tooltip: { callbacks: { label: (item) => (item.raw == null ? null : `${item.dataset.label}: ${healthNum(item.raw, unit)}`) } },
     },
     scales: {
-      x: { stacked, ticks: { color: CHART_TEXT_COLOR, maxRotation: 0, autoSkip: true, maxTicksLimit: ticks }, grid: { display: false } },
-      y: { stacked, min, ticks: { color: CHART_TEXT_COLOR }, grid: { color: CHART_GRID_COLOR }, title: { display: true, text: unit, color: CHART_TEXT_COLOR } },
+      x: { stacked, ticks: { color: THEME.text, maxRotation: 0, autoSkip: true, maxTicksLimit: ticks }, grid: { display: false } },
+      y: { stacked, min, ticks: { color: THEME.text }, grid: { color: THEME.grid }, title: { display: true, text: unit, color: THEME.text } },
     },
   });
 }
@@ -92,14 +91,14 @@ function renderHealthCharts(data) {
       labels,
       datasets: [
         { label: "Steps", data: s.map((p) => p.steps), backgroundColor: HEALTH.blue, ...bar },
-        healthLine("Goal", s.map((p) => p.steps_goal), HEALTH_GOAL_COLOR, { borderDash: [4, 4], borderWidth: 1.5 }),
+        healthLine("Goal", s.map((p) => p.steps_goal), THEME.white, { borderDash: [4, 4], borderWidth: 1.5 }),
       ],
     },
     options: (() => {
       const o = healthOptions("steps", { legend: true });
       // legend swatch drawn as the series: a bar for the steps, a line for the goal (not two same dots)
       o.plugins.legend.labels.generateLabels = (chart) => Chart.defaults.plugins.legend.labels.generateLabels(chart)
-        .map((l) => (l.datasetIndex === 1 ? { ...l, pointStyle: "line", lineDash: [4, 4], lineWidth: 2, strokeStyle: HEALTH_GOAL_COLOR } : { ...l, pointStyle: "rect" }));
+        .map((l) => (l.datasetIndex === 1 ? { ...l, pointStyle: "line", lineDash: [4, 4], lineWidth: 2, strokeStyle: THEME.white } : { ...l, pointStyle: "rect" }));
       o.plugins.legend.labels.usePointStyle = true;
       return o;
     })(),
@@ -235,7 +234,7 @@ async function loadHealthLoad(id) {
   }).join("");
   span.title = c.available ? `${c.nights_hard} nights after a hard day, ${c.nights_easy} after an easy or rest day`
     : "Not enough measured nights to compare";
-  const labels = data.trend.map((w) => new Date(`${w.week}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" }));
+  const labels = data.trend.map((w) => fmtDate(new Date(`${w.week}T00:00:00`), { day: "2-digit", month: "2-digit" }));
   healthChart("health-load-hrv-chart", {
     type: "line",
     data: { labels, datasets: [healthLine("HRV", data.trend.map((w) => w.hrv), HEALTH.blue, { spanGaps: true }, HEALTH_MAIN)] },

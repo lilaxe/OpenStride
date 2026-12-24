@@ -22,6 +22,25 @@ from app.season.safety import experience_gate, xl_a_race_gate
 ROAD_MAX_KM = 45.0  # beyond, a road race is planned as an ultra: no road time equivalence
 
 
+def _trail_race(e: dict, outings: list, xl: dict | None, today: date) -> tuple[dict | None, list[str]]:
+    """Estimate of a trail race, and the warnings about the experience it asks for."""
+    estimate, result = None, trail_estimate(outings, e.get("km_effort"), today, e.get("cutoff_h"))
+    if result["available"]:
+        estimate = {"kind": "trail", **{k: result[k] for k in ("low_s", "mid_s", "high_s") if k in result},
+                    "finish_only": result["kind"] == "finish",
+                    "cutoff_level": (result.get("cutoff") or {}).get("level")}
+    gate = experience_gate(races.itra_category(e.get("km_effort")), outings, today)
+    return estimate, [g["message"] for g in (gate, xl if xl and e["id"] in xl["race_ids"] else None) if g]
+
+
+def _road_race(db: Session, distance: float | None, level, today: date) -> dict | None:
+    """Estimate of a road race up to ROAD_MAX_KM."""
+    if not level or not distance or distance > ROAD_MAX_KM:
+        return None
+    times = predict_distance(db, races.road_goal_key(distance), distance, level, today)
+    return {"kind": "road", **{k: times[k] for k in ("low_s", "mid_s", "high_s")}}
+
+
 def race_estimates(db: Session, events: list[dict], today: date | None = None) -> dict[int, dict]:
     """{race id: {"estimate": dict or None, "warnings": [str]}} for the planned races from today."""
     today = today or date.today()
@@ -30,24 +49,12 @@ def race_estimates(db: Session, events: list[dict], today: date | None = None) -
     if not upcoming:
         return {}
     level = current_level(db, today)
-    outings = None
-    seasons = [SeasonRace.from_event(e) for e in upcoming if e.get("kind") == "trail"]
-    xl = xl_a_race_gate(seasons)
+    trails = [e for e in upcoming if e.get("kind") == "trail"]
+    outings = trail_history(db, today)["outings"] if trails else []
+    xl = xl_a_race_gate([SeasonRace.from_event(e) for e in trails])
     out = {}
     for e in upcoming:
-        distance = e.get("distance_km")
-        estimate, warnings = None, []
-        if e.get("kind") == "trail":
-            outings = trail_history(db, today)["outings"] if outings is None else outings
-            result = trail_estimate(outings, e.get("km_effort"), today, e.get("cutoff_h"))
-            if result["available"]:
-                estimate = {"kind": "trail", **{k: result[k] for k in ("low_s", "mid_s", "high_s") if k in result},
-                            "finish_only": result["kind"] == "finish",
-                            "cutoff_level": (result.get("cutoff") or {}).get("level")}
-            gate = experience_gate(races.itra_category(e.get("km_effort")), outings, today)
-            warnings = [g["message"] for g in (gate, xl if xl and e["id"] in xl["race_ids"] else None) if g]
-        elif level and distance and distance <= ROAD_MAX_KM:
-            times = predict_distance(db, races.road_goal_key(distance), distance, level, today)
-            estimate = {"kind": "road", **{k: times[k] for k in ("low_s", "mid_s", "high_s")}}
+        estimate, warnings = (_trail_race(e, outings, xl, today) if e.get("kind") == "trail"
+                              else (_road_race(db, e.get("distance_km"), level, today), []))
         out[e["id"]] = {"estimate": estimate, "warnings": warnings}
     return out

@@ -3,9 +3,9 @@
 The shortcut points to this copy of the repository with absolute paths: it can then be moved
 anywhere (desktop, Start menu folder, taskbar). Run again after moving the repository.
 
-Usage (or double-click create_shortcut.bat at the root of the repository):
-    .venv/Scripts/python scripts/create_shortcut.py            # on the desktop
-    .venv/Scripts/python scripts/create_shortcut.py --folder D:/Somewhere
+Usage (or double-click create_shortcut.bat, in this folder):
+    .venv/Scripts/python install/windows/create_shortcut.py            # on the desktop
+    .venv/Scripts/python install/windows/create_shortcut.py --folder D:/Somewhere
 """
 
 import argparse
@@ -14,12 +14,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-ICON = ROOT / "assets" / "icons" / "openstride.ico"
-NAME = "OpenStride.lnk"
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from app.system import taskbar  # noqa: E402
+
+NAME = f"{taskbar.NAME}.lnk"
 
 # WScript.Shell builds the .lnk; paths come through environment variables (no quoting issue with spaces)
 PS_SCRIPT = r"""
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 $folder = $env:OS_FOLDER
 if (-not $folder) { $folder = [Environment]::GetFolderPath('Desktop') }
 $path = Join-Path $folder $env:OS_NAME
@@ -47,13 +51,18 @@ def main() -> int:
         print(f"Python environment not found ({pythonw}): create it first (README > Get started).")
         return 1
     env = {**os.environ, "OS_FOLDER": args.folder or "", "OS_NAME": NAME, "OS_TARGET": str(pythonw),
-           "OS_SCRIPT": str(ROOT / "run.py"), "OS_ROOT": str(ROOT), "OS_ICON": str(ICON)}
+           "OS_SCRIPT": str(ROOT / "run.py"), "OS_ROOT": str(ROOT), "OS_ICON": str(taskbar.ICON)}
     result = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", PS_SCRIPT],
-                            env=env, capture_output=True, text=True)
+                            env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         print(result.stderr.strip() or "Shortcut not created.")
         return 1
-    print(f"Shortcut created: {result.stdout.strip()}")
+    path = Path(result.stdout.strip())
+    try:
+        taskbar.tag_shortcut(path)
+    except OSError as e:  # the shortcut works; pinned, it would only have a button apart from the window
+        print(f"Taskbar identifier not written: {e}")
+    print(f"Shortcut created: {path}")
     return 0
 
 

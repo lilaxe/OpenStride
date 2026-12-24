@@ -437,16 +437,15 @@ SESSIONS = [
         "id": "climbing-circuit",
         "zone": "legs",
         "name": "Climbing circuit (no hill)",
-        "duration_min": 35,
+        "duration_min": 55,
         "level": "intermediate",
-        "description": "Muscular endurance of the climbs for a week without enough D+: many reps, short rests, all the "
-                       "sets of an exercise before the next.",
+        "description": "Muscular endurance for a week without enough D+. A trail plan alternates three versions: "
+                       "climb (this one), descent, mixed.",
         "when": "Once a week in build and specific, 2 easy days before the next hard run; not in the last 2-3 weeks "
-                "before a race. Two first sessions without jumps (split squats, slow squats).",
-        "format": "4 sets of 10, up to 8 sets with +20 % of body weight over 10 sessions; 60 s between sets, 2 min "
-                  "between exercises.",
-        "items": [("split-jump-squat", "4 × 10 per leg"), ("squat-jump", "4 × 10"), ("step-up", "4 × 10 per leg"),
-                  ("lunge", "4 × 10 per leg")],
+                "before a race.",
+        "format": "Up to 8 sets at body weight; 60 s between sets, 2 min between exercises. First times: 4 to 6 sets.",
+        "items": [("step-up", "8 × 10 per leg"), ("split-squat", "8 × 10 per leg"), ("squat-bw", "8 × 15"),
+                  ("calf-raise", "8 × 20")],
     },
     {
         "id": "plyometrics",

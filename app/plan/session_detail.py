@@ -1,5 +1,5 @@
 """Detail of a plan workout (exploration): what was planned, what was run that day,
-and, for a quality workout, each planned rep compared with the corresponding watch lap.
+and, for a workout with reps (quality, long run with blocks), each planned rep compared with the corresponding watch lap.
 
 Laps: cache app.fitness.laps_cache (original Garmin file); reps and comparison: app.fitness.laps;
 each planned step paired with its laps: app.fitness.phases.
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Activity
 from app.fitness.activity_types import RUN_TYPES
-from app.fitness.laps import compare, planned_efforts
+from app.fitness.laps import compare, lap_detection, planned_efforts
 from app.fitness.laps_cache import get_or_fetch_laps
 from app.fitness.phases import phases
 from app.fitness.run_type import run_type_info
@@ -20,7 +20,7 @@ from app.fitness.run_type import run_type_info
 def session_detail(db: Session, day: date, blocks: list[dict] | None) -> dict:
     """Runs of the day with their laps, compared with the planned reps (`blocks`: `fit`
     of the plan workout)."""
-    planned = planned_efforts(blocks or [])
+    planned, how = planned_efforts(blocks or []), lap_detection(blocks or [])
     rows = (
         db.query(Activity)
         .filter(Activity.type.in_(RUN_TYPES),
@@ -32,7 +32,7 @@ def session_detail(db: Session, day: date, blocks: list[dict] | None) -> dict:
     runs = []
     for a in rows:
         laps = get_or_fetch_laps(a, db)
-        annotated, summary = compare(laps, planned) if laps else ([], None)
+        annotated, summary = compare(laps, planned, how) if laps else ([], None)
         runs.append({
             "id": a.id, "name": a.name, "distance_km": round((a.distance_m or 0) / 1000, 2),
             "moving_time_s": a.moving_time_s, "average_heartrate": a.average_heartrate,

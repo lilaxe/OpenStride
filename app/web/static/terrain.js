@@ -163,17 +163,20 @@ function trRenderTrips() {
     const li = el("li", "event-item");
     li.append(el("strong", "", t.place || "Mountain trip"),
       el("span", "event-meta", `${trDate(t.start)} · ${t.days} day${t.days > 1 ? "s" : ""} · D+ ${fmtElevation(t.gain_m)}`));
-    const del = el("button", "wk-secondary event-del", "×");
+    const del = el("button", "wk-secondary event-del");
+    del.appendChild(signIcon("close"));
     del.type = "button";
     del.title = "Remove this trip";
-    del.addEventListener("click", () => trSend("PUT", { ...p, trips: p.trips.filter((_, k) => k !== i) }, "trips-error"));
+    del.addEventListener("click", (e) => { // not on a double click: the next trip is already under the pointer
+      if (e.detail < 2) trSend("PUT", { ...p, trips: p.trips.filter((_, k) => k !== i) }, "trips-error");
+    });
     li.appendChild(del);
     list.appendChild(li);
   });
 }
 
 function trDate(iso) {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return fmtDate(new Date(`${iso}T00:00:00`));
 }
 
 document.getElementById("terrain-card").addEventListener("change", (e) => {
@@ -182,10 +185,6 @@ document.getElementById("terrain-card").addEventListener("change", (e) => {
 });
 // "Defaults": nature terrain every day; the dated trips are races-side objectives and stay
 document.getElementById("terrain-reset").addEventListener("click", () => trSend("PUT", { ...trState.default, trips: trState.profile.trips }, "terrain-error", false));
-document.getElementById("trips-terrain-link").addEventListener("click", (e) => {
-  e.preventDefault();
-  openTab("tuning");
-});
 document.getElementById("terrain-trip-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const trip = { start: document.getElementById("trip-start").value, days: Number(document.getElementById("trip-days").value || 1),

@@ -80,3 +80,8 @@ def test_upload_route_and_origin_column(out):
     r = out["route"]
     assert r["upload"] == [200, 1, "imported"] and r["again"] == [200, 1] and r["bad"] == [200, 1]
     assert r["origin_import"] == ["import", "import"] and r["origin_sync"] == ["sync", "garmin"]
+
+
+def test_file_matching_two_recordings_adds_nothing(out):
+    """A run synced twice (watch and phone), then imported: refused at each try, not stored a third time."""
+    assert out["import_with_two_twins"] == ["duplicate", "duplicate"]

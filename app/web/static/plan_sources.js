@@ -172,5 +172,7 @@ function planSourcesList(sources, withNotes = true) {
   if (!box) return;
   const seen = new Set();
   const all = [...PLAN_SOURCES_MARATHON, ...PLAN_SOURCES_ROAD, ...PLAN_SOURCES_TRAIL].filter((s) => !seen.has(s.name) && seen.add(s.name));
-  box.appendChild(planSourcesList(all, false));
+  const list = planSourcesList(all, false);
+  list.querySelectorAll("h5").forEach((h) => h.replaceWith(el("h4", null, `Plan: ${h.textContent.replace(/^[A-Z](?=[a-z])/, (c) => (h.textContent.startsWith("French") ? c : c.toLowerCase()))}`)));
+  box.appendChild(list);
 })();

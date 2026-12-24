@@ -1,9 +1,9 @@
 // Glossary hints outside Help > Plan: in the text of the other Help sections and of each tab, the first use
 // of a glossary term (PLAN_PIPELINE_GLOSSARY) is underlined; hovering it shows the definition (bubble of
-// tooltip.js), a click goes to the Glossary. Titles, controls and bubbles are left alone. Work is done once
+// tooltip.js), a click goes to the Glossary. Titles, controls and bubbles are left alone, and the Sources: an underlined name there is a link. Work is done once
 // per block, when it is first shown (section opened, tab visited), never at page load.
 
-const TERM_HINT_SKIP = new Set(["help-plan-section", "help-glossary-section", "help-tests-section"]);
+const TERM_HINT_SKIP = new Set(["help-plan-section", "help-glossary-section", "help-tests-section", "help-sources-section"]);
 
 let termHintRegexes = null;
 

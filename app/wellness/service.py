@@ -5,7 +5,6 @@ from bisect import bisect_right
 from datetime import date, datetime, timedelta
 from statistics import median
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import sources
@@ -34,27 +33,38 @@ def sync_wellness() -> int:
         return 0
     db = SessionLocal()
     try:
-        latest = db.query(func.max(DailyWellness.date)).filter(DailyWellness.source == source.NAME).scalar()
-        version = db.get(AppSetting, FIELDS_VERSION_SETTING)
-        up_to_date = version is not None and int(version.value) >= FIELDS_VERSION
-        if latest and up_to_date:
-            start = latest - timedelta(days=REFRESH_DAYS)
-        else:
-            start = date.fromisoformat(history_start())
+        key = f"wellness_range_{source.NAME}_{FIELDS_VERSION}"
+        checkpoint = db.get(AppSetting, key)
+        requested = date.fromisoformat(history_start())
+        today = date.today()
+        first, last = (map(date.fromisoformat, checkpoint.value.split("/")) if checkpoint
+                       else (requested, requested - timedelta(days=1)))
         count = 0
-        # In batches stored as they go: an error in the middle of the first
-        # import (whole history) keeps what has already been fetched, the next sync resumes.
-        while start <= date.today():
-            stop = min(start + timedelta(days=SYNC_WINDOW_DAYS - 1), date.today())
+
+        def store(start, stop):
             now = datetime.now()
+            rows = 0
             for row in source.fetch_wellness(start, stop):
                 db.merge(DailyWellness(**row, fetched_at=now))
-                count += 1
+                rows += 1
+            db.merge(AppSetting(key=key, value=f"{min(first, start)}/{max(last, stop)}"))
             db.commit()
-            start = stop + timedelta(days=1)
-        if not up_to_date:
-            db.merge(AppSetting(key=FIELDS_VERSION_SETTING, value=str(FIELDS_VERSION)))
-            db.commit()
+            return rows
+
+        # Extend backwards in contiguous chunks, even when a period has no observations.
+        while requested < first:
+            start = max(requested, first - timedelta(days=SYNC_WINDOW_DAYS))
+            count += store(start, first - timedelta(days=1))
+            first = start
+        start = max(requested, last - timedelta(days=REFRESH_DAYS))
+        if start > last + timedelta(days=1):
+            first = start
+        while start <= today:
+            stop = min(start + timedelta(days=SYNC_WINDOW_DAYS - 1), today)
+            count += store(start, stop)
+            last, start = stop, stop + timedelta(days=1)
+        db.merge(AppSetting(key=FIELDS_VERSION_SETTING, value=str(FIELDS_VERSION)))
+        db.commit()
         return count
     finally:
         db.close()

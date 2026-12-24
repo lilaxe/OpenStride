@@ -25,7 +25,7 @@ MARKER_NAME = "reset.json"
 KEEP = {".gitkeep", "demo", "backup", MARKER_NAME}
 # What the application writes in its data folder (database with its SQLite side files, caches, token)
 DATA_FILES = ("trainingapp.db", "trainingapp.db-wal", "trainingapp.db-shm", "trainingapp.db-journal",
-              "ai_cache.json", "garmin_token.json", "tiles")
+              "ai_cache.json", "before_restore.json", "garmin_token.json", "tiles")
 
 # Set by app.main: closes the window once the reset is requested.
 on_request: Callable[[], None] | None = None

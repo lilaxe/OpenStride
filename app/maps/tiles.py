@@ -1,7 +1,8 @@
 """Proxy + disk cache of base map tiles.
 
 Two uses: the 2D map (`get_tile`: OSM, then OpenTopoMap where OSM has no tile) and the named layers of the
-3D map (`get_layer_tile`: one source each, LAYERS: backgrounds, elevation, ski pistes).
+3D map and of the Map tab (`get_layer_tile`: one source each, LAYERS: backgrounds, elevation, ski pistes, waymarked
+trails, steep slopes).
 
 The embedded browser (WebView) no longer calls the tile servers directly: it
 went through the broken IPv6 of some networks and got refused / throttled. Here the
@@ -30,6 +31,8 @@ PROVIDERS = [
 ]
 
 _session = requests.Session()
+# a map asks for dozens of tiles at once, one thread each (40 at most): their connections are kept, 10 by default
+_session.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=40))
 _session.headers["User-Agent"] = USER_AGENT
 
 
@@ -76,6 +79,11 @@ LAYERS = {
     "ign-ortho": (IGN_WMTS.replace("{layer}", "ORTHOIMAGERY.ORTHOPHOTOS").replace("{fmt}", "image/jpeg"),
                   "", 19, "image/jpeg"),
     "pistes": ("https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png", "", 18, "image/png"),
+    "hiking": ("https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png", "", 18, "image/png"),
+    "cycling": ("https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png", "", 18, "image/png"),
+    "mtb": ("https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png", "", 18, "image/png"),
+    "slopes": (IGN_WMTS.replace("{layer}", "GEOGRAPHICALGRIDSYSTEMS.SLOPES.MOUNTAIN").replace("{fmt}", "image/png"),
+               "", 17, "image/png"),
     "dem": ("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png", "", 15, "image/png"),
 }
 # Layer served where a layer has no tile (IGN: France and overseas territories only): a background with

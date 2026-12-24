@@ -1,6 +1,7 @@
 """Entry point: FastAPI API + frontend files, served in a pywebview window."""
 
 import logging
+import os
 import socket
 import threading
 from contextlib import asynccontextmanager
@@ -18,15 +19,18 @@ from app.api.routes_health import router as health_router
 from app.api.routes_plan import router as plan_router
 from app.api.routes_strava import router as strava_router
 from app.api.routes_strength import router as strength_router
+from app.api.routes_data import router as data_router
 from app.api.routes_sync import router as sync_router
 from app.api.routes_terrain import router as terrain_router
 from app.api.routes_interruption import router as interruption_router
 from app.api.routes_tiles import router as tiles_router
+from app.api.routes_tracks import router as tracks_router
 from app.api.routes_tuning import router as tuning_router
 from app.api.routes_workouts import router as workouts_router
 from app.config import APP_HOST, APP_PORT, BASE_DIR, DATA_DIR, PRIVATE_DIR
 from app.db.database import SessionLocal, engine, init_db
 from app.plan.saved import follow_all_in_background
+from app.system import taskbar
 
 WEB_DIR = BASE_DIR / "app" / "web" / "static"
 # The window keeps a disk cache (profile private/webview): without this header, an update
@@ -67,11 +71,13 @@ async def _lifespan(_app: FastAPI):
 
 app = FastAPI(title="OpenStride", lifespan=_lifespan)
 app.include_router(sync_router)
+app.include_router(data_router)
 app.include_router(strava_router)
 app.include_router(fitness_router)
 app.include_router(goals_router)
 app.include_router(health_router)
 app.include_router(tiles_router)
+app.include_router(tracks_router)
 app.include_router(workouts_router)
 app.include_router(strength_router)
 app.include_router(interruption_router)
@@ -144,6 +150,16 @@ PORT_BUSY_HTML = f"""<!doctype html><meta charset="utf-8">
 </body>"""
 
 
+def _open_window(**window) -> None:
+    """Application window, with its icon and its own taskbar button on Windows; returns once it is closed."""
+    taskbar.name_process()
+    taskbar.tag_window(webview.create_window(taskbar.NAME, **window))
+    # WebView2 profile (localStorage: tab preferences) in private/ rather than in
+    # a temporary folder outside the project, erased at each launch in private mode.
+    webview.start(private_mode=False, storage_path=str(PRIVATE_DIR / "webview"),
+                  icon=str(taskbar.ICON) if os.name == "nt" else None)
+
+
 def main() -> None:
     """Start the API server in a thread, then open the application window."""
     # Everything written to the console (application logs, uvicorn warnings) starts with
@@ -154,8 +170,7 @@ def main() -> None:
     if not _port_free(APP_HOST, APP_PORT):
         # without this check, the server fails silently and the window shows the other instance
         logging.getLogger("app").error("Port %s already in use: dashboard not started", APP_PORT)
-        webview.create_window("OpenStride", html=PORT_BUSY_HTML, width=700, height=360)
-        webview.start(private_mode=False, storage_path=str(PRIVATE_DIR / "webview"))
+        _open_window(html=PORT_BUSY_HTML, width=700, height=360)
         return
 
     server_thread = threading.Thread(target=_run_server, daemon=True)
@@ -163,15 +178,7 @@ def main() -> None:
 
     # plan workouts export (.zip): download allowed ("Save as" window)
     webview.settings["ALLOW_DOWNLOADS"] = True
-    webview.create_window(
-        "OpenStride",
-        f"http://{APP_HOST}:{APP_PORT}/",
-        width=1100,
-        height=800,
-    )
-    # WebView2 profile (localStorage: tab preferences) in private/ rather than in
-    # a temporary folder outside the project, erased at each launch in private mode.
-    webview.start(private_mode=False, storage_path=str(PRIVATE_DIR / "webview"))
+    _open_window(url=f"http://{APP_HOST}:{APP_PORT}/", width=1100, height=800)
     if reset.requested_here:
         # window closed by a reset: the server stops (requests in progress, a sync included, end first) so
         # that nothing writes the database again, connections are released, then the WebView2 profile is

@@ -71,7 +71,6 @@ MP_LONG_PEAK_KM = 19  # at D-21 (Arphysio 3h00: 5 then 10, 15, 18 km at MP; Pfit
 MP_LONG_MAX_SHARE = 0.65
 MP_LONG_RECOVERY_FACTOR = 0.6
 MP_LONG_MIN_KM = 3
-MP_BLOCK_KM = 5
 # Marathon pace also in the last MP_LONG_BUILD_WEEKS weeks of the build phase (one run in two, same cadence
 # as the specific block; start of the ramp: MP_LONG_FIRST_KM).
 MP_LONG_BUILD_WEEKS = 4
@@ -291,7 +290,7 @@ def long_run_plan(goal: str, frames: list[WeekFrame], kms: list[float | None],
                   race_pace_km: float = 0.0, mp_scale: float = 1.0, level: str = "intermediate") -> list[LongRun | None]:
     """Content of each long run (marathon pace, progressive, race-pace finish,
     varied formats) according to its distance. `race_pace_km`: half-pace km targeted at the end of the long
-    run (half). `mp_scale`: MP km scaled to the plan volume (see generator.MP_REF_PEAK_KM).
+    run (half). `mp_scale`: MP km scaled to the plan volume (see trajectory.MP_REF_PEAK_KM).
     `level`: runner's level (block size, no threshold for beginners)."""
     plan: list[LongRun | None] = [
         None if km is None else LongRun(km, variant="test" if frames[g].test else "easy")
@@ -390,6 +389,11 @@ def render_variant(goal: str, run: LongRun, vdot: float, q_vdot: float,
     if run.variant in VARIETY_TEXT:
         return _render_variety(goal, run, vdot, q_vdot, race_pace)
     return None
+
+
+def steady(run: LongRun) -> LongRun:
+    """Same distance without its fast part."""
+    return replace(run, variant="easy", mp_km=0.0, blocks=0, block_km=0.0, rp_km=0.0, work_km=0.0)
 
 
 def scale_work(run: LongRun, factor: float) -> LongRun:

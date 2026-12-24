@@ -177,7 +177,8 @@ def build(db: Session, rows: list[Activity], race_ids: set[int], today: date,
 
 def trail_history(db: Session, today: date) -> dict:
     """Trail history of the whole stored history (cached until the data, the races or the entered D+ change)."""
-    race_ids = {i for (i,) in db.query(RaceEvent.activity_id).filter(RaceEvent.activity_id.isnot(None))}
+    race_ids = {i for (i,) in db.query(RaceEvent.activity_id).filter(  # a race not finished is no result
+        RaceEvent.activity_id.isnot(None), func.coalesce(RaceEvent.status, "") != "dnf")}
     feedback = db.query(func.count(ActivityFeedback.activity_id), func.max(ActivityFeedback.updated_at)).one()
 
     def compute() -> dict:

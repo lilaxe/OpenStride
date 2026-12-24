@@ -4,7 +4,8 @@ import itertools
 from datetime import date, timedelta
 
 
-from app.plan.generator import RAMP_MAX_FACTOR, RAMP_MIN_STEP_KM, build_plan
+from app.plan.generator import build_plan
+from app.plan.trajectory import RAMP_MAX_FACTOR, RAMP_MIN_STEP_KM
 
 TODAY = date(2026, 11, 30)
 DIST = {"5k": 5.0, "10k": 10.0, "half": 21.0975, "marathon": 42.195}

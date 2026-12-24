@@ -5,6 +5,8 @@ only when the longest climb nearby lasts under 2 min, treadmill sessions only wi
 from collections import Counter
 from datetime import date
 
+import pytest
+
 from app.plan import terrain as pt
 from app.terrain.profile import clean
 from app.workouts.library import LIBRARY_BY_ID
@@ -32,13 +34,14 @@ def test_urban_sessions_are_in_the_library_with_their_means():
 
 def test_paris_plan_doses_the_urban_sessions():
     """A Paris-profile plan (stairs and treadmill on weekdays) draws stair ladders and treadmill hikes; a ladder's D+
-    counts every climb of every set."""
+    counts the climbing time of every set."""
     plan = _plan(terrain=PARIS)
     found = _structures(plan)
     assert found["treadmill-hike"] and found["stair-ladder"]
     ladder = next(s for w in plan["weeks"] for d in w["days"] for s in d["sessions"] if s.get("structure") == "stair-ladder")
     block = ladder["fit"][1]
-    assert ladder["gain_m"] >= block["sets"] * block["reps"] * 36 - 10
+    climbing_h = block["sets"] * block["reps"] * block["duration_s"] / 3600
+    assert ladder["gain_m"] == pytest.approx(climbing_h * pt.STAIRS_RATE_M_H, rel=0.15)
 
 
 def test_prefatigue_only_with_a_short_climb():

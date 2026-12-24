@@ -1,0 +1,697 @@
+/* 3D anatomy window (anatomy.js), loaded at its first opening. Same place as the enlarged map: over the page, the
+   sidebar stays visible. */
+
+.anatomy {
+  position: fixed;
+  inset: 16px 16px 16px calc(236px + 16px);
+  z-index: 1500;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 344px;
+  overflow: hidden;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  box-shadow: 0 12px 40px rgba(var(--shadow-rgb), 0.35);
+}
+
+.anatomy[hidden],
+.anatomy [hidden] {
+  display: none;
+}
+
+.an-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.an-head .section-label {
+  margin: 0 auto 0 0;
+}
+
+/* --- drawing --- */
+
+.an-stage {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, var(--surface-solid) 0%,
+    color-mix(in srgb, var(--surface-solid-2) 84%, var(--accent)) 130%);
+}
+
+.an-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+.an-stage canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.an-stage canvas.is-dragging {
+  cursor: grabbing;
+}
+
+.an-tools {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 132px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--popover-bg);
+  font-size: var(--fs-sm);
+}
+
+.an-tools > summary {
+  padding: 6px 12px;
+  border-radius: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.an-tools-body {
+  display: grid;
+  gap: 8px;
+  padding: 2px 8px 10px;
+}
+
+.an-switch {
+  display: grid;
+  gap: 2px;
+}
+
+.an-switch button {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: left;
+  box-shadow: none;
+}
+
+.an-switch button:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text);
+}
+
+.an-switch button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.an-kinds {
+  display: grid;
+  gap: 4px;
+  padding: 6px 8px;
+  border-block: 1px solid var(--card-border);
+}
+
+.an-kinds label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.an-views {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  transform: translateX(-50%);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--popover-bg);
+}
+
+.an-views button {
+  min-width: 30px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.an-views svg {
+  display: block;
+  width: 16px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.an-views button:hover {
+  background: rgba(var(--ink-rgb), 0.07);
+  color: var(--text);
+}
+
+.an-tip,
+.an-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.an-tip {
+  padding: 4px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--popover-solid);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+/* point on the attachment, then its name on the outer side */
+.an-label {
+  width: 0;
+  height: 0;
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-shadow: 0 0 3px var(--surface-solid), 0 0 3px var(--surface-solid), 0 0 6px var(--surface-solid);
+  line-height: 0;
+  text-indent: 14px;
+}
+
+.an-label.is-left {
+  direction: rtl;
+}
+
+.an-label::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--surface-solid);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.an-no3d {
+  position: absolute;
+  inset: auto 24px 45%;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* --- panel --- */
+
+.an-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px 0 0 14px;
+  border-left: 1px solid var(--card-border);
+}
+
+.an-side .pu-tabs,
+.an-search-box {
+  flex: none;
+  margin-right: 14px;
+}
+
+.an-side .pu-tabs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* --- in motion --- */
+
+.an-side {
+  --an-mid: color-mix(in oklab, var(--text-muted) 38%, var(--bg)); /* between stretched and contracted */
+}
+
+.an-pick {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+button.an-pick-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: left;
+}
+
+button.an-pick-name:hover {
+  background: var(--input-border);
+}
+
+.an-pick-name svg {
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.an-pick-name[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* list of the exercises: the panel stops scrolling, the list does */
+.an-panel.an-choosing {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+
+.an-choosing > * {
+  flex: none;
+}
+
+.an-side .an-pick-search {
+  margin-top: 8px;
+}
+
+.an-side .an-pick-search:focus-visible {
+  outline-offset: -2px; /* the panel cuts what is outside */
+}
+
+.an-choosing .an-pick-list {
+  flex: 1;
+  min-height: 0;
+  margin-top: 6px;
+  padding-bottom: 16px;
+  overflow-y: auto;
+}
+
+.an-pick-list .an-region:first-child {
+  margin-top: 4px;
+}
+
+.an-row[aria-current="true"] {
+  background: rgba(var(--ink-rgb), 0.08);
+  font-weight: 600;
+}
+
+button.an-chip[aria-pressed="true"],
+button.an-chip[aria-pressed="true"]:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.an-side .pu-tabs.an-what {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-right: 0;
+}
+
+.an-tone-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.an-tone-key i {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--an-long), var(--an-mid), var(--an-short)); /* anPaint */
+}
+
+.an-pick select {
+  flex: 1;
+  min-width: 0;
+}
+
+.an-pick .wk-icon {
+  flex: none;
+  width: 30px;
+  height: 30px; /* as the menu */
+  padding: 0;
+}
+
+.an-phases {
+  margin-top: 10px;
+}
+
+.an-phases button {
+  padding: 4px 2px;
+  border-radius: 6px;
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.an-phases button.is-on { /* changes all the time: a grey, that does not draw the eye */
+  background: rgba(var(--ink-rgb), 0.18);
+  color: var(--text);
+}
+
+.an-text.an-note {
+  margin: 8px 0 6px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.an-work .an-row {
+  padding: 4px 0;
+}
+
+.an-bar {
+  position: relative;
+  flex: 0 0 132px;
+  height: 8px;
+  background: center / 100% 3px no-repeat; /* length of the muscle all along the cycle: anToneGradient */
+}
+
+.an-bar i {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 4px; /* thick: at work */
+}
+
+.an-bar::after {
+  content: "";
+  position: absolute;
+  inset-block: -7px;
+  left: var(--t, 0);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+}
+
+/* --- pictures of the exercises (Strength tab) --- */
+
+button.st-pictures {
+  display: block;
+  width: 100%;
+  min-height: 214px;
+  margin: 0 0 8px;
+  padding: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  text-align: center;
+  box-shadow: none;
+}
+
+button.st-pictures[hidden] {
+  display: none;
+}
+
+.an-pictures {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+
+.an-pictures figure {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.an-pictures canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 170px;
+}
+
+.an-picture-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.an-picture-key .an-dot:nth-of-type(n + 2) {
+  margin-left: 10px;
+}
+
+.an-search-box input {
+  width: 100%;
+}
+
+.an-panel {
+  flex: 1;
+  min-height: 0;
+  padding: 0 5px 16px 0; /* with the 9 px of the scroll bar: as wide as the tabs above */
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.an-region {
+  margin: 14px 0 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.an-region:first-child {
+  margin-top: 2px;
+}
+
+.an-fold > summary,
+.an-row {
+  box-sizing: border-box; /* a summary adds its padding to its width */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 400;
+  text-align: left;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.an-fold > summary {
+  font-weight: 500;
+  list-style: none;
+}
+
+.an-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.an-fold > summary:hover,
+.an-row:hover,
+.an-row:focus-visible {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--text);
+}
+
+.an-fold > .an-row {
+  padding-left: 26px;
+}
+
+.an-fold-name,
+.an-row-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.an-row-note {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.an-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+button.an-link {
+  display: inline;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  box-shadow: none;
+}
+
+button.an-link:hover {
+  text-decoration: underline;
+}
+
+.an-word {
+  white-space: nowrap;
+}
+
+.an-for {
+  color: var(--text-muted);
+}
+
+.an-back {
+  margin-bottom: 8px;
+  font-size: var(--fs-sm);
+}
+
+.an-name {
+  margin: 0;
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.an-latin,
+.an-tag,
+.an-from-tab {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.an-tag {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.an-from-tab {
+  margin-bottom: 8px;
+}
+
+.an-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+button.an-chip {
+  padding: 3px 10px;
+  border: 1px solid var(--input-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  box-shadow: none;
+}
+
+button.an-chip:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.an-head-line {
+  margin: 16px 0 3px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.an-text {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+}
+
+.an-name + .an-text {
+  margin: 6px 0 8px;
+}
+
+.an-stride {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  margin-top: 10px;
+}
+
+.an-stride span {
+  padding-top: 5px;
+  border-top: 5px solid rgba(var(--ink-rgb), 0.12);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+}
+
+.an-stride span.is-on {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.an-facts {
+  margin: 16px 0 0;
+  font-size: var(--fs-sm);
+}
+
+.an-fact {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--card-border);
+  line-height: 1.4;
+}
+
+.an-fact dt {
+  color: var(--text-muted);
+}
+
+.an-fact dd {
+  margin: 0;
+}
+
+.an-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.an-against {
+  margin-top: 12px;
+}
+
+/* sidebar replaced by the bar at the bottom */
+@media (max-width: 999px) {
+  .anatomy {
+    inset: 16px 16px 88px;
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}

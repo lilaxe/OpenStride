@@ -4,7 +4,7 @@ read against that race, not against the nearest race."""
 
 from datetime import date, timedelta
 
-from app.ai.coach_llm import build_facts
+from app.ai.facts import build_facts
 
 TODAY = date(2027, 2, 10)  # a Wednesday
 

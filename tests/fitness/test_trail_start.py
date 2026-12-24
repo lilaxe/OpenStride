@@ -1,5 +1,5 @@
-"""Trail starting point in the plan inputs (2.0.0, V2-1.7): effort-km and longest effort in hours sit beside the
-road km, which a trail history no longer changes (road plans unchanged: golden plans)."""
+"""Trail starting point in the plan inputs: the same figures as the road ones (recent volume, longest run, best block)
+in km-effort, which a trail history raises while the km stay the same (road plans unchanged: golden plans)."""
 
 from datetime import date, timedelta
 
@@ -26,10 +26,12 @@ def test_effort_km_counts_the_climb_and_road_km_do_not():
     = +10 effort-km)."""
     road, trail = history_from_activities(_weeks(False), TODAY), history_from_activities(_weeks(True), TODAY)
     assert road["recent_km"] == trail["recent_km"] == 40.0
-    assert road["recent_effort_km"] == 40.8 and trail["recent_effort_km"] == 50.4
+    assert road["effort"]["recent_km"] == 40.8 and trail["effort"]["recent_km"] == 50.4
 
 
-def test_longest_recent_effort_is_in_hours():
-    """The 3 h trail long run is the longest effort of the 30 days (road: 1 h 50)."""
-    assert history_from_activities(_weeks(True), TODAY)["longest_effort_30d_h"] == 3.0
-    assert history_from_activities(_weeks(False), TODAY)["longest_effort_30d_h"] == 1.83
+def test_longest_run_and_best_block_in_km_effort():
+    """The 20 km long run with 1,000 m of D+ weighs 30 km-effort; the best block and the capacity follow."""
+    trail = history_from_activities(_weeks(True), TODAY)
+    assert trail["longest_run_30d_km"] == 20.0 and trail["effort"]["longest_run_30d_km"] == 30.0
+    assert trail["prior_block"]["mean_km"] == 40.0 and trail["effort"]["prior_block"]["mean_km"] == 50.4
+    assert trail["effort"]["prior_capacity_km"] == 50.4

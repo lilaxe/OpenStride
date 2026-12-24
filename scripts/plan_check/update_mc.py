@@ -32,7 +32,8 @@ from app.plan import easy_runs as er  # noqa: E402
 from app.plan import quality_shift as qs  # noqa: E402
 from app.plan import sessions as ss  # noqa: E402
 from app.plan import tuning  # noqa: E402
-from app.plan.generator import MIN_EASY_KM, build_plan  # noqa: E402
+from app.plan.generator import build_plan  # noqa: E402
+from app.plan.trajectory import MIN_EASY_KM  # noqa: E402
 from app.workouts.intensities import estimation_pace_s  # noqa: E402
 
 MARGIN_KM = ss.BUDGET_TOLERANCE_KM  # as shipped (the configurations below patch the module value)

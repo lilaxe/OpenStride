@@ -77,4 +77,7 @@ HR_MAX = int(os.getenv("HR_MAX", "0"))
 # 1.0 = raw estimate. Applied to each run: the trend is unchanged.
 VO2MAX_FACTOR = float(os.getenv("VO2MAX_FACTOR", "1.0"))
 
+# New version announced in the application: reads the public CHANGELOG once a day at most. 0 = never.
+UPDATE_CHECK = os.getenv("UPDATE_CHECK", "1") != "0"
+
 DATABASE_URL = f"sqlite:///{(DATA_DIR / 'trainingapp.db').as_posix()}"

@@ -9,7 +9,7 @@ lightweight activities (`_Act`); only `_load_activities` queries the database.
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import mean
 
@@ -74,9 +74,6 @@ TREND_RATIO = 0.15  # slope >= +15 % of the reference: build-up
 # A shorter period is merged into its neighbour (except a break, kept from 2 weeks).
 MIN_PERIOD_WEEKS = 3
 
-PERIOD_KINDS = ("build", "peak", "maintenance", "recovery", "off", "trail")
-
-
 @dataclass(frozen=True)
 class _Act:
     """Activity reduced to what the history needs."""
@@ -111,11 +108,12 @@ def _load_activities(db: Session, today: date) -> list[_Act]:
     return acts
 
 
-def longest_run_before(db: Session, day: date) -> float:
-    """Longest run of the LONGEST_RECENT_DAYS days before `day` (excluded): the long-run starting point of
-    a plan that starts on `day`, without the runs done within the plan."""
+def longest_run_before(db: Session, day: date) -> dict:
+    """Longest run of the LONGEST_RECENT_DAYS days before `day` (excluded), in km and in km-effort ({"km", "effort_km"}):
+    the long-run starting point of a plan that starts on `day`, without the runs done within the plan."""
     runs = [a for a in _load_activities(db, day - timedelta(days=1)) if a.sport == "run"]
-    return _longest(runs, day - timedelta(days=LONGEST_RECENT_DAYS))
+    since = day - timedelta(days=LONGEST_RECENT_DAYS)
+    return {"km": _longest(runs, since), "effort_km": _longest(_in_effort(runs), since)}
 
 
 def training_history(db: Session, today: date) -> dict:
@@ -130,10 +128,13 @@ def _monday(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
-def history_from_activities(acts: list[_Act], today: date) -> dict:
-    """Same result as training_history, from already loaded activities (testable)."""
-    weekly = weekly_table(acts, today)
-    complete = [w for w in weekly if w["complete"]]
+def _in_effort(acts: list[_Act]) -> list[_Act]:
+    """The runs counted in km-effort: km + D+ / 100 on every run (ITRA convention), the unit of a trail plan."""
+    return [replace(a, km=a.km + a.climb_m / 100 * KM_EFFORT_PER_100M, climb_m=0.0) if a.sport == "run" else a for a in acts]
+
+
+def _starting_figures(acts: list[_Act], complete: list[dict], today: date) -> dict:
+    """What a plan starts from: recent volume, recoverable capacity of the best block, longest run of the last days."""
     recent_km = _recent_km(complete)
     block = best_block(complete)
     capacity = None
@@ -142,14 +143,24 @@ def history_from_activities(acts: list[_Act], today: date) -> dict:
         retention = _capacity_retention(after, block["mean_km"])
         capacity = round(max(recent_km, block["mean_km"] * retention), 1)
         block = {**block, "retention": round(retention, 2), "weeks_since": len(after)}
-
-    runs = [a for a in acts if a.sport == "run"]
     return {
         "recent_km": recent_km,
-        **recent_effort(runs, today),
         "prior_capacity_km": capacity,
         "prior_block": block,
-        "longest_run_30d_km": _longest(runs, today - timedelta(days=LONGEST_RECENT_DAYS)),
+        "longest_run_30d_km": _longest([a for a in acts if a.sport == "run"], today - timedelta(days=LONGEST_RECENT_DAYS)),
+    }
+
+
+def history_from_activities(acts: list[_Act], today: date) -> dict:
+    """Same result as training_history, from already loaded activities (testable). `effort`: the starting figures in
+    km-effort, read by the trail plans; road plans keep their km."""
+    weekly = weekly_table(acts, today)
+    complete = [w for w in weekly if w["complete"]]
+    in_effort = _in_effort(acts)
+    runs = [a for a in acts if a.sport == "run"]
+    return {
+        **_starting_figures(acts, complete, today),
+        "effort": _starting_figures(in_effort, [w for w in weekly_table(in_effort, today) if w["complete"]], today),
         "longest_road_run_12m_km": _longest([a for a in runs if not a.trail],
                                             today - timedelta(days=LONGEST_ROAD_DAYS)),
         "longest_road_run_km": _longest([a for a in runs if not a.trail], date.min),
@@ -194,18 +205,6 @@ def weekly_table(acts: list[_Act], today: date) -> list[dict]:
         for key in ("ride_h", "hike_h"):
             w[key] = round(w[key], 2)
     return list(weeks.values())
-
-
-def recent_effort(runs: list[_Act], today: date) -> dict:
-    """Trail starting point (2.0.0, V2-1.7): effort-km per week of the runs over the last RECENT_WEEKS full
-    weeks (km + D+/100 on every run, ITRA convention) and longest run in time over the last
-    LONGEST_RECENT_DAYS days (hours). Road plans keep their km (`recent_km`, `recent_running`)."""
-    monday = _monday(today)
-    start = monday - timedelta(weeks=RECENT_WEEKS)
-    effort = sum(a.km + a.climb_m / 100 * KM_EFFORT_PER_100M for a in runs if start <= a.day < monday)
-    since = today - timedelta(days=LONGEST_RECENT_DAYS)
-    longest_s = max((a.moving_s for a in runs if a.day >= since), default=0)
-    return {"recent_effort_km": round(effort / RECENT_WEEKS, 1), "longest_effort_30d_h": round(longest_s / 3600, 2)}
 
 
 def _recent_km(complete: list[dict]) -> float:
@@ -384,7 +383,7 @@ def segment_periods(complete: list[dict]) -> list[dict]:
 
 
 def recent_running(db: Session, today: date) -> dict:
-    """Km and runs per week, longest run (km) over the last RECENT_WEEKS full
+    """Km (and km-effort) and runs per week, longest run (km) over the last RECENT_WEEKS full
     weeks: single definition of recent volume (plan, prediction, endurance discounts)."""
     monday = today - timedelta(days=today.weekday())
     start = datetime.combine(monday - timedelta(weeks=RECENT_WEEKS), datetime.min.time())
@@ -395,5 +394,7 @@ def recent_running(db: Session, today: date) -> dict:
         .all()
     )
     km = [(a.distance_m or 0) / 1000 for a in runs]
+    climb = sum(a.total_elevation_gain or 0 for a in runs)
     return {"weekly_km": round(sum(km) / RECENT_WEEKS, 1), "runs_per_week": round(len(runs) / RECENT_WEEKS),
-            "longest_km": round(max(km, default=0.0), 1)}
+            "longest_km": round(max(km, default=0.0), 1),
+            "weekly_effort_km": round((sum(km) + climb / 100 * KM_EFFORT_PER_100M) / RECENT_WEEKS, 1)}

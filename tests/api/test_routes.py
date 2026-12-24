@@ -19,8 +19,10 @@ from tests.fitness.conftest import run_scenario  # noqa: E402
 
 REFERENCE = Path(__file__).with_name("route_shapes.json")
 
-# Environment of the scenario: no source configured (the real private/.env must not leak in)
-ENV = {"ACTIVITY_SOURCE": "garmin", "GARMIN_API_KEY": "", "STRAVA_CLIENT_ID": "", "STRAVA_CLIENT_SECRET": ""}
+# Environment of the scenario: no source configured (the real private/.env must not leak in), and a VO2max factor,
+# which adds `calibration_pct` to the level of the plans
+ENV = {"ACTIVITY_SOURCE": "garmin", "GARMIN_API_KEY": "", "STRAVA_CLIENT_ID": "", "STRAVA_CLIENT_SECRET": "",
+       "VO2MAX_FACTOR": "1.02"}
 
 EXPECTED_STATUS = {
     "summary": 200,
@@ -34,6 +36,7 @@ EXPECTED_STATUS = {
     "recent_range": 200,
     "vo2max": 200,
     "coach": 200,
+    "environment": 200,
     "coach_prompt": 200,
     "coach_ai": 200,
     "coach_llm": 200,
@@ -48,6 +51,8 @@ EXPECTED_STATUS = {
     "physio_after": 200,
     "physio_out_of_range": 422,
     "physio_bad_zones": 400,
+    "nutrition": 200,
+    "nutrition_unreadable": 400,
     "physio_reset": 200,
     "races": 200,
     "race_excluded": 200,
@@ -79,12 +84,21 @@ EXPECTED_STATUS = {
     "feedback_vertical_clear": 200,
     "feedback_rpe_out_of_range": 422,
     "feedback_missing_activity": 404,
+    "activity_delete": 200,
+    "activity_delete_missing": 404,
+    "activities_deleted": 200,
+    "activity_restore": 200,
+    "activity_restore_missing": 404,
+    "version": 200,
+    "backup_not_from_the_app": 403,
+    "backup_wrong_file": 400,
     "strava_connect_unconfigured": 400,
     "strava_callback_denied": 307,
     "strava_callback_bad_state": 307,
     "tile_offline": 404,
     "layer_tile_offline": 404,
     "layer_tile_unknown": 404,
+    "altitude_offline": 200,
     "goals": 200,
     "goals_mode_put": 200,
     "goals_mode_unknown": 400,
@@ -109,15 +123,20 @@ EXPECTED_STATUS = {
     "goals_event_delete": 200,
     "goals_event_delete_missing": 404,
     "strength": 200,
+    "strength_anatomy": 200,
     "strength_suggest": 200,
     "strength_log_empty": 200,
     "strength_log_add": 200,
     "strength_log_after": 200,
     "strength_log_invalid": 422,
+    "strength_log_part": 200,
+    "strength_log_sets": 200,
+    "strength_log_part_invalid": 422,
     "strength_log_delete": 200,
     "strength_log_delete_missing": 404,
     "strength_tag_run": 400,
     "strength_tag_missing": 404,
+    "strength_activity_missing": 404,
     "workouts": 200,
     "workouts_mas": 200,
     "workouts_vo2_out_of_range": 400,
@@ -132,6 +151,7 @@ EXPECTED_STATUS = {
     "plan_generated": 200,
     "plan_maintenance": 200,
     "plan_invalid_runs": 422,
+    "plan_print": 200,
     "plan_export": 200,
     "plan_library": 200,
     "plan_library_unknown_goal": 400,
@@ -141,6 +161,9 @@ EXPECTED_STATUS = {
     "saved_create": 200,
     "saved_list": 200,
     "saved_get": 200,
+    "saved_print": 200,
+    "saved_print_missing": 404,
+    "saved_undo_nothing": 409,
     "saved_export": 200,
     "saved_refresh": 200,
     "saved_update_preview": 200,
@@ -203,6 +226,24 @@ EXPECTED_STATUS = {
     "terrain_put": 200,
     "terrain_get_after": 200,
     "terrain_reset": 200,
+    "tracks_empty": 200,
+    "tracks_draw": 200,
+    "tracks_draw_missing_leg": 422,
+    "tracks_draw_unknown_activity": 422,
+    "tracks_places_offline": 502,
+    "tracks_places_coordinates": 200,
+    "tracks_read_not_a_track": 400,
+    "tracks_gpx_not_drawn": 422,
+    "tracks_add": 200,
+    "tracks_add_without_name": 422,
+    "tracks_add_one_point": 422,
+    "tracks_replace": 200,
+    "tracks_list": 200,
+    "tracks_get": 200,
+    "tracks_delete": 200,
+    "tracks_missing_get": 404,
+    "tracks_missing_replace": 404,
+    "tracks_missing_delete": 404,
     "interruption_get": 200,
     "interruption_put_invalid": 422,
     "interruption_put": 200,
@@ -219,6 +260,8 @@ EXPECTED_STATUS = {
     "saved_tuning_apply": 200,
     "saved_get_retuned": 200,
     "saved_tuning_missing": 404,
+    "saved_target_time": 200,
+    "saved_get_target": 200,
     "saved_delete_tuned": 200,
 }
 
@@ -269,7 +312,7 @@ def test_settings_are_stored(calls):
     """Coach and physiology settings are stored and read back."""
     assert body(calls, "coach_settings_after") == {"bike": True}
     assert body(calls, "physio")["hr_max"] is None
-    assert body(calls, "physio_after") == {"hr_max": 190, "zones": [120, 140, 160, 175], "vo2max_pct": None}
+    assert body(calls, "physio_after") == {"hr_max": 190, "zones": [120, 140, 160, 175], "vo2max_pct": None, "weight_kg": 68}
 
 
 def test_ollama_absent_is_reported_not_raised(calls):
@@ -340,6 +383,16 @@ def test_strava_callback_redirects_with_the_reason(calls):
     assert calls["strava_callback_bad_state"]["location"] == "/?strava_error=invalid_state"
 
 
+def test_track_drawn_offline(calls):
+    """Without connection a track is drawn as a straight line that says so, saved, renamed, then deleted."""
+    drawn = body(calls, "tracks_draw")
+    assert drawn["legs"][0]["error"] == "routing service not reachable" and len(drawn["legs"][0]["track"]) > 2
+    assert drawn["figures"]["distance_km"] == 0.41 and drawn["points"][1]["name"] == "Bench"
+    assert body(calls, "tracks_places_coordinates")["places"][0]["lat"] == 45.92
+    assert body(calls, "tracks_empty") == {"tracks": []}
+    assert [(t["name"], t["activity"]) for t in body(calls, "tracks_list")["tracks"]] == [("Renamed", "trail")]
+
+
 def test_race_edit_and_required_fields(calls):
     """A race is edited in place (name, distance, priority); a race without priority, or a trail without its D+,
     is refused; editing a missing race answers 404."""
@@ -374,10 +427,12 @@ def test_calendar_lists_the_month_and_the_year(calls):
 
 
 def test_strength_log_lifecycle(calls):
-    """A strength workout is logged, listed, then deleted."""
+    """A strength workout is logged, listed, given the part done, then deleted."""
     assert body(calls, "strength_log_empty")["entries"] == []
     added = body(calls, "strength_log_add")
     assert [e["id"] for e in body(calls, "strength_log_after")["entries"]] == [added["id"]]
+    assert body(calls, "strength_log_part")["done_pct"] == 50
+    assert body(calls, "strength_log_sets")["done_sets"] == {"squat-bw": 3}
     assert body(calls, "strength_log_delete") == {"deleted": added["id"]}
 
 
@@ -528,3 +583,11 @@ def test_response_structure_unchanged(calls):
     reference = json.loads(REFERENCE.read_text(encoding="utf-8"))
     changed = [id for id in shapes if not _same_shape(shapes[id], reference.get(id))]
     assert not changed, f"response structure changed: {changed} (UPDATE_SHAPES=1 if intended)"
+
+
+def test_target_time_of_a_saved_plan(calls):
+    """10 km in 40 min asked on a plan without a target: the target, the options and the race pace follow."""
+    before, after = body(calls, "saved_get_retuned"), body(calls, "saved_get_target")
+    assert after["target"]["seconds"] == after["update_state"]["options"]["target_s"] == 2400
+    paces = [{w.get("race_pace_s") for w in p["plan"]["weeks"]} for p in (before, after)]
+    assert 240 in paces[1] - paces[0], paces

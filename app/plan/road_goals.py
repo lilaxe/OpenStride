@@ -192,7 +192,7 @@ class RoadGoal:
 TWO_RUNS_PEAK = 0.7  # peak volume with 2 runs a week, as a share of that with 3
 _BASE_QUALITY = (["Threshold", "Hills", "Mixed"], ["Hills", "Speed"])
 # "Race pace" in Q1 of the build phase: one race-pace workout in `development_race_pace_every`
-# (generator._development_race_pace; the library keeps the race-pace workouts out of the build pool,
+# (week_sessions._development_race_pace; the library keeps the race-pace workouts out of the build pool,
 # so the category only enables that rule). Removed in the Tuning table: no race pace before the specific block.
 # 2nd quality in the 10 km specific block: VO2max and threshold alternating (notes: 10 km specific
 # ≈ 10 km pace 50 %, VO2max 30 %, threshold 20 %; French plans: 1 race-pace + 1 maintenance MAS).
@@ -203,7 +203,7 @@ QUALITY_10K = {
     TAPER: (["Race pace"], ["Threshold"]),
 }
 # Half: threshold dominant throughout (specific ≈ half pace 50 %, threshold 40 %, VO2max 10 %);
-# in the specific block, a 2nd workout every other week at MAS (generator.SPECIFIC_SPEED_EVERY).
+# in the specific block, a 2nd workout every other week at MAS (week_sessions.SPECIFIC_SPEED_EVERY).
 QUALITY_SEMI = {
     BASE: (["VO2max / MAS"], ["Hills", "Speed"]),  # short MAS in base, see periodization.PHASE_QUALITY
     DEVELOPMENT: (["Threshold", "Race pace"], ["VO2max / MAS"]),

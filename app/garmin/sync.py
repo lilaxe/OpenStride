@@ -11,6 +11,7 @@ from app.config import GARMIN_FIT_PER_SYNC
 from app.db.database import SessionLocal
 from app.db.models import Activity, ActivityStream
 from app.fitness.activity_category import keep_category
+from app.fitness.deleted_activities import deleted_ids
 from app.garmin import client, fit
 from app.garmin.mapping import activity_fields
 from app.sources import sync_progress
@@ -60,9 +61,12 @@ def sync_activities() -> int:
         start = _list_start(db)
         today = date.today().isoformat()
         sync_progress.update(0, 0, "activities")
+        deleted = deleted_ids(db)
         try:
             for raw in client.list_activities(start):
                 fields = activity_fields(raw)
+                if fields["id"] in deleted:
+                    continue
                 new += db.get(Activity, fields["id"]) is None
                 seen += 1
                 day = fields["start_date_local"].isoformat() if fields.get("start_date_local") else None

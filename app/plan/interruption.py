@@ -12,8 +12,10 @@ What the plan does with it (app.plan.generator):
   modes (kind "X": mode, duration, D+ where the mode climbs); a day without an allowed mode becomes a rest day;
   strength stays only when allowed; a race on those days stays in the plan (the decision below is the proposal);
 - return ramp (`ramp`): the volume restarts at 50-75 % and climbs back over 2-6 weeks by break length
-  (<= 3 weeks: 2-3 weeks to full volume, 3-6 weeks: 4-5 weeks, proposal S 42); the first return week of a break
-  longer than 3 weeks carries no quality workout;
+  (<= 3 weeks: 2-3 weeks to full volume, 3-6 weeks: 4-5 weeks, proposal S 42);
+- easy return (`easy_return`): after an injury, or any break longer than 3 weeks, the first 7 days of running carry
+  no fast running (quality workout, test, strides, fast part of a long run); a race on those days stays; their first
+  long run is at most 60 % of the longest one before the break, then they climb back by 15 points (`long_run_caps`);
 - load channels: the cross-training time counts in the metabolic channel (planned hours and time of the week) and the
   climbing modes (incline walking, treadmill, stairs) in the vertical channel (`channels`, week field
   `cross_training`);
@@ -36,6 +38,8 @@ KEY = "plan_interruption"
 CAUSES = ("injury", "illness", "other")
 OPEN_ENDED_DAYS = 14  # open-ended interruption: assumed length from today (or the start), extended at each update
 MAX_EXPECTED_DAYS = 365
+LONG_BEFORE_WEEKS = 6  # weeks before the break read for its longest run
+LONG_RETURN_WEEKS = 4  # after the break: long runs no longer limited by it
 PRIOR_WEEKS_WINDOW = 12  # training counted in the goal decision: the weeks before the break [assumption]
 
 # Cross-training modes, in the order the plan prefers them: trail goals start with incline walking (specific),
@@ -65,7 +69,10 @@ REPLACED_KINDS = ("E", "Q", "L", "T", "V")  # sessions replaced by cross-trainin
 
 # Return ramp by break length: (longest break in days, restart share of the previous volume, weeks to full volume)
 RAMP_TABLE = ((7, 0.75, 2), (21, 0.65, 3), (42, 0.55, 5), (10**6, 0.50, 6))
-NO_QUALITY_BREAK_DAYS = 21  # a longer break: no quality workout in the first return week
+EASY_RETURN_DAYS = 7  # first days of running without any fast running [choice of the athlete]
+LONG_RETURN_SHARE, LONG_RETURN_STEP = 0.60, 0.15  # long runs after it, share of the longest one before [assumption]
+LONG_RETURN_MIN_KM = 5.0
+NO_QUALITY_BREAK_DAYS = 21  # a longer break has the easy return whatever its cause (an injury: any length)
 
 # Goal decision: weekly hours x weeks of the category before the taper [assumption, from Koop's minimum-maximum]
 MINIMUM_BY_CATEGORY = {"XXS": (4.0, 2), "XS": (4.0, 2), "S": (6.0, 3), "M": (6.0, 3),
@@ -73,7 +80,6 @@ MINIMUM_BY_CATEGORY = {"XXS": (4.0, 2), "XS": (4.0, 2), "S": (6.0, 3), "M": (6.0
 MINIMUM_ROAD = {"5k": (4.0, 2), "10k": (4.0, 2), "half": (5.0, 3), "marathon": (6.0, 3)}
 TAPER_DAYS_ROAD = {"5k": 7, "10k": 10, "half": 14, "marathon": 21}
 VERTICAL_WEEK_DAYS = 7  # one week at >= 50 % of the race D+ needs this much room before the taper
-CUTOFF_MARGIN = 0.15
 OUTCOMES = {
     "keep": ("Keep the goal", "the category minimum is reachable before the taper"),
     "finish": ("Finish goal", "conservative pacing, at least 15 % margin on the cut-off"),
@@ -86,32 +92,36 @@ OUTCOMES = {
 
 # --- Declaration --------------------------------------------------------------------------------------------
 
-def clean(raw: dict | None) -> tuple[dict | None, list[str]]:
-    """Validated interruption and the errors found ({} or None in: nothing declared)."""
-    if not raw:
-        return None, []
+def _errors(raw: dict, start: date | None, end: date | None) -> list[str]:
+    """What is wrong in a declared interruption."""
     errors: list[str] = []
-    start = _day(raw.get("start"))
-    end = _day(raw.get("end")) if raw.get("end") else None
     if start is None:
         errors.append("start: a date (YYYY-MM-DD) is required")
     if raw.get("end") and end is None:
         errors.append("end: not a date (YYYY-MM-DD)")
     if start and end and end < start:
         errors.append("end: before the start")
-    cause = raw.get("cause") or "injury"
-    if cause not in CAUSES:
+    if (raw.get("cause") or "injury") not in CAUSES:
         errors.append(f"cause: one of {', '.join(CAUSES)}")
-    allowed = raw.get("allowed") or []
-    unknown = [a for a in allowed if a not in MODES]
+    unknown = [a for a in raw.get("allowed") or [] if a not in MODES]
     if unknown:
         errors.append(f"allowed: unknown {', '.join(map(str, unknown))} (running is never allowed)")
     expected = raw.get("expected_days")
     if expected not in (None, "") and not (str(expected).isdigit() and 1 <= int(expected) <= MAX_EXPECTED_DAYS):
         errors.append(f"expected_days: 1 to {MAX_EXPECTED_DAYS}")
-    if errors:
+    return errors
+
+
+def clean(raw: dict | None) -> tuple[dict | None, list[str]]:
+    """Validated interruption and the errors found ({} or None in: nothing declared)."""
+    if not raw:
+        return None, []
+    start = _day(raw.get("start"))
+    end = _day(raw.get("end")) if raw.get("end") else None
+    if errors := _errors(raw, start, end):
         return None, errors
-    value = {"start": start.isoformat(), "end": end.isoformat() if end else None, "cause": cause,
+    allowed, expected = raw.get("allowed") or [], raw.get("expected_days")
+    value = {"start": start.isoformat(), "end": end.isoformat() if end else None, "cause": raw.get("cause") or "injury",
              "allowed": [m for m in MODES if m in allowed], "note": str(raw.get("note") or "")[:200]}
     if expected not in (None, "") and end is None:  # absent otherwise: stored declarations stay comparable
         value["expected_days"] = int(expected)
@@ -189,11 +199,57 @@ def ramp_factor(it: dict, today: date, monday: date) -> float:
     return round(share + (1 - share) * k / weeks, 3)
 
 
-def return_week(it: dict, today: date, monday: date) -> bool:
-    """First week of the return (the one holding the first day after the interruption)."""
+def easy_return_days(it: dict, today: date) -> int:
+    """Days without fast running after the break: after an injury, or a long break of any cause."""
+    return EASY_RETURN_DAYS if it["cause"] == "injury" or break_days(it, today) > NO_QUALITY_BREAK_DAYS else 0
+
+
+def easy_return(it: dict, today: date, day: date) -> bool:
+    """`day` is one of the first days of running after the break, kept easy."""
     _, end = span(it, today)
-    back = end + timedelta(days=1)
-    return monday == back - timedelta(days=back.weekday())
+    return 1 <= (day - end).days <= easy_return_days(it, today)
+
+
+def _longest_before(done: list[float | None], day: list[date | None], start: date, today: date,
+                    recent_km: float | None) -> float:
+    """Longest run of the weeks before the break."""
+    before = [km for km, at in zip(done, day, strict=False) if km and at and start - timedelta(weeks=LONG_BEFORE_WEEKS) <= at < start]
+    if recent_km and (start <= today or not before):
+        before.append(recent_km)
+    return max(before, default=0)
+
+
+def long_run_caps(it: dict, today: date, first_monday: date, offset: int, long_days: list[int | None],
+                  kms: list[float | None], recent_km: float | None, credited: list[float | None] | None = None) -> dict[int, float]:
+    """Longest long run of each week after the break (index in `kms` -> km, km-effort in a trail plan), for the breaks
+    with an easy return: LONG_RETURN_SHARE of the longest one before it, then LONG_RETURN_STEP more than the longest one
+    run since, until that distance is back; nothing LONG_RETURN_WEEKS after the break.
+    `long_days`: weekday of the long run of each week; `recent_km`: longest run of the last 30 days, a run from before
+    once the break has started; `credited`: long runs really done in the weeks before `offset` (saved plan)."""
+    if not easy_return_days(it, today):
+        return {}
+    start, end = span(it, today)
+    if today - end >= timedelta(weeks=LONG_RETURN_WEEKS):
+        return {}
+    day = [None if d is None else first_monday + timedelta(weeks=g - offset, days=d) for g, d in enumerate(long_days)]
+    done = [credited[g] if credited and g < min(offset, len(credited)) else km for g, km in enumerate(kms)]
+    longest = _longest_before(done, day, start, today, recent_km)
+    if not longest:
+        return {}
+    since = max((km for g, km in enumerate(done[:offset]) if km and day[g] and day[g] > end), default=0)
+    first = LONG_RETURN_SHARE
+    if not credited:  # new plan: the weeks since the return are not known, taken as run
+        first += LONG_RETURN_STEP * max((today - end).days // 7, 0)
+    caps = {}
+    for g in range(offset, len(kms)):
+        if not kms[g] or not day[g] or day[g] <= end:
+            continue
+        if since >= longest:
+            break
+        share = since / longest + LONG_RETURN_STEP if since else first
+        caps[g] = max(round(longest * min(max(share, LONG_RETURN_SHARE), 1) * 2) / 2, LONG_RETURN_MIN_KM)
+        since = max(since, min(kms[g], caps[g]))
+    return caps
 
 
 def apply_ramp(it: dict, today: date, first_monday: date, offset: int, frames: list, volumes: list,
@@ -358,7 +414,8 @@ def describe(it: dict, today: date, race_date: date | None, goal: str | None, ca
     days = break_days(it, today)
     share, weeks = ramp(days)
     out = {"declared": it, "start": start.isoformat(), "end": end.isoformat(), "open_ended": not it.get("end"),
-           "break_days": days, "ramp": {"start_share": share, "weeks": weeks}}
+           "break_days": days, "ramp": {"start_share": share, "weeks": weeks},
+           "easy_days": easy_return_days(it, today)}
     if race_date is not None:
         out["decision"] = decide(days_to_race=(race_date - start).days, break_len=days, goal=goal, category=category,
                                  allowed=it["allowed"], prior_weeks=(prior or {}).get("weeks", 0),

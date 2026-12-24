@@ -172,7 +172,7 @@ function raceLift() {
 
 function raceMarker(className, text, [lat, lng]) {
   const node = el("span", `race-marker ${className}`, text);
-  return new maplibregl.Marker({ element: node, opacityWhenCovered: "0.7" }) // still read behind a ridge
+  return map3dPin({ element: node, opacityWhenCovered: "0.7" }) // still read behind a ridge
     .setLngLat([lng, lat]).addTo(raceMap);
 }
 
@@ -183,7 +183,7 @@ async function raceDrawMap() {
   try {
     await map3dLoadLib();
   } catch (err) {
-    note.textContent = "Map library (MapLibre) not loaded: check the internet connection.";
+    note.textContent = "Map library (MapLibre) not loaded: file missing from the application.";
     note.hidden = false;
     return;
   }
@@ -225,7 +225,10 @@ function raceView(relief, duration = 700) {
   if (!raceMap) return;
   raceMap.setTerrain(relief ? { source: "dem", exaggeration: MAP3D_EXAGGERATION } : null);
   if (relief) map3dFit(duration, raceMap, raceBounds(), raceLift());
-  else raceMap.fitBounds(raceBounds(), { padding: 40, pitch: 0, bearing: 0, duration });
+  else {
+    map3dFlat(raceMap);
+    raceMap.fitBounds(raceBounds(), { padding: 40, pitch: 0, bearing: 0, duration });
+  }
 }
 
 // --- elevation profile ------------------------------------------------------------------------------
@@ -296,10 +299,7 @@ raceDrop.addEventListener("drop", (e) => {
   raceDrop.classList.remove("is-drop");
   raceAddFile(e.dataTransfer.files[0]);
 });
-let raceWasDark = map3dDark();
-new MutationObserver(() => {
-  if (map3dDark() === raceWasDark) return;
-  raceWasDark = map3dDark();
+map3dOnTheme(() => { // map3d.js
   raceMapStyle();
   if (racePageEvent && raceCourse && raceCourse.points) raceDrawProfile();
-}).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+});

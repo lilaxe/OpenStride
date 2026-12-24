@@ -74,7 +74,7 @@ function showLastSync(iso, synced = null, detail = "") {
   const el = document.getElementById("sync-status");
   // non-breaking spaces: the line does not wrap (failure messages, for their part, may wrap)
   el.textContent = `Sync: ${when}${synced !== null ? ` · +${synced}` : ""}`.replace(/ /g, " ");
-  el.title = `Last sync on ${d.toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" })}` +
+  el.title = `Last sync on ${fmtDate(d, { dateStyle: "long", timeStyle: "short" })}` +
     (synced !== null ? `: ${syncedText(synced)}${detail}` : "");
 }
 
@@ -88,8 +88,46 @@ let activitiesBusy = false;
 let activitiesHasMore = false;
 let activitiesRequest = 0; // number of the latest request: an older answer (search typed since, page in flight) is dropped
 
+// Number of activities loaded, or why there is none
+function activitiesShowCount() {
+  const filtered = document.getElementById("activities-search").value.trim() || document.getElementById("activities-type").value;
+  const empty = document.getElementById("activities-empty");
+  empty.textContent = filtered ? "No activity matches the search." : "No activity synced yet.";
+  empty.hidden = activitiesLoaded > 0;
+  document.getElementById("activities-count").title = activitiesHasMore ? "Most recent first; more load as you scroll" : "";
+  document.getElementById("activities-count").textContent = activitiesLoaded
+    ? `${activitiesLoaded} ${activitiesLoaded === 1 ? "activity" : "activities"}`
+    : "";
+}
+
+function activityRow(a) {
+  const tr = document.createElement("tr");
+  const date = a.start_date_local ? fmtDate(new Date(a.start_date_local)) : "";
+  tr.innerHTML = `
+    <td>${date}</td>
+    <td></td>
+    <td>${a.type ?? ""}</td>
+    <td>${a.run_type ?? ""}</td>
+    <td>${a.distance_km ? fmtKm(a.distance_km) : "—"}</td>
+    <td>${fmtDuration(a.moving_time_min * 60)}</td>
+    <td>${a.average_heartrate ?? "—"}</td>
+    <td class="act-elev">${fmtGainLoss(a.total_elevation_gain, a.elevation_loss_m, a.elevation_loss_source)}</td>
+    <td>${a.origin === "import" ? "Import" : SOURCE_LABELS[a.source] ?? a.source}</td>
+  `;
+  tr.children[1].textContent = a.name ?? ""; // name from a source or an imported file: text, never markup
+  // run, trail, hike or other: the category is changed in the detail window (click on the row)
+  tr.dataset.id = a.id;
+  tr.children[2].className = "act-category";
+  if (a.category) tr.children[2].textContent = AD_CATEGORY_LABEL[a.category]; // activity_detail.js
+  tr.classList.add("act-row");
+  tr.title = "Click: detail (category, D+ entered by hand, laps)";
+  tr.addEventListener("click", () => openActivityDetail(a.id));
+  return tr;
+}
+
 async function loadActivities(more = false) {
   if (more && (activitiesBusy || !activitiesHasMore)) return;
+  if (!more) loadDeletedActivities();
   activitiesBusy = true;
   const request = ++activitiesRequest;
   let rows;
@@ -110,41 +148,13 @@ async function loadActivities(more = false) {
   }
   activitiesLoaded = offset + rows.length;
 
-  const filtered = document.getElementById("activities-search").value.trim() || document.getElementById("activities-type").value;
-  const empty = document.getElementById("activities-empty");
-  empty.textContent = filtered ? "No activity matches the search." : "No activity synced yet.";
-  empty.hidden = activitiesLoaded > 0;
   activitiesHasMore = rows.length === ACTIVITIES_PAGE;
-  document.getElementById("activities-count").title = activitiesHasMore ? "Most recent first; more load as you scroll" : "";
-  document.getElementById("activities-count").textContent = activitiesLoaded
-    ? `${activitiesLoaded} ${activitiesLoaded === 1 ? "activity" : "activities"}`
-    : "";
+  activitiesShowCount();
 
   for (const a of rows) {
     if (activitiesShown.has(a.id)) continue;
     activitiesShown.add(a.id);
-    const tr = document.createElement("tr");
-    const date = a.start_date_local ? new Date(a.start_date_local).toLocaleDateString("en-GB") : "";
-    tr.innerHTML = `
-      <td>${date}</td>
-      <td></td>
-      <td>${a.type ?? ""}</td>
-      <td>${a.run_type ?? ""}</td>
-      <td>${a.distance_km ? fmtKm(a.distance_km) : "—"}</td>
-      <td>${fmtDuration(a.moving_time_min * 60)}</td>
-      <td>${a.average_heartrate ?? "—"}</td>
-      <td class="act-elev">${fmtGainLoss(a.total_elevation_gain, a.elevation_loss_m, a.elevation_loss_source)}</td>
-      <td>${a.origin === "import" ? "Import" : SOURCE_LABELS[a.source] ?? a.source}</td>
-    `;
-    tr.children[1].textContent = a.name ?? ""; // name from a source or an imported file: text, never markup
-    // run, trail, hike or other: the category is changed in the detail window (click on the row)
-    tr.dataset.id = a.id;
-    tr.children[2].className = "act-category";
-    if (a.category) tr.children[2].textContent = AD_CATEGORY_LABEL[a.category]; // activity_detail.js
-    tr.classList.add("act-row");
-    tr.title = "Click: detail (category, D+ entered by hand, laps)";
-    tr.addEventListener("click", () => openActivityDetail(a.id));
-    tbody.appendChild(tr);
+    tbody.appendChild(activityRow(a));
   }
 }
 
@@ -168,6 +178,7 @@ async function refreshAllTabs() {
   if (visible("tab-workouts")) jobs.push(loadWorkouts());
   if (visible("tab-performance")) jobs.push(loadPerformance());
   if (visible("tab-plan")) jobs.push(loadPlan());
+  if (visible("tab-map")) jobs.push(refreshMap());
   await Promise.allSettled(jobs);
 }
 
@@ -422,14 +433,80 @@ async function runImport(files) {
   await refreshStatus();
   showStravaReturn();
   await loadActivities();
+  announceVersion();
 })();
+
+// New version published: line above the profile, with the steps
+async function announceVersion() {
+  const res = versionCheckOn() ? await fetch("/api/version").catch(() => null) : null; // settings.js
+  const v = res && res.ok ? await res.json() : {};
+  const button = document.getElementById("btn-new-version");
+  button.hidden = !v.newer;
+  if (!v.newer) return;
+  button.textContent = `Version ${v.published} available`;
+  button.onclick = async () => {
+    if (await appConfirm("Close OpenStride. Unzip the new version over the current folder: your data in private/ are kept. " +
+      "Run install/windows/install.bat (macOS: bash install/mac/install.command), then open OpenStride.",
+    { title: `Version ${v.published} (installed: ${v.current})`, ok: "Open the download page", cancel: "Later" })) {
+      window.open(v.url, "_blank");
+    }
+  };
+}
+
+// Deleted activities (Database tab): list with a Restore button, hidden when empty
+async function loadDeletedActivities() {
+  const rows = await (await fetch("/api/activities/deleted")).json();
+  const card = document.getElementById("deleted-activities");
+  card.hidden = !rows.length;
+  card.querySelector("summary").textContent = `Deleted activities (${rows.length})`;
+  card.querySelector("ul").replaceChildren(...rows.map((a) => {
+    const li = document.createElement("li");
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "wk-secondary";
+    back.textContent = "Restore";
+    back.addEventListener("click", async () => {
+      back.disabled = true;
+      await fetch(`/api/activities/${a.id}/restore`, { method: "POST" });
+      await refreshAllTabs();
+    });
+    const label = document.createElement("span");
+    label.textContent = [a.date && fmtDate(new Date(a.date)), a.name, a.distance_km && fmtKm(a.distance_km)].filter(Boolean).join(" · ");
+    li.append(label, back);
+    return li;
+  }));
+}
+
+// Backup (Database tab): file chosen, confirmed, then the page reloads on the restored data
+document.getElementById("backup-save").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = "/api/backup";
+  a.download = ""; // name given by the server
+  a.click();
+});
+document.getElementById("backup-restore").addEventListener("click", () => document.getElementById("backup-file").click());
+document.getElementById("backup-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file || !(await appConfirm("The file replaces plans, races, saved tracks, workouts, settings and RPE. File imports merge. Synced activities stay.",
+    { title: `Restore ${file.name}`, ok: "Restore", danger: true }))) return;
+  const res = await fetch("/api/backup", { method: "POST", headers: { "X-OpenStride-Restore": "confirm" }, body: file });
+  const answer = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    appAlert(`Nothing restored: ${answer.detail || res.status}.`);
+    return;
+  }
+  if (answer.restored?.map_tracks != null) mpDetachDraft();
+  const warning = answer.restored?.ai_cache_failed ? "The analysis cache could not be restored. " : "";
+  await appAlert(`${warning}Previous data saved in ${answer.before}.`, { title: "Backup restored" });
+  location.reload();
+});
 
 // Reset (button right of the profile): back to the state of a fresh clone, see app/reset.py
 document.getElementById("btn-reset-app").addEventListener("click", async () => {
   const ok = await appConfirm(
-    "Deletes the settings and API keys (private/.env), the database (activities, plans, races, custom " +
-      "workouts, health data), the caches and the window preferences. The backup in private/backup is kept. " +
-      "OpenStride then closes; reopen it to start as after a fresh install.",
+    "Save a backup first. Reset deletes the database, settings, API keys, caches and preferences. " +
+      "The backup folder stays. OpenStride then closes.",
     { title: "Reset the application", ok: "Reset", danger: true },
   );
   if (!ok) return;

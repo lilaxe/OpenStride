@@ -1,21 +1,22 @@
-// Overview › Activity map in 3D: the same tracks as the 2D map (dashboard.js), draped on the relief of a
-// topographic background. MapLibre GL (WebGL) is loaded on the first click on "3D" only.
+// Maps of the application, flat or on the relief: background, overlays, camera and its buttons, then the activity map of the
+// Overview. MapLibre GL (WebGL, vendor/maplibre) is loaded at the first map that needs it.
 // - Relief: Terrarium elevation tiles (layer "dem"), terrain + hill shading; tiles of every layer come through
 //   the local proxy (/api/tiles/layer/<layer>/z/x/y, app/maps/tiles.py LAYERS: disk cache, offline reuse).
 // - Backgrounds (MAP3D_BASES): IGN plan (default), topographic (summer), winter (same map, snowy tint + ski pistes),
-//   IGN aerial photos (France), OpenStreetMap; the choice is kept (localStorage "map3d-base").
+//   IGN aerial photos (France), OpenStreetMap. Background: one choice for every map, kept (localStorage).
 // - Controls: drag = move, wheel = zoom, Shift + drag = rotate (horizontal) and tilt (vertical), right-drag
-//   too (MapLibre), compass = back to north; fullscreen button.
+//   too (MapLibre), compass = back to north; pad at the bottom right (Map3dPadControl) = turn, tilt, height; fullscreen button.
 // Hooks called by dashboard.js: map3dSetActivities (tracks of the period), map3dFocus (selected activity).
-// Uses decodePolyline, colorForActivity, focusActivity, openActivityDetail, map (Leaflet) from dashboard.js.
+// Uses decodePolyline, colorForActivity, focusActivity, openActivityDetail, setMapMessage from dashboard.js.
 
-const MAP3D_LIB = "https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl";
+const MAP3D_LIB = "/static/vendor/maplibre/maplibre-gl";
 const MAP3D_EXAGGERATION = 1.4; // relief slightly exaggerated: a 300 m climb reads at overview zooms
 const MAP3D_PITCH = 60;
 const OSM_CREDIT = "© OpenStreetMap contributors";
+const MAP3D_SOFT = { "raster-saturation": -0.35, "raster-brightness-min": 0.08 }; // main roads quieter than the tracks
 const MAP3D_BASES = {
-  "ign-plan": { label: "IGN plan (France)", layer: "ign-plan", maxzoom: 19, credit: "© IGN Géoplateforme" },
-  topo: { label: "Topographic (summer)", layer: "topo", maxzoom: 17, credit: `${OSM_CREDIT} · OpenTopoMap (CC-BY-SA)` },
+  "ign-plan": { label: "IGN plan (France)", layer: "ign-plan", maxzoom: 19, paint: MAP3D_SOFT, credit: "© IGN Géoplateforme" },
+  topo: { label: "Topographic (summer)", layer: "topo", maxzoom: 17, paint: MAP3D_SOFT, credit: `${OSM_CREDIT} · OpenTopoMap (CC-BY-SA)` },
   // no keyless winter map exists: the topographic one, desaturated and lifted towards white, with the pistes
   winter: {
     label: "Winter", layer: "topo", maxzoom: 17, pistes: true,
@@ -23,13 +24,20 @@ const MAP3D_BASES = {
     credit: `${OSM_CREDIT} · OpenTopoMap (CC-BY-SA) · OpenSnowMap`,
   },
   "ign-ortho": { label: "Aerial photos (IGN, France)", layer: "ign-ortho", maxzoom: 19, credit: "© IGN Géoplateforme" },
-  osm: { label: "Standard (OpenStreetMap)", layer: "osm", maxzoom: 19, credit: OSM_CREDIT },
+  osm: { label: "Standard (OpenStreetMap)", layer: "osm", maxzoom: 19, paint: MAP3D_SOFT, credit: OSM_CREDIT },
 };
 const MAP3D_DEFAULT_BASE = "ign-plan"; // outside France: OSM tiles (app/maps/tiles.py LAYER_FALLBACK)
 
-let map3d = null;
-let map3dReady = null; // Promise of the loaded style
-let map3dActive = false;
+const MAP3D_OVERLAYS = [
+  { key: "hiking", label: "Marked trails", layer: "hiking", bike: true, thin: true, maxzoom: 18, opacity: 0.75, credit: "Trails: Waymarked Trails (CC BY-SA)" },
+  { key: "slopes", label: "Steep slopes", layer: "slopes", maxzoom: 17, opacity: 0.45, credit: "Slopes: © IGN" },
+];
+// overlays shown at first, by the place where the choice is kept: Map tab, Overview (nothing over the activities)
+const MAP3D_OVERLAYS_ON = { "map-overlays": { hiking: true }, "overview-overlays": {} };
+const MAP3D_CHOICE = "map3d-choice"; // event: another background or overlay was chosen
+
+let map3d = null; // map of the Overview
+let map3dRelief = false;
 let map3dTracks = { type: "FeatureCollection", features: [] };
 let map3dFocusId = null;
 
@@ -60,15 +68,47 @@ function map3dLoadLib() {
   return map3dLoadLib.pending;
 }
 
-// Dark themes: the background is dimmed (the 2D map inverts its tiles with a CSS filter, which would also
-// recolour the tracks of a WebGL canvas)
+// Dark themes: the background is dimmed. On the flat map of the Overview, a drawn one is inverted (lightest value under the
+// darkest; hues turned back): not in relief nor on the Map tab, where valleys would read as ridges
+const MAP3D_NIGHT = { "raster-brightness-min": 0.86, "raster-brightness-max": 0.1, "raster-hue-rotate": 180, "raster-saturation": -0.45 };
 function map3dDark() {
-  const t = document.documentElement.dataset.theme;
-  return t === "dark" || t === "night";
+  return MODES[themeMode(document.documentElement.dataset.theme)].vars["color-scheme"] === "dark"; // colors.js, theme.js
 }
 
 function map3dBasePaint(base) {
   return { "raster-fade-duration": 150, ...(base.paint || {}), ...(map3dDark() ? { "raster-brightness-max": 0.72 } : {}) };
+}
+
+// Overlays shown, { key: true or false }
+function map3dOverlays(kept) {
+  try {
+    return { ...MAP3D_OVERLAYS_ON[kept], ...JSON.parse(localStorage.getItem(kept) || "{}") };
+  } catch (e) {
+    return { ...MAP3D_OVERLAYS_ON[kept] };
+  }
+}
+
+// Layers of an overlay. `thin`: seen from afar, the tiles of the next zoom at half their size. Drawn as they are, the lines of
+// the marked trails are up to 10 px wide and hide the map; closer, their full size keeps the numbers readable.
+const MAP3D_NEAR = 13.5; // zoom
+const map3dLayersOf = (o) => (o.thin ? [{ id: `${o.key}-far`, size: 128, zooms: { maxzoom: MAP3D_NEAR } }, { id: o.key, size: 256, zooms: { minzoom: MAP3D_NEAR } }]
+  : [{ id: o.key, size: 256 }]);
+
+// Overlays shown, put in the style under the tracks. `layerOf`: tiles of an overlay (map_view.js: they follow the sport)
+function map3dAddOverlays(style, kept, layerOf = (o) => o.layer) {
+  const shown = map3dOverlays(kept);
+  const under = [];
+  MAP3D_OVERLAYS.filter((o) => shown[o.key]).forEach((o) => map3dLayersOf(o).forEach(({ id, size, zooms }) => {
+    style.sources[id] = { type: "raster", tiles: [map3dTileUrl(layerOf(o))], tileSize: size, maxzoom: o.maxzoom, attribution: o.credit };
+    under.push({ id, type: "raster", source: id, ...zooms, paint: { "raster-opacity": o.opacity } });
+  }));
+  style.layers.splice(style.layers.findIndex((l) => l.source === "tracks"), 0, ...under);
+}
+
+// Style without the relief: the backgrounds have their own shading
+function map3dFlatten(style) {
+  delete style.terrain;
+  style.layers = style.layers.filter((l) => l.id !== "shade");
 }
 
 // Track lines (shadow, casing, colour): round joins, width growing with the zoom (at zooms 6, 11, 15)
@@ -118,10 +158,6 @@ function map3dStyle(key, tracks = map3dTracks) {
 
 // Background picker, as a map control (stays on the map in fullscreen)
 class Map3dBaseControl {
-  constructor(onChange) {
-    this.onChange = onChange;
-  }
-
   onAdd() {
     const box = document.createElement("div");
     box.className = "maplibregl-ctrl map3d-base";
@@ -131,8 +167,9 @@ class Map3dBaseControl {
     select.value = map3dBaseKey();
     select.addEventListener("change", () => {
       localStorage.setItem("map3d-base", select.value);
-      this.onChange();
+      document.dispatchEvent(new Event(MAP3D_CHOICE));
     });
+    document.addEventListener(MAP3D_CHOICE, () => { select.value = map3dBaseKey(); });
     box.appendChild(select);
     return box;
   }
@@ -140,12 +177,138 @@ class Map3dBaseControl {
   onRemove() {}
 }
 
+// Overlays, under the choice of the background. An entry with `load` waits for it before it is shown
+class Map3dOverlayControl {
+  constructor(kept, list = MAP3D_OVERLAYS) {
+    Object.assign(this, { kept, list });
+  }
+
+  onAdd() {
+    const box = document.createElement("div");
+    box.className = "maplibregl-ctrl map3d-base map3d-overlays";
+    const shown = map3dOverlays(this.kept);
+    this.list.forEach((o) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.checked = Boolean(shown[o.key]);
+      input.addEventListener("change", async () => {
+        localStorage.setItem(this.kept, JSON.stringify({ ...map3dOverlays(this.kept), [o.key]: input.checked }));
+        if (o.load && input.checked) await o.load();
+        document.dispatchEvent(new Event(MAP3D_CHOICE));
+      });
+      label.append(input, o.label);
+      box.appendChild(label);
+    });
+    return box;
+  }
+
+  onRemove() {}
+}
+
+// Background or overlays chosen on any map: `restyle` this one; hidden, when it is shown again
+function map3dFollow(m, restyle) {
+  let late = false;
+  const hidden = () => !m.getContainer().clientWidth;
+  document.addEventListener(MAP3D_CHOICE, () => { late = hidden(); if (!late) restyle(); });
+  m.on("resize", () => { if (late && !hidden()) { late = false; restyle(); } });
+}
+
 // How to move, as a discreet line at the bottom left
 class Map3dHintControl {
+  constructor(text = "Drag: move · Wheel: zoom · Shift + drag: rotate / tilt") {
+    this.text = text;
+  }
+
   onAdd() {
     const box = document.createElement("div");
     box.className = "maplibregl-ctrl map3d-hint";
-    box.textContent = "Drag: move · Wheel: zoom · Shift + drag: rotate / tilt";
+    box.textContent = this.text;
+    return box;
+  }
+
+  onRemove() {}
+}
+
+// Camera led by hand (Shift + drag, pad): at each frame, exactly where it is asked to be. One move from the first step to the
+// last (easeId): its end is not worked out at each step. `easing` at 1: no delay, or the map would still turn one way when the
+// hand already goes the other.
+function map3dSteer(m, camera) {
+  m.easeTo({ ...camera, duration: 80, easing: () => 1, easeId: "steer", noMoveStart: true, freezeElevation: true, essential: true });
+}
+
+const map3dTilt = (pitch) => Math.max(0, Math.min(85, pitch));
+
+// Camera straight up or down, looking the same way: its distance to the centre and to the ground change alike. Answer: the
+// camera for `times` its present height, never under the ground below it.
+function map3dRise(m) {
+  const { MercatorCoordinate } = maplibregl;
+  const place = m.transform.getCameraLngLat();
+  const [eye, centre] = [place, m.getCenter()].map((p) => MercatorCoordinate.fromLngLat(p));
+  const zoom = m.getZoom();
+  const height = m.transform.getCameraAltitude() - m.getCenterElevation(); // above the ground at the centre
+  const floor = (m.queryTerrainElevation(place) ?? 0) + 100 - m.getCenterElevation(); // 100 m above the ground below the camera
+  const lowest = Math.min(1, Math.max(floor / height, 2 ** (zoom - m.getMaxZoom())));
+  const highest = Math.max(1, 2 ** (zoom - Math.max(m.getMinZoom(), 5)));
+  return (times) => {
+    const k = Math.max(lowest, Math.min(highest, times));
+    return { center: new MercatorCoordinate(eye.x + (centre.x - eye.x) * k, eye.y + (centre.y - eye.y) * k).toLngLat(), zoom: zoom - Math.log2(k) };
+  };
+}
+
+// Pad for the mouse alone: row, then its two buttons (icon, name, change in one second: degrees, or times the height)
+const MAP3D_PAD = [
+  ["Turn", ["turn_left", "Turn left", { turn: 60 }], ["turn_right", "Turn right", { turn: -60 }]],
+  ["Tilt", ["view_top", "Tilt towards the view from above", { tilt: -30 }], ["view_low", "Tilt towards the horizon", { tilt: 30 }]],
+  ["Height", ["down", "Lower the camera", { rise: 0.5 }], ["up", "Raise the camera", { rise: 2 }]],
+];
+const MAP3D_PRESS = 250; // ms of movement of a single click
+
+// Moves the camera until the answer (a function) is called
+function map3dHold(m, { turn = 0, tilt = 0, rise = 0 }) {
+  const start = performance.now();
+  const bearing = m.getBearing();
+  const pitch = m.getPitch();
+  const height = rise && map3dRise(m);
+  let held = true;
+  m.fitToken = (m.fitToken || 0) + 1; // see map3dFit
+  const step = () => {
+    const ms = performance.now() - start;
+    const s = ms / 1000;
+    if (turn) map3dSteer(m, { bearing: bearing + turn * s });
+    if (tilt) map3dSteer(m, { pitch: map3dTilt(pitch + tilt * s) });
+    if (rise) map3dSteer(m, height(rise ** s));
+    if (held || ms < MAP3D_PRESS) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  return () => { held = false; };
+}
+
+class Map3dPadControl {
+  onAdd(m) {
+    const box = document.createElement("div");
+    box.className = "maplibregl-ctrl map3d-base map3d-pad";
+    MAP3D_PAD.forEach(([row, ...buttons]) => {
+      const name = document.createElement("span");
+      name.textContent = row;
+      box.append(name, ...buttons.map(([icon, title, change]) => {
+        const b = document.createElement("button");
+        Object.assign(b, { type: "button", title });
+        b.setAttribute("aria-label", title);
+        b.append(textIcon(icon)); // icons.js
+        b.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return;
+          const release = map3dHold(m, change);
+          b.setPointerCapture(e.pointerId); // released outside the button too
+          b.addEventListener("lostpointercapture", release, { once: true });
+        });
+        b.addEventListener("click", (e) => { if (e.detail === 0) map3dHold(m, change)(); }); // keyboard
+        return b;
+      }));
+    });
+    const show = () => { box.hidden = !m.getTerrain(); }; // flat map: nothing to go around
+    m.on("terrain", show);
+    show();
     return box;
   }
 
@@ -161,24 +324,48 @@ function map3dShiftRotate(m) {
     e.stopPropagation(); // capture phase on the container: MapLibre's pan never starts
     const start = { x: e.clientX, y: e.clientY, bearing: m.getBearing(), pitch: m.getPitch() };
     container.classList.add("map3d-rotating");
+    m.fitToken = (m.fitToken || 0) + 1; // see map3dFit
     const move = (ev) => {
-      m.jumpTo({
-        bearing: start.bearing - (ev.clientX - start.x) * 0.4,
-        pitch: Math.max(0, Math.min(85, start.pitch - (ev.clientY - start.y) * 0.3)),
-      });
+      ev.stopPropagation();
+      map3dSteer(m, { bearing: start.bearing - (ev.clientX - start.x) * 0.4, pitch: map3dTilt(start.pitch - (ev.clientY - start.y) * 0.3) });
     };
-    const up = () => {
-      window.removeEventListener("mousemove", move);
+    const up = (ev) => {
+      if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 3) { // a turn, not a click: no point added to the track
+        const drop = (click) => click.stopPropagation();
+        container.addEventListener("click", drop, true);
+        setTimeout(() => container.removeEventListener("click", drop, true));
+      }
+      window.removeEventListener("mousemove", move, true);
       window.removeEventListener("mouseup", up);
       container.classList.remove("map3d-rotating");
     };
-    window.addEventListener("mousemove", move);
+    window.addEventListener("mousemove", move, true); // before the map, which would look for a line under the pointer
     window.addEventListener("mouseup", up);
   }, true);
 }
 
-// Also the map of a race course (race_course.js); `onBase`: another background was chosen
-function map3dCreate(container, tracks, onBase) {
+// Smooth relief. A place of the screen is found on it by reading the graphics card back, which then waits: the scale and the
+// pins did it at each frame of a move, and halved the speed. They now wait for its end (map3dScale, map3dPin).
+function map3dScale(m) {
+  const scale = new maplibregl.ScaleControl({ unit: "metric" });
+  m.addControl(scale, "bottom-left");
+  m.off("move", scale._onMove);
+  m.on("move", () => { if (!m.getTerrain()) scale._onMove(); });
+  m.on("moveend", scale._onMove);
+}
+
+// Marker of a map with relief: fainter behind a ridge, once the map is still
+function map3dPin(options) {
+  const pin = new maplibregl.Marker(options);
+  const shade = pin._updateOpacity;
+  pin._updateOpacity = (now) => { if (now || !pin._map?.isMoving()) shade.call(pin, now); };
+  return pin;
+}
+
+// Map of the Overview, of a race course (race_course.js) and of the Map tab (map_view.js); `onBase`: another background was
+// chosen; `options`: of the MapLibre map, `hint`, the line at the bottom left, `tools`, a control above the zoom, and
+// `overlays`, the control that proposes some
+function map3dCreate(container, tracks, onBase, { hint, tools, overlays, ...options } = {}) {
   const m = new maplibregl.Map({
     container,
     style: map3dStyle(map3dBaseKey(), tracks),
@@ -190,17 +377,45 @@ function map3dCreate(container, tracks, onBase) {
     attributionControl: { compact: true },
     fadeDuration: 150,
     centerClampedToGround: false, // the centre keeps the height given by map3dFit (no slide after the move)
+    ...options,
   });
+  if (tools) m.addControl(tools, "top-right");
   m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
-  m.addControl(new Map3dBaseControl(onBase), "top-left");
-  m.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
-  m.addControl(new Map3dHintControl(), "bottom-left");
+  m.addControl(new Map3dBaseControl(), "top-left");
+  if (overlays) m.addControl(overlays, "top-left");
+  map3dFollow(m, onBase);
+  map3dScale(m);
+  m.addControl(new Map3dHintControl(hint), "bottom-left");
+  m.addControl(new Map3dPadControl(), "bottom-right");
   map3dShiftRotate(m);
   m.on("movestart", (e) => { if (e.originalEvent) m.fitToken = (m.fitToken || 0) + 1; }); // see map3dFit
+  // the credits fold into their ⓘ after a while: open, they cover a good part of a small map
+  setTimeout(() => m.getContainer().querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"), 6000);
   return m;
 }
 
-// Track hover (name), click = select (as the 2D map), double-click = activity detail
+// Buttons 2D | 3D of a map
+function map3dShowView(picker, relief) {
+  document.querySelectorAll(`#${picker} [data-view]`).forEach((b) => {
+    const active = (b.dataset.view === "3d") === relief;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", String(active));
+  });
+}
+
+// Flat map or relief: style, then camera. `frame`: puts it on the tracks, null without any
+function map3dSetRelief(m, on, restyle, frame) {
+  m.setZoomSnap(on ? 0 : 1); // flat: whole zooms, the tiles are drawn at their own size
+  restyle();
+  if (on && frame) frame();
+  else if (on) m.easeTo({ pitch: MAP3D_PITCH, duration: 600 });
+  else {
+    map3dFlat(m);
+    m.easeTo({ pitch: 0, bearing: 0, zoom: m.getZoom(), duration: 400 });
+  }
+}
+
+// Track hover (name), click = select, double-click = activity detail
 function map3dBindTracks(m) {
   const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "map3d-popup", offset: 10 });
   m.on("mousemove", "tracks", (e) => {
@@ -213,17 +428,28 @@ function map3dBindTracks(m) {
   m.on("dblclick", "tracks", (e) => { e.preventDefault(); openActivityDetail(Number(e.features[0].properties.id)); });
 }
 
+const MAP3D_TRACK_LAYERS = ["tracks-shadow", "tracks-casing", "tracks"];
+const map3dShown = () => (map3dFocusId == null ? null : ["==", ["get", "id"], map3dFocusId]); // filter of the tracks
+
+function map3dOverviewStyle() {
+  const style = map3dStyle(map3dBaseKey());
+  if (!map3dRelief) {
+    map3dFlatten(style);
+    if (map3dDark() && MAP3D_BASES[map3dBaseKey()].paint === MAP3D_SOFT) Object.assign(style.layers[0].paint, MAP3D_NIGHT);
+  }
+  map3dAddOverlays(style, "overview-overlays");
+  const filter = map3dShown();
+  if (filter) style.layers.forEach((l) => { if (l.source === "tracks") l.filter = filter; });
+  return style;
+}
+
 // New background (or theme): the style is rebuilt, the camera and the tracks stay
 function map3dApplyStyle() {
-  if (!map3d) return;
-  map3d.setStyle(map3dStyle(map3dBaseKey()));
-  map3d.once("styledata", () => map3dFilter());
+  if (map3d) map3d.setStyle(map3dOverviewStyle());
 }
 
 function map3dFilter() {
-  if (!map3d || !map3d.getLayer("tracks")) return;
-  const filter = map3dFocusId == null ? null : ["==", ["get", "id"], map3dFocusId];
-  ["tracks", "tracks-casing", "tracks-shadow"].forEach((id) => map3d.setFilter(id, filter));
+  if (map3d && map3d.getLayer("tracks")) MAP3D_TRACK_LAYERS.forEach((id) => map3d.setFilter(id, map3dShown()));
 }
 
 // Bounds [[w, s], [e, n]] of the shown tracks (all, or the selected one), null without any
@@ -239,45 +465,93 @@ function map3dBounds() {
 // Camera on the shown tracks: zoom of the top view framing them, centred on them, then tilted. A tilted
 // cameraForBounds frames them as on flat ground: with the relief, the track ends at the top of the view,
 // behind the ridges. Tilted, the far half needs a little more room (zoom - 0.4).
-// The centre is then raised to its ground height (else the camera aims at sea level, below the relief: the
-// track sits 2-3 km towards the top of the view in the mountains). That height is only known once the relief
-// of the destination is loaded, and easeTo ignores it (MapLibre 5): a short jumpTo tween when the map is idle.
-function map3dFit(duration = 900, m = map3d, b = map3dBounds(), lift = -0.4) {
+// The centre takes the height of the ground during the move: aimed at sea level, the camera shows the track 2-3 km too
+// high in the view in the mountains, and nothing when it is itself under the ground (short track in a high valley).
+async function map3dFit(duration = 900, m = map3d, b = map3dBounds(), lift = -0.4) {
   if (!m || !b) return;
+  const token = (m.fitToken = (m.fitToken || 0) + 1);
+  const center = [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2];
+  const height = await map3dHeight(center);
+  // not after a newer fit, nor once the user has moved the map (map3dCreate: a user move bumps the token)
+  if (token !== m.fitToken) return;
   const top = m.cameraForBounds(b, { padding: 40, bearing: m.getBearing() });
   if (!top) return;
-  const center = [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2];
-  const pitch = m.getPitch() < 20 ? MAP3D_PITCH : m.getPitch();
-  const token = (m.fitToken = (m.fitToken || 0) + 1);
-  m.easeTo({ center, zoom: Math.min(top.zoom + lift, 15.5), pitch, bearing: m.getBearing(), duration });
-  m.once("idle", () => {
-    const ground = map3dGround(m, center);
-    // not after a newer fit, nor once the user has moved the map (map3dCreate: a user move bumps the token)
-    if (token === m.fitToken && ground != null) map3dRaiseCenter(m, center, ground, token);
+  const [from, t0] = [m.getCenterElevation(), performance.now()];
+  m.transformCameraUpdate = () => ({ elevation: from + (height - from) * Math.min(1, (performance.now() - t0) / Math.max(duration, 1)) });
+  m.once("moveend", () => {
+    m.transformCameraUpdate = null;
+    if (m.getCenterElevation() !== height) m.setCenterElevation(height);
   });
+  m.easeTo({ center, zoom: Math.min(top.zoom + lift, 15.5), pitch: m.getPitch() < 20 ? MAP3D_PITCH : m.getPitch(),
+    bearing: m.getBearing(), duration, freezeElevation: true }); // the height above, not the one of the relief loaded so far
 }
 
-function map3dRaiseCenter(m, center, ground, token, duration = 500) {
-  const from = m.getCenterElevation();
-  if (Math.abs(ground - from) < 30) return;
-  const t0 = performance.now();
-  const step = (now) => {
-    if (token !== m.fitToken) return;
-    const t = Math.min(1, (now - t0) / duration);
-    const k = t * (2 - t); // ease-out
-    m.jumpTo({ center, elevation: from + (ground - from) * k });
-    if (t < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+// Before the flat view: camera back at sea level, and no 3D view still on its way
+function map3dFlat(m) {
+  m.fitToken = (m.fitToken || 0) + 1;
+  m.setCenterElevation(0);
 }
 
-// Ground height (m, without the exaggeration) at [lng, lat]; null while the relief there is not loaded
-function map3dGround(m, lngLat) {
-  const h = m.queryTerrainElevation(lngLat);
-  return h == null ? null : h / MAP3D_EXAGGERATION;
+// Height of the ground at [lng, lat] as it is drawn (m, exaggeration included). Asked from the server: the map only knows
+// the relief on the screen. 0 without elevation tile, as the map draws it.
+async function map3dHeight([lng, lat]) {
+  try {
+    const res = await fetch(`/api/tiles/altitude?lat=${lat}&lng=${lng}`, { signal: AbortSignal.timeout(2500) });
+    return ((await res.json()).altitude_m || 0) * MAP3D_EXAGGERATION;
+  } catch (e) {
+    return 0;
+  }
 }
 
-// --- hooks of dashboard.js -------------------------------------------------------------------
+// --- activity map of the Overview ---------------------------------------------------------------
+
+// Camera on the shown tracks; hidden or still loading, once the map is there
+let map3dLate = false;
+function map3dFrame(duration = 700) {
+  const bounds = map3dBounds();
+  map3dLate = !map3d || !map3d.getContainer().clientWidth;
+  if (map3dLate || !bounds) return;
+  if (map3dRelief) map3dFit(duration);
+  else map3d.fitBounds(bounds, { padding: 40, maxZoom: 15, pitch: 0, bearing: 0, duration });
+}
+
+// Button above the zoom: every track shown again
+class Map3dWholeControl {
+  onAdd() {
+    const box = document.createElement("div");
+    box.className = "maplibregl-ctrl maplibregl-ctrl-group map3d-tools";
+    const b = document.createElement("button");
+    Object.assign(b, { type: "button", title: "Whole track, or every activity" });
+    b.setAttribute("aria-label", b.title);
+    b.append(textIcon("whole")); // icons.js
+    b.addEventListener("click", () => map3dFrame());
+    box.append(b);
+    return box;
+  }
+
+  onRemove() {}
+}
+
+async function map3dOpen() {
+  if (map3dOpen.asked) return;
+  map3dOpen.asked = true;
+  try {
+    await map3dLoadLib();
+    map3d = map3dCreate("recent-map", map3dTracks, map3dApplyStyle, { style: map3dOverviewStyle(), pitch: 0, zoomSnap: 1,
+      tools: new Map3dWholeControl(), overlays: new Map3dOverlayControl("overview-overlays") });
+  } catch (e) {
+    map3dOpen.asked = false;
+    setMapMessage("Map not available: its library is missing from the application, or the graphics card does not draw WebGL.");
+    return;
+  }
+  map3dBindTracks(map3d);
+  map3d.on("resize", () => { if (map3dLate) map3dFrame(0); });
+  map3d.once("load", () => { // what came while the style was loading
+    map3d.getSource("tracks").setData(map3dTracks);
+    map3dFilter();
+  });
+  map3dFrame(0);
+}
 
 function map3dSetActivities(activities) {
   const features = [];
@@ -297,72 +571,38 @@ function map3dSetActivities(activities) {
   });
   map3dTracks = { type: "FeatureCollection", features };
   map3dFocusId = null;
-  if (map3d && map3d.getSource("tracks")) {
-    map3d.getSource("tracks").setData(map3dTracks);
-    map3dFilter();
-    if (map3dActive) map3dFit();
-  }
+  map3dOpen();
+  if (map3d && map3d.getSource("tracks")) map3d.getSource("tracks").setData(map3dTracks);
+  map3dFilter();
+  map3dFrame();
 }
 
+// One activity alone on the map, or every one (null). Answer: whether it has a track
 function map3dFocus(id) {
-  map3dFocusId = id;
-  map3dFilter();
-  if (map3dActive) map3dFit();
+  if (id !== map3dFocusId) {
+    map3dFocusId = id;
+    map3dFilter();
+  }
+  map3dFrame();
+  return map3dTracks.features.some((f) => f.properties.id === id);
 }
 
-// --- 2D / 3D switch ----------------------------------------------------------------------------
-
-async function map3dToggle() {
-  const btn = document.getElementById("map-3d-btn");
-  const box3d = document.getElementById("recent-map-3d");
-  const box2d = document.getElementById("recent-map");
-  if (map3dActive) {
-    // back to 2D at the same place (Leaflet zoom = MapLibre zoom + 1: 256 vs 512 px reference tiles)
-    map3dActive = false;
-    const c = map3d.getCenter();
-    box3d.hidden = true;
-    box2d.hidden = false;
-    btn.setAttribute("aria-pressed", "false");
-    if (map) {
-      map.invalidateSize();
-      map.setView([c.lat, c.lng], Math.round(map3d.getZoom() + 1), { animate: false });
-    }
-    return;
-  }
-  btn.disabled = true;
-  try {
-    await map3dLoadLib();
-  } catch (e) {
-    setMapMessage("3D map library (MapLibre) not loaded — check the internet connection.");
-    btn.disabled = false;
-    return;
-  }
-  btn.disabled = false;
-  const start = map ? { c: map.getCenter(), z: map.getZoom() } : null;
-  box2d.hidden = true;
-  box3d.hidden = false;
-  btn.setAttribute("aria-pressed", "true");
-  map3dActive = true;
-  if (!map3d) {
-    map3d = map3dCreate("recent-map-3d", map3dTracks, map3dApplyStyle);
-    map3dBindTracks(map3d);
-    map3dReady = new Promise((resolve) => map3d.once("load", resolve));
-  }
-  map3d.resize();
-  if (start) map3d.jumpTo({ center: [start.c.lng, start.c.lat], zoom: Math.max(1, start.z - 1), pitch: MAP3D_PITCH });
-  await map3dReady;
-  map3d.getSource("tracks").setData(map3dTracks);
-  map3dFilter();
-  map3dFit(1200);
-}
-
-document.getElementById("map-3d-btn")?.addEventListener("click", map3dToggle);
+document.getElementById("map-view")?.addEventListener("click", (e) => {
+  const view = e.target.dataset.view;
+  if (!view) return;
+  map3dRelief = view === "3d";
+  map3dShowView("map-view", map3dRelief);
+  if (map3d) map3dSetRelief(map3d, map3dRelief, map3dApplyStyle, map3dBounds() && (() => map3dFrame(1200)));
+});
 
 // light <-> dark theme: sky and background dimming follow (only on a real change: the attribute is also
-// rewritten with the same value)
-let map3dWasDark = map3dDark();
-new MutationObserver(() => {
-  if (map3dDark() === map3dWasDark) return;
-  map3dWasDark = map3dDark();
-  map3dApplyStyle();
-}).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+// rewritten with the same value). `restyle`: gives the map its style again
+function map3dOnTheme(restyle) {
+  let was = map3dDark();
+  new MutationObserver(() => {
+    if (map3dDark() === was) return;
+    was = map3dDark();
+    restyle();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+}
+map3dOnTheme(map3dApplyStyle);

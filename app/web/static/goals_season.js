@@ -67,7 +67,7 @@ function seasonDraw() {
     track.appendChild(tick);
     if (!firstOfMonth || pos(monday) > 96) continue;
     // three letters: "Sept" would be cut in a narrow band; the year on January
-    const name = monday.toLocaleDateString("en-GB", { month: "short" }).slice(0, 3);
+    const name = fmtDate(monday, { month: "short" }).slice(0, 3);
     const label = el("span", null, monday.getMonth() === 0 ? `${name} ${monday.getFullYear()}` : name);
     label.style.left = `${pos(monday)}%`;
     months.appendChild(label);
@@ -96,14 +96,9 @@ function seasonDraw() {
     mark.style.left = `${at}%`;
     mark.prepend(raceIcon(r)); // performance.js: runner on a flat line or on a ridge
     const kind = r.kind === "trail" && r.km_effort ? `trail, ${Math.round(r.km_effort)} km-effort` : r.kind || "road";
-    mark.title = `${r.name} · ${day.toLocaleDateString("en-GB")} · ${kind}\n${priority}: ${SEASON_RULES[priority]}`;
+    mark.title = `${r.name} · ${fmtDate(day)} · ${kind}\n${priority}: ${SEASON_RULES[priority]}`;
     track.appendChild(mark);
   });
-  // names of the A races of the window under the band (the badges are too close to carry them)
-  const main = seasonData.events
-    .filter((r) => (r.priority || "A") === "A" && seasonDay(r.event_date) >= start && seasonDay(r.event_date) < end)
-    .map((r) => `${r.name} (${seasonDay(r.event_date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })})`);
-  box.querySelector(".season-goals").textContent = main.length ? `A: ${main.join(" · ")}` : "No A race in this window.";
 }
 
 function seasonBindPan(track) {
@@ -152,7 +147,7 @@ function seasonConflictText(c) {
 async function renderSeasonTimeline() {
   const box = document.getElementById("season-timeline");
   if (!box) return;
-  const events = [...goalsState.events].sort((a, b) => a.event_date.localeCompare(b.event_date));
+  const events = goalsState.events.filter((e) => e.status !== "dns").sort((a, b) => a.event_date.localeCompare(b.event_date));
   const data = await (await fetch("/api/goals/season")).json();
   box.replaceChildren();
   if (!events.length) {
@@ -165,7 +160,7 @@ async function renderSeasonTimeline() {
   const track = el("div", "season-track");
   track.title = "Scroll or drag to move the window; double-click: back to today";
   seasonBindPan(track);
-  box.append(months, track, el("p", "season-goals"));
+  box.append(months, track);
   // drawn while the tab was hidden (no widths) or after a resize: the month names are thinned again
   new ResizeObserver(() => seasonThinMonths(months)).observe(months);
   seasonDraw();

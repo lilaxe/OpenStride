@@ -1,7 +1,7 @@
 """Strength suggestions from the muscles selected on the body chart, the available
 equipment and the level: ranked exercises, generated workout and relevant template workouts."""
 
-from app.strength import vertical
+from app.strength import french_search, vertical
 from app.strength.library import (
     EQUIPMENT,
     EXERCISES,
@@ -48,6 +48,7 @@ def _exercise_view(ex: dict, dose: str | None = None) -> dict:
         "zone": zone,
         "zone_label": ZONES[zone],
         "dose": dose or ex["dose"],
+        "equiv_m": vertical.dose_equiv_m(ex["id"], dose or ex["dose"]),
         "primary_labels": [MUSCLES[m][0] for m in ex["primary"]],
         "secondary_labels": [MUSCLES[m][0] for m in ex["secondary"]],
         "equipment_labels": [EQUIPMENT[g] for g in ex["equipment"]],
@@ -98,8 +99,8 @@ def _session_view(session: dict, muscles: set[str], equipment: set[str], level: 
     exercises = [_BY_ID[i] for i, _ in session["items"]]
     covered = muscles & {m for e in exercises for m in e["primary"]}
     # main equipment (first listed) of the exercises not feasible with the declared equipment
-    missing_gear = sorted({
-        EQUIPMENT[e["equipment"][0]] for e in exercises
+    missing = sorted({
+        e["equipment"][0] for e in exercises
         if not any(x == "none" or x in equipment for x in e["equipment"])
     })
     return {
@@ -115,9 +116,17 @@ def _session_view(session: dict, muscles: set[str], equipment: set[str], level: 
         "covered": [MUSCLES[m][0] for m in sorted(covered)],
         "coverage": len(covered),
         "level_ok": LEVELS.index(session["level"]) <= LEVELS.index(level),
-        "missing_gear": missing_gear,
+        "missing_keys": missing,
+        "missing_gear": [EQUIPMENT[g] for g in missing],
         "exercises": [_exercise_view(_BY_ID[i], dose) for i, dose in session["items"]],
+        "equiv_m": sum(vertical.dose_equiv_m(i, dose) for i, dose in session["items"]),  # body weight only
     }
+
+
+def exercises() -> list[dict]:
+    """Every exercise of the library, zone after zone, with the French words of its search: menu of the 3D body in motion."""
+    views = [{**_exercise_view(e), "french": french_search.words(e)} for e in EXERCISES]
+    return sorted(views, key=lambda e: list(ZONES).index(e["zone"]))
 
 
 def suggest(muscles: list[str], equipment: list[str], level: str) -> dict:

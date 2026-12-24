@@ -42,44 +42,53 @@ def _strip_tz(value: datetime) -> datetime:
 # ---- FIT -------------------------------------------------------------------------------------------
 
 
+def _fit_point(v: dict) -> dict:
+    lat, lng = v.get("position_lat"), v.get("position_long")
+    located = lat is not None and lng is not None
+    return {
+        "t": v["timestamp"],
+        "lat": lat * SEMICIRCLE_TO_DEG if located else None,
+        "lng": lng * SEMICIRCLE_TO_DEG if located else None,
+        "alt": v.get("enhanced_altitude", v.get("altitude")),
+        "hr": v.get("heart_rate") or None,
+        "dist": v.get("distance"),
+        "cad": v.get("cadence"),
+    }
+
+
+def _fit_summary(sessions: list[dict]) -> dict:
+    """Totals of the sessions of the file (several for a triathlon); averages only for a single one."""
+    if not sessions:
+        return {}
+
+    def total(key: str) -> float | None:
+        return sum(s.get(key) or 0 for s in sessions) or None
+
+    def highest(*keys: str) -> float | None:
+        return max(next((s[k] for k in keys if s.get(k)), 0) for s in sessions) or None
+
+    first, single = sessions[0], len(sessions) == 1
+    return {
+        "start": first.get("start_time"),
+        "sport": first.get("sport"),
+        "sub_sport": first.get("sub_sport"),
+        "distance_m": total("total_distance"),
+        "moving_time_s": total("total_timer_time"),
+        "elapsed_time_s": total("total_elapsed_time"),
+        "elevation_gain": total("total_ascent"),
+        "elevation_loss": total("total_descent"),
+        "avg_hr": first.get("avg_heart_rate") if single else None,
+        "max_hr": highest("max_heart_rate"),
+        "avg_cadence": first.get("avg_cadence") if single else None,
+        "max_speed": highest("enhanced_max_speed", "max_speed"),
+    }
+
+
 def _fit_points_and_summary(data: bytes) -> tuple[list[dict], dict, dict]:
     """(points, session summary, extra) of a FIT file; `extra` holds the local time offset."""
     fit = FitFile(io.BytesIO(data))
-    points = []
-    for record in fit.get_messages("record"):
-        v = record.get_values()
-        ts = v.get("timestamp")
-        if ts is None:
-            continue
-        lat, lng = v.get("position_lat"), v.get("position_long")
-        points.append({
-            "t": ts,
-            "lat": lat * SEMICIRCLE_TO_DEG if lat is not None and lng is not None else None,
-            "lng": lng * SEMICIRCLE_TO_DEG if lat is not None and lng is not None else None,
-            "alt": v.get("enhanced_altitude", v.get("altitude")),
-            "hr": v.get("heart_rate") or None,
-            "dist": v.get("distance"),
-            "cad": v.get("cadence"),
-        })
-    sessions = [m.get_values() for m in fit.get_messages("session")]
-    summary: dict = {}
-    if sessions:
-        first = sessions[0]
-        summary = {
-            "start": first.get("start_time"),
-            "sport": first.get("sport"),
-            "sub_sport": first.get("sub_sport"),
-            "distance_m": sum(s.get("total_distance") or 0 for s in sessions) or None,
-            "moving_time_s": sum(s.get("total_timer_time") or 0 for s in sessions) or None,
-            "elapsed_time_s": sum(s.get("total_elapsed_time") or 0 for s in sessions) or None,
-            "elevation_gain": sum(s.get("total_ascent") or 0 for s in sessions) or None,
-            "elevation_loss": (sum(s.get("total_descent") or 0 for s in sessions) or None
-                               if any(s.get("total_descent") is not None for s in sessions) else None),
-            "avg_hr": first.get("avg_heart_rate") if len(sessions) == 1 else None,
-            "max_hr": max((s.get("max_heart_rate") or 0 for s in sessions), default=0) or None,
-            "avg_cadence": first.get("avg_cadence") if len(sessions) == 1 else None,
-            "max_speed": max((s.get("enhanced_max_speed") or s.get("max_speed") or 0 for s in sessions), default=0) or None,
-        }
+    points = [_fit_point(v) for v in (m.get_values() for m in fit.get_messages("record")) if v.get("timestamp") is not None]
+    summary = _fit_summary([m.get_values() for m in fit.get_messages("session")])
     extra = {}
     for msg in fit.get_messages("activity"):
         v = msg.get_values()
@@ -131,6 +140,49 @@ def _gpx_points_and_summary(data: bytes) -> tuple[list[dict], dict, dict]:
 # ---- TCX -------------------------------------------------------------------------------------------
 
 
+def _number(text: str | None, kind=float):
+    return kind(float(text)) if text else None
+
+
+def _deep_text(node, suffix: str) -> str | None:
+    """Text of the first element at any depth whose name ends with `suffix`."""
+    return next((n.text for n in node.iter() if n.tag.endswith(suffix) and n.text), None)
+
+
+def _value_text(node, suffix: str) -> str | None:
+    """Text of the <Value> held by a child (heart rates)."""
+    return next((v.text for n in node if n.tag.endswith(suffix) for v in n if v.text), None)
+
+
+def _tcx_lap(lap, start_s: int, total: str) -> dict:
+    distance, seconds = _child_text(lap, "DistanceMeters"), float(total)
+    return {
+        "start_s": start_s,
+        "duration_s": round(seconds, 1),
+        "distance_m": round(float(distance or 0), 1),
+        "speed_ms": round(float(distance) / seconds, 3) if distance and seconds else None,
+        "avg_hr": _number(_value_text(lap, "AverageHeartRateBpm"), int),
+        "max_hr": _number(_value_text(lap, "MaximumHeartRateBpm"), int),
+        "intensity": "rest" if (_child_text(lap, "Intensity") or "").lower() == "resting" else "active",
+        # TriggerMethod: Manual, Distance (auto lap), Location, Time, HeartRate
+        "trigger": (_child_text(lap, "TriggerMethod") or "manual").lower(),
+    }
+
+
+def _tcx_point(tp) -> dict:
+    when = _child_text(tp, "Time")
+    lat, lng = _deep_text(tp, "LatitudeDegrees"), _deep_text(tp, "LongitudeDegrees")
+    return {
+        "t": _parse_iso(when) if when else None,
+        "lat": float(lat) if lat and lng else None,
+        "lng": float(lng) if lat and lng else None,
+        "alt": _number(_child_text(tp, "AltitudeMeters")),
+        "hr": _number(_value_text(tp, "HeartRateBpm"), int),
+        "dist": _number(_child_text(tp, "DistanceMeters")),
+        "cad": _number(_child_text(tp, "Cadence") or _deep_text(tp, "RunCadence")),
+    }
+
+
 def _tcx_points_and_summary(data: bytes) -> tuple[list[dict], dict, dict, list[dict]]:
     root = ET.fromstring(data)
     activity = next((n for n in root.iter() if n.tag.endswith("Activity")), None)
@@ -142,39 +194,9 @@ def _tcx_points_and_summary(data: bytes) -> tuple[list[dict], dict, dict, list[d
         lap_start = _parse_iso(lap.get("StartTime")) if lap.get("StartTime") else None
         first_start = first_start or lap_start
         total = _child_text(lap, "TotalTimeSeconds")
-        distance = _child_text(lap, "DistanceMeters")
-        avg_hr = next((v.text for n in lap if n.tag.endswith("AverageHeartRateBpm") for v in n if v.text), None)
-        max_hr = next((v.text for n in lap if n.tag.endswith("MaximumHeartRateBpm") for v in n if v.text), None)
-        intensity = _child_text(lap, "Intensity")
         if lap_start and total:
-            laps.append({
-                "start_s": int((lap_start - first_start).total_seconds()),
-                "duration_s": round(float(total), 1),
-                "distance_m": round(float(distance or 0), 1),
-                "speed_ms": round(float(distance) / float(total), 3) if distance and float(total) else None,
-                "avg_hr": int(float(avg_hr)) if avg_hr else None,
-                "max_hr": int(float(max_hr)) if max_hr else None,
-                "intensity": "rest" if (intensity or "").lower() == "resting" else "active",
-                # TriggerMethod: Manual, Distance (auto lap), Location, Time, HeartRate
-                "trigger": (_child_text(lap, "TriggerMethod") or "manual").lower(),
-            })
-        for tp in (n for n in lap.iter() if n.tag.endswith("Trackpoint")):
-            when = _child_text(tp, "Time")
-            lat = next((n.text for n in tp.iter() if n.tag.endswith("LatitudeDegrees") and n.text), None)
-            lng = next((n.text for n in tp.iter() if n.tag.endswith("LongitudeDegrees") and n.text), None)
-            hr = next((v.text for n in tp if n.tag.endswith("HeartRateBpm") for v in n if v.text), None)
-            alt = _child_text(tp, "AltitudeMeters")
-            dist = _child_text(tp, "DistanceMeters")
-            cad = _child_text(tp, "Cadence") or next((n.text for n in tp.iter() if n.tag.endswith("RunCadence") and n.text), None)
-            points.append({
-                "t": _parse_iso(when) if when else None,
-                "lat": float(lat) if lat and lng else None,
-                "lng": float(lng) if lat and lng else None,
-                "alt": float(alt) if alt else None,
-                "hr": int(float(hr)) if hr else None,
-                "dist": float(dist) if dist else None,
-                "cad": float(cad) if cad else None,
-            })
+            laps.append(_tcx_lap(lap, int((lap_start - first_start).total_seconds()), total))
+        points += [_tcx_point(n) for n in lap.iter() if n.tag.endswith("Trackpoint")]
     return points, {"sport": activity.get("Sport"), "start": first_start}, {}, laps
 
 
@@ -253,6 +275,69 @@ def _guess_sport(avg_speed: float | None) -> str | None:
     return "cycling" if avg_speed >= RIDE_MIN_SPEED_MS else None
 
 
+def _read(name: str, data: bytes) -> tuple[list[dict], dict, dict, list[dict]]:
+    """(points, summary, extra, laps) of a file, by its extension."""
+    ext = name.lower().rsplit(".", 1)[-1] if "." in name else ""
+    try:
+        if ext == "fit":
+            return *_fit_points_and_summary(data), parse_laps(data)
+        if ext == "gpx":
+            return *_gpx_points_and_summary(data), []
+        if ext == "tcx":
+            return _tcx_points_and_summary(data)
+    except ImportFileError:
+        raise
+    except Exception as e:  # corrupt file: fitparse / ElementTree / date errors
+        raise ImportFileError(f"unreadable {ext.upper()} file ({type(e).__name__})") from e
+    raise ImportFileError(f"unsupported file type (.{ext}): expected .fit, .tcx or .gpx")
+
+
+def _start_time(timed: list[dict], summary: dict) -> datetime:
+    start = _strip_tz(summary["start"]) if summary.get("start") else (timed[0]["t"] if timed else None)
+    if start is None:
+        raise ImportFileError("no start time in the file")
+    if not timed and not summary.get("distance_m") and not summary.get("moving_time_s"):
+        raise ImportFileError("no data in the file")
+    return start
+
+
+def _distance_and_times(timed: list[dict], summary: dict) -> tuple[float | None, float | None, float | None]:
+    """(distance, moving time, elapsed time) of the session, else of the points."""
+    elapsed = (timed[-1]["t"] - timed[0]["t"]).total_seconds() if len(timed) > 1 else None
+    distance = summary.get("distance_m") or (timed[-1]["dist"] if timed and timed[-1]["dist"] else None)
+    moving = summary.get("moving_time_s") or _moving_time(timed) or elapsed
+    return distance, moving, summary.get("elapsed_time_s") or elapsed
+
+
+def _sport_of(summary: dict, distance: float | None, moving: float | None) -> str | None:
+    sport = summary.get("sport")
+    if not sport or str(sport).lower() in ("generic", "other", "all", "0"):
+        sport = _guess_sport(distance / moving if distance and moving else None) or sport
+    return str(sport).lower() if sport else None
+
+
+def _climb_fields(altitudes: list[float], summary: dict) -> dict:
+    """D+ and D-: session total of a FIT, else the altitude profile of the file, else D- left to the estimate (D+)."""
+    profile = gain_loss(altitudes)
+    if summary.get("elevation_loss") is not None:
+        loss, source = summary["elevation_loss"], "device"
+    elif profile is not None:
+        loss, source = profile[1], "profile"
+    else:
+        loss, source = None, None
+    return {"elevation_gain": summary.get("elevation_gain") or _elevation_gain(altitudes),
+            "elevation_loss": loss, "elevation_loss_source": source}
+
+
+def _body_fields(timed: list[dict], summary: dict) -> dict:
+    """Heart rate, cadence and highest speed."""
+    hrs = [p["hr"] for p in timed if p["hr"]]
+    return {"avg_hr": summary.get("avg_hr") or _average(hrs),
+            "max_hr": summary.get("max_hr") or max(hrs, default=None),
+            "avg_cadence": summary.get("avg_cadence") or _average([p["cad"] for p in timed if p["cad"]]),
+            "max_speed": summary.get("max_speed")}
+
+
 def parse_file(name: str, data: bytes) -> dict:
     """Read one activity file (`.fit`, `.tcx` or `.gpx`) into:
 
@@ -264,75 +349,31 @@ def parse_file(name: str, data: bytes) -> dict:
 
     Values the file does not hold are None. Raise ImportFileError when no activity can be read.
     """
-    ext = name.lower().rsplit(".", 1)[-1] if "." in name else ""
-    laps: list[dict] = []
-    try:
-        if ext == "fit":
-            points, summary, extra = _fit_points_and_summary(data)
-            laps = parse_laps(data)
-        elif ext == "gpx":
-            points, summary, extra = _gpx_points_and_summary(data)
-        elif ext == "tcx":
-            points, summary, extra, laps = _tcx_points_and_summary(data)
-        else:
-            raise ImportFileError(f"unsupported file type (.{ext}): expected .fit, .tcx or .gpx")
-    except ImportFileError:
-        raise
-    except Exception as e:  # corrupt file: fitparse / ElementTree / date errors
-        raise ImportFileError(f"unreadable {ext.upper()} file ({type(e).__name__})") from e
-
+    points, summary, extra, laps = _read(name, data)
     timed = [p for p in points if p["t"] is not None]
     for p in timed:
         p["t"] = _strip_tz(p["t"])
-    start = _strip_tz(summary["start"]) if summary.get("start") else (timed[0]["t"] if timed else None)
-    if start is None:
-        raise ImportFileError("no start time in the file")
-    if not timed and not summary.get("distance_m") and not summary.get("moving_time_s"):
-        raise ImportFileError("no data in the file")
-
+    start = _start_time(timed, summary)
     _fill_distance(timed)
     gps = [(p["lat"], p["lng"]) for p in timed if p["lat"] is not None]
-    altitudes = [p["alt"] for p in timed if p["alt"] is not None]
-    elapsed = (timed[-1]["t"] - timed[0]["t"]).total_seconds() if len(timed) > 1 else None
-    distance = summary.get("distance_m") or (timed[-1]["dist"] if timed and timed[-1]["dist"] else None)
-    moving = summary.get("moving_time_s") or _moving_time(timed) or elapsed
-    elapsed = summary.get("elapsed_time_s") or elapsed
-    hrs = [p["hr"] for p in timed if p["hr"]]
-    cadences = [p["cad"] for p in timed if p["cad"]]
-    avg_speed = distance / moving if distance and moving else None
-    sport = summary.get("sport")
-    if not sport or str(sport).lower() in ("generic", "other", "all", "0"):
-        sport = _guess_sport(avg_speed) or sport
-
-    # D-: session total of a FIT, else the altitude profile of the file, else left to the estimate (D+)
-    profile = gain_loss(altitudes)
-    if summary.get("elevation_loss") is not None:
-        loss, loss_source = summary["elevation_loss"], "device"
-    elif profile is not None:
-        loss, loss_source = profile[1], "profile"
-    else:
-        loss, loss_source = None, None
+    distance, moving, elapsed = _distance_and_times(timed, summary)
     offset = extra.get("local_offset")
     if offset is None:  # no local time in the file: the computer's time zone (personal, local application)
         offset = start.replace(tzinfo=timezone.utc).astimezone().utcoffset() or timedelta(0)
+    lat, lng = gps[0] if gps else (None, None)
     return {
         "start": start,
         "start_local": start + offset,
         "name": summary.get("name"),
-        "sport": str(sport).lower() if sport else None,
+        "sport": _sport_of(summary, distance, moving),
         "sub_sport": str(summary["sub_sport"]).lower() if summary.get("sub_sport") else None,
         "distance_m": round(distance, 1) if distance else None,
         "moving_time_s": round(moving) if moving else None,
         "elapsed_time_s": round(elapsed) if elapsed else None,
-        "elevation_gain": summary.get("elevation_gain") or _elevation_gain(altitudes),
-        "elevation_loss": loss,
-        "elevation_loss_source": loss_source,
-        "avg_hr": summary.get("avg_hr") or _average(hrs),
-        "max_hr": summary.get("max_hr") or (max(hrs) if hrs else None),
-        "avg_cadence": summary.get("avg_cadence") or _average(cadences),
-        "max_speed": summary.get("max_speed"),
-        "start_lat": gps[0][0] if gps else None,
-        "start_lng": gps[0][1] if gps else None,
+        **_climb_fields([p["alt"] for p in timed if p["alt"] is not None], summary),
+        **_body_fields(timed, summary),
+        "start_lat": lat,
+        "start_lng": lng,
         "latlng": gps,
         "streams": _streams(timed) if timed else _empty_streams(),
         "laps": laps,

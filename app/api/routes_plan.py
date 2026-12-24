@@ -5,12 +5,13 @@ from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field, field_validator
 
 from app.api.deps import DbSession
-from app.plan import double_threshold, plan_settings, saved
+from app.plan import double_threshold, other_sports, plan_settings, saved, saved_edits, saved_settings
 from app.plan import sessions as ss
+from app.plan import print_page
 from app.plan.export import plan_zip
 from app.plan.generator import PLAN_GOALS
 from app.plan.service import plan_payload
@@ -30,6 +31,7 @@ class PlanParams(BaseModel):
     strength: bool = True
     strength_per_week: int | None = Field(default=None, ge=1, le=3)  # None: 2
     strength_days: str | None = Field(default=None, pattern=r"^[0-6](,[0-6]){0,2}$")  # strength days: "0,3"
+    sports: str | None = Field(default=None, max_length=200)  # other sports of every week: "5:ski:180,2:tennis:90"
     target_s: int | None = Field(default=None, ge=60, le=48 * 3600)
     bike_easy: bool = False  # easy runs done by bike
     test_races: bool = True  # test races of the prep (marathon, half, 10 km), instead of the long run of a recovery week
@@ -60,6 +62,12 @@ class PlanParams(BaseModel):
     # entered sector paces: "5k=3:35;easy=4:50-5:10" (app.workouts.intensities.parse_paces)
     paces: str | None = Field(default=None, max_length=300)
 
+    @field_validator("sports")
+    @classmethod
+    def _known_sports(cls, value: str | None) -> str | None:
+        other_sports.parse(value)
+        return value or None
+
 
 class SavePlanBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
@@ -79,13 +87,14 @@ class OptionsBody(BaseModel):
     strength: bool | None = None  # strength sessions in the plan (False: none)
     strength_per_week: int | None = Field(default=None, ge=1, le=3)
     long_run: bool | None = None  # False: no long run in the upcoming weeks
+    target_s: int | None = Field(default=None, ge=0, le=48 * 3600)  # target time of the race; 0: none
     base_version: int | None = None  # apply: version seen in the preview
 
     def options(self) -> dict:
         return self.model_dump(exclude_none=True, exclude={"base_version"})
 
 
-DayKind = Literal["E", "Q", "L", "T", "V", "S", "rest"]
+DayKind = Literal["E", "Q", "L", "T", "V", "S", "O", "rest"]
 
 
 class DayOverride(BaseModel):
@@ -93,16 +102,18 @@ class DayOverride(BaseModel):
 
     kind: DayKind
     from_: date | None = Field(default=None, alias="from")  # original date of a moved workout
+    like: date | None = None  # day the content is copied from (that day keeps its workout)
     workout_id: str | None = Field(default=None, max_length=60)
     km: float | None = None
     long_variant: str | None = Field(default=None, max_length=30)  # long run format (swap, app.plan.alternatives)
     minutes: int | None = None
+    sport: str | None = Field(default=None, max_length=20)  # other sport (kind "O", app.plan.other_sports)
     moved: bool | None = None  # rest on a past day whose workout was postponed (see overrides.is_moved_away)
     double: date | None = None  # change made by a double threshold of that date (app.plan.double_threshold)
 
     def value(self) -> dict:
         v = self.model_dump(exclude_none=True, by_alias=True)
-        for key in ("from", "double"):
+        for key in ("from", "like", "double"):
             if key in v:
                 v[key] = v[key].isoformat()
         return v
@@ -111,7 +122,8 @@ class DayOverride(BaseModel):
 class OverridesBody(BaseModel):
     set: dict[date, DayOverride | None] = {}  # None: the day goes back to the plan
     extra: dict[date, list[DayOverride]] = {}  # extra workouts of a day (empty list: removed)
-    removed: dict[date, list[Literal["S"]]] = {}  # plan workouts deleted from a day (empty: restored)
+    removed: dict[date, list[Literal["S", "O"]]] = {}  # plan workouts deleted from a day (empty: restored)
+    restore: list[date] = Field(default=[], max_length=7)  # back to the plan, with the days holding their workout
 
 
 class AdjustBody(BaseModel):
@@ -140,7 +152,7 @@ class QualityBody(BaseModel):
 
 class RunsFromBody(BaseModel):
     from_: date = Field(alias="from")  # Monday of the 1st week concerned
-    runs: int = Field(ge=3, le=7)
+    runs: int = Field(ge=2, le=7)
 
 
 class PatternBody(BaseModel):
@@ -184,6 +196,36 @@ def export_plan(params: Annotated[ExportParams, Query()], db: DbSession):
     values = params.model_dump()
     all_weeks = values.pop("all_weeks")
     return _zip_response(plan_payload(db, **values), all_weeks)
+
+
+ColourSet = Annotated[str, Field(pattern=r"^[a-z-]{1,30}$")]
+
+
+class PrintParams(PlanParams):
+    """Plan settings + colour set of the page (a set of Light paper, colors.js)."""
+
+    colours: ColourSet = "forest"
+
+
+def _print_response(payload: dict | None, colours: str) -> HTMLResponse:
+    page = print_page.render(payload or {}, date.today(), colours)
+    if page is None:
+        raise HTTPException(404, "no plan to print")
+    return HTMLResponse(page)
+
+
+@router.get("/print")
+def print_plan(params: Annotated[PrintParams, Query()], db: DbSession):
+    """Coming weeks of a plan not saved, on one printable page."""
+    values = params.model_dump()
+    colours = values.pop("colours")
+    return _print_response(plan_payload(db, **values), colours)
+
+
+@router.get("/saved/{plan_id}/print")
+def print_saved_plan(plan_id: int, db: DbSession, colours: ColourSet = "forest"):
+    """Coming weeks of a saved plan, with its changes, on one printable page."""
+    return _print_response(saved.load_plan(db, plan_id), colours)
 
 
 @router.get("/saved/{plan_id}/export")
@@ -351,11 +393,23 @@ def set_saved_plan_overrides(plan_id: int, body: OverridesBody, db: DbSession):
     extra = {d.isoformat(): [v.value() for v in vs] for d, vs in body.extra.items()}
     removed = {d.isoformat(): list(ks) for d, ks in body.removed.items()}
     try:
-        problem = saved.set_overrides(db, plan_id, changes, extra=extra, removed=removed)
+        problem = saved_edits.set_overrides(db, plan_id, changes, extra=extra, removed=removed,
+                                      restore=[d.isoformat() for d in body.restore])
     except KeyError as e:
         raise HTTPException(404, "plan not found") from e
     if problem:
         raise HTTPException(400, problem)
+    return _saved_plan(db, plan_id)
+
+
+@router.post("/saved/{plan_id}/undo")
+def undo_saved_plan_edit(plan_id: int, db: DbSession):
+    """Undo the last schedule change of the day."""
+    done = saved_edits.undo(db, plan_id)
+    if done is None:
+        raise HTTPException(404, "plan not found")
+    if not done:
+        raise HTTPException(409, "nothing to undo")
     return _saved_plan(db, plan_id)
 
 
@@ -368,7 +422,7 @@ class DoubleThresholdBody(BaseModel):
 def set_saved_plan_double_threshold(plan_id: int, body: DoubleThresholdBody, db: DbSession):
     """Double threshold on a day (or removed): morning + evening sub-threshold, the next days adapted."""
     try:
-        problem, notes = saved.set_double_threshold(db, plan_id, body.day.isoformat(), body.on)
+        problem, notes = saved_edits.set_double_threshold(db, plan_id, body.day.isoformat(), body.on)
     except KeyError as e:
         raise HTTPException(404, "plan not found") from e
     if problem:
@@ -405,7 +459,7 @@ def put_bike_alternatives_setting(body: DoubleThresholdSetting, db: DbSession):
 @router.delete("/saved/{plan_id}/overrides")
 def reset_saved_plan_overrides(plan_id: int, db: DbSession):
     """Remove the upcoming schedule changes (and the template layout)."""
-    if not saved.reset_overrides(db, plan_id):
+    if not saved_edits.reset_overrides(db, plan_id):
         raise HTTPException(404, "plan not found")
     return _saved_plan(db, plan_id)
 
@@ -413,7 +467,7 @@ def reset_saved_plan_overrides(plan_id: int, db: DbSession):
 @router.put("/saved/{plan_id}/adjust")
 def set_saved_plan_adjust(plan_id: int, body: AdjustBody, db: DbSession):
     """Intensity slider of the plan: upcoming weeks are recomputed."""
-    if saved.set_adjust(db, plan_id, body.level) is None:
+    if saved_settings.set_adjust(db, plan_id, body.level) is None:
         raise HTTPException(404, "plan not found")
     return _saved_plan(db, plan_id)
 
@@ -423,7 +477,7 @@ def set_saved_plan_week(plan_id: int, body: WeekSettingsBody, db: DbSession):
     """Intensity specific to a week and recovery week imposed / removed: the rest is recomputed."""
     monday = body.monday - timedelta(days=body.monday.weekday())
     sent = body.model_fields_set
-    result = saved.set_week_settings(
+    result = saved_settings.set_week_settings(
         db, plan_id, monday.isoformat(), adjust=body.adjust, recovery=body.recovery,
         clear_adjust="adjust" in sent and body.adjust is None,
         clear_recovery="recovery" in sent and body.recovery is None,
@@ -438,7 +492,7 @@ def set_saved_plan_week(plan_id: int, body: WeekSettingsBody, db: DbSession):
 @router.put("/saved/{plan_id}/realign")
 def realign_saved_plan(plan_id: int, body: RealignBody, db: DbSession):
     """Return after missed workouts: skip, shift by one week, or resume gently."""
-    if saved.realign(db, plan_id, body.action) is None:
+    if saved_settings.realign(db, plan_id, body.action) is None:
         raise HTTPException(404, "plan not found")
     return _saved_plan(db, plan_id)
 
@@ -446,7 +500,7 @@ def realign_saved_plan(plan_id: int, body: RealignBody, db: DbSession):
 @router.put("/saved/{plan_id}/unwell")
 def set_saved_plan_unwell(plan_id: int, body: UnwellBody, db: DbSession):
     """"Unwell" mode: slider -1 / -2 for a few days, automatic return afterwards."""
-    if saved.set_unwell(db, plan_id, body.level, body.days) is None:
+    if saved_settings.set_unwell(db, plan_id, body.level, body.days) is None:
         raise HTTPException(404, "plan not found")
     return _saved_plan(db, plan_id)
 
@@ -454,7 +508,7 @@ def set_saved_plan_unwell(plan_id: int, body: UnwellBody, db: DbSession):
 @router.put("/saved/{plan_id}/quality")
 def set_saved_plan_quality(plan_id: int, body: QualityBody, db: DbSession):
     """Number of quality workouts of the upcoming weeks (-2: 0, -1: 1, 0: 2, +1: 3)."""
-    if saved.set_quality_delta(db, plan_id, body.delta) is None:
+    if saved_settings.set_quality_delta(db, plan_id, body.delta) is None:
         raise HTTPException(404, "plan not found")
     return _saved_plan(db, plan_id)
 
@@ -463,7 +517,7 @@ def set_saved_plan_quality(plan_id: int, body: QualityBody, db: DbSession):
 def set_saved_plan_runs(plan_id: int, body: RunsFromBody, db: DbSession):
     """Number of workouts per week from a given week: the rest of the plan is recomputed."""
     monday = body.from_ - timedelta(days=body.from_.weekday())
-    result = saved.set_runs_from(db, plan_id, monday.isoformat(), body.runs)
+    result = saved_settings.set_runs_from(db, plan_id, monday.isoformat(), body.runs)
     if result is None:
         raise HTTPException(404, "plan not found")
     if isinstance(result, str):
@@ -476,7 +530,7 @@ def set_saved_plan_pattern(plan_id: int, body: PatternBody, db: DbSession):
     """Template layout of a week applied to all following weeks."""
     pattern = {"from": body.from_.isoformat(), "days": dict(body.days)}
     try:
-        problem = saved.set_pattern(db, plan_id, pattern)
+        problem = saved_edits.set_pattern(db, plan_id, pattern)
     except KeyError as e:
         raise HTTPException(404, "plan not found") from e
     if problem:
@@ -487,7 +541,7 @@ def set_saved_plan_pattern(plan_id: int, body: PatternBody, db: DbSession):
 @router.delete("/saved/{plan_id}/pattern")
 def delete_saved_plan_pattern(plan_id: int, db: DbSession):
     try:
-        saved.set_pattern(db, plan_id, None)
+        saved_edits.set_pattern(db, plan_id, None)
     except KeyError as e:
         raise HTTPException(404, "plan not found") from e
     return _saved_plan(db, plan_id)

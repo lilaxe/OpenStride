@@ -12,17 +12,19 @@ from app.fitness.activity_types import RUN_TYPES, is_trail
 from app.goals import races
 
 
-def _race_activity(db: Session, e: RaceEvent) -> Activity | None:
-    """Running activity of the race day closest in distance to the race (any running activity without one)."""
+def _race_activity(db: Session, e: RaceEvent, linked: set[int]) -> Activity | None:
+    """Only link an unambiguous, unused run within 15% of the race distance."""
     day = datetime.combine(e.event_date, datetime.min.time())
     rows = (db.query(Activity)
             .filter(Activity.start_date_local >= day, Activity.start_date_local < day + timedelta(days=1),
                     Activity.type.in_(RUN_TYPES))
             .all())
-    if not rows:
+    if not e.distance_km or e.kind == "other":
         return None
-    target_m = (e.distance_km or 0) * 1000
-    return min(rows, key=lambda a: abs((a.distance_m or 0) - target_m) if target_m else -(a.distance_m or 0))
+    target = e.distance_km * 1000
+    candidates = [a for a in rows if a.id not in linked and a.distance_m
+                  and abs(a.distance_m - target) <= 0.15 * target]
+    return candidates[0] if len(candidates) == 1 else None
 
 
 def backfill_races(db: Session, today: date | None = None) -> int:
@@ -31,13 +33,16 @@ def backfill_races(db: Session, today: date | None = None) -> int:
     Idempotent; returns the number of races changed."""
     today = today or date.today()
     changed = 0
-    for e in db.query(RaceEvent).all():
+    events = db.query(RaceEvent).all()
+    linked = {e.activity_id for e in events if e.activity_id is not None}
+    for e in events:
         before = (e.kind, e.priority, e.status, e.activity_id, e.elevation_gain_m, e.elevation_loss_m)
         if e.priority is None:
             e.priority = "A"
         if e.event_date < today and e.activity_id is None and e.status in (None, "planned"):
-            a = _race_activity(db, e)
+            a = _race_activity(db, e, linked)
             if a is not None:
+                linked.add(a.id)
                 e.activity_id, e.status = a.id, "done"
                 if e.elevation_gain_m is None and a.total_elevation_gain is not None:
                     e.elevation_gain_m = round(a.total_elevation_gain)

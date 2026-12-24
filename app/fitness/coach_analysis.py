@@ -24,7 +24,8 @@ from app.fitness.activity_types import (
 )
 from app.fitness.coach_settings import bike_suggestions
 from app.fitness.cross_training import cross_training as compute_cross_training
-from app.fitness.footing_heat import footing_heat
+from app.fitness import heat_weather
+from app.fitness.cache import heat_env
 from app.fitness.evolution import long_term_evolution
 from app.fitness.running_tolerance import running_tolerance
 from app.fitness.level import current_level, level_history, with_level_mas
@@ -105,9 +106,9 @@ def get_coach_analysis(weeks: int = DEFAULT_WEEKS) -> dict:
         vo2max = with_level_mas(estimate_vo2max(db, now, weeks), current_level(db, now.date()))
         _add_level_series(db, now.date(), vo2max)
         status = training_status(vo2max, combined_load_history[-1] if combined_load_history else None)
-        status_history = _training_status_history(db, now, weeks, zone_time)
+        status_history = _training_status_history(db, now, weeks, combined_load_history)
         # easy runs against temperature, over 2 years (independent of the slider, see app.fitness.footing_heat)
-        environment = footing_heat(db, now.date())
+        environment = heat_env(db, now.date())
         # records at fixed dates (today, -3, -6, -12 months): independent of the slider
         evolution = long_term_evolution(db, _activities(db, RUN_TYPES, now - timedelta(weeks=57)), now, hr_zones)
 
@@ -130,6 +131,7 @@ def get_coach_analysis(weeks: int = DEFAULT_WEEKS) -> dict:
             "acwr_explainer": acwr_explainer,
             "combined_load_history": combined_load_history,
             "environment": environment,
+            "environment_filling": heat_weather.start(db, now.date()),  # weather still being fetched
             "summary": summary,
             "suggestions": suggestions,
             "bike_suggestions": bike,
@@ -464,14 +466,12 @@ def _blank_weeks_without_hr(db: Session, history: list[dict]) -> dict | None:
     return {"weeks": len(blanked), "from": blanked[0][0].isoformat(), "to": blanked[-1][1].isoformat()}
 
 
-def _training_status_history(db: Session, now: datetime, weeks: int, zone_time: _ZoneTimer | None) -> list[dict]:
+def _training_status_history(db: Session, now: datetime, weeks: int, loads: list[dict]) -> list[dict]:
     """Training status week by week over the slider period (same computation as
     today's status, replayed at the end of each week). VO2max trend of a week =
-    28-day median at that date - 28-day median four weeks earlier."""
-    loads = _combined_load_history(db, now, weeks, zone_time)
+    28-day median at that date - 28-day median four weeks earlier. `loads`: _combined_load_history."""
     if not loads:
         return []
-    _blank_weeks_without_hr(db, loads)
     vo2_series = estimate_vo2max(db, now, weeks + 4).get("series", [])
 
     history = []
@@ -503,8 +503,8 @@ def _acwr_explainer(latest: dict | None) -> str:
     if not latest or not latest["ratio"]:
         return generic
     return (
-        f"{generic} This week: {latest['rolling_km']} km (acute, 7d) ÷ {latest['chronic_km_week']} km/wk "
-        f"(chronic, avg over 28d) = {latest['ratio']}."
+        f"{generic} Today: {latest['rolling_km']} km over 7 days (acute) ÷ {latest['chronic_km_week']} km a week "
+        f"over 28 days (chronic) = {latest['ratio']}."
     )
 
 
@@ -713,6 +713,48 @@ def _adjust_for_readiness(
     return kept, f"Recovery {score}/100: intense workouts postponed to a better-recovered day."
 
 
+def _session_picks(distribution: dict, gaps: list[dict], mode: TrainingMode) -> list[tuple[str, str]]:
+    """(workout type, reason) of what the period lacks, by priority; the training mode bounds the types (e.g. no intensity
+    when returning from injury)."""
+    picks: list[tuple[str, str]] = []
+    if distribution["verdict"] == "not_enough_easy":
+        picks.append(("easy", "Easy volume (Z1-Z2) is missing: endurance base before intensity."))
+    elif distribution["verdict"] == "grey_zone_excess":
+        picks.append(("easy", "Too much Z3: a true easy run replaces runs at moderate pace."))
+    gap_by_kind = {g["kind"]: g for g in gaps}
+    for kind, name in (("threshold", "Threshold"), ("interval", "Speed / VO2max")):
+        gap = gap_by_kind.get(kind)
+        if gap and gap["severity"] != "green":
+            picks.append((kind, f"{name} not trained recently ({gap['note']})."))
+    if distribution["easy_pct"] >= EASY_MIN_PCT:
+        picks.append(("long", "Maintain base endurance with a long run."))
+    allowed = [p for p in picks if p[0] in mode.allowed_sessions]
+    return allowed or [p for p in (
+        ("easy", "Maintain easy volume."),
+        ("long", "Maintain base endurance."),
+        ("recovery", "Active recovery between two runs."),
+    ) if p[0] in mode.allowed_sessions]
+
+
+def _suggested(key: str, why: str, paces_block: dict, hr_zones: list[dict], bike: bool) -> dict:
+    """Workout offered: its template with the paces and the HR zones of the runner."""
+    tpl = SESSION_TEMPLATES[key]
+    paces = paces_block["paces"][tpl["pace_key"]] if paces_block.get("available") else None
+    minutes = {z: m for z, m in tpl["zones"].items() if z <= len(hr_zones)}
+    total = sum(minutes.values()) or 1
+    return {
+        "key": key,
+        "title": tpl["title"],
+        "why": why,
+        "duration_min": tpl["duration"],
+        "structure": tpl["structure"],
+        "pace": f"{fmt_pace_range(paces)}/km" if paces else None,
+        "zones": [{"zone": z, "minutes": minutes.get(z, 0), "pct_time": round(minutes.get(z, 0) / total * 100, 1),
+                   "hr_min": zone["min"], "hr_max": _zone_max(zone)} for z, zone in enumerate(hr_zones, 1)],
+        **({"bike": tpl["bike"]} if bike else {}),
+    }
+
+
 def _suggest_sessions(
     distribution: dict,
     gaps: list[dict],
@@ -729,63 +771,11 @@ def _suggest_sessions(
     bike alternative (AI coach setting)."""
     if not hr_zones or not distribution.get("available"):
         return {"available": False}
-
-    gap_by_kind = {g["kind"]: g for g in gaps}
-    picks: list[tuple[str, str]] = []
-    if distribution["verdict"] == "not_enough_easy":
-        picks.append(("easy", "Easy volume (Z1-Z2) is missing: endurance base before intensity."))
-    elif distribution["verdict"] == "grey_zone_excess":
-        picks.append(("easy", "Too much Z3: a true easy run replaces runs at moderate pace."))
-    threshold, interval = gap_by_kind.get("threshold"), gap_by_kind.get("interval")
-    if threshold and threshold["severity"] != "green":
-        picks.append(("threshold", f"Threshold not trained recently ({threshold['note']})."))
-    if interval and interval["severity"] != "green":
-        picks.append(("interval", f"Speed / VO2max not trained recently ({interval['note']})."))
-    if distribution["easy_pct"] >= EASY_MIN_PCT:
-        picks.append(("long", "Maintain base endurance with a long run."))
-    # The training mode bounds the workout types (e.g. no intensity when returning from injury).
-    picks = [p for p in picks if p[0] in mode.allowed_sessions]
-    if not picks:
-        defaults = [
-            ("easy", "Maintain easy volume."),
-            ("long", "Maintain base endurance."),
-            ("recovery", "Active recovery between two runs."),
-        ]
-        picks = [p for p in defaults if p[0] in mode.allowed_sessions]
-
-    picks, readiness_note = _adjust_for_readiness(picks, readiness, mode)
+    picks, readiness_note = _adjust_for_readiness(_session_picks(distribution, gaps, mode), readiness, mode)
     # a single instance of each workout type (the first reason given), in order of priority
     why_by_key: dict[str, str] = {}
     for key, why in picks:
         why_by_key.setdefault(key, why)
-
-    n_zones = len(hr_zones)
-    sessions = []
-    for key in list(why_by_key)[:MAX_SUGGESTIONS]:
-        tpl = SESSION_TEMPLATES[key]
-        paces = paces_block["paces"][tpl["pace_key"]] if paces_block.get("available") else None
-        zones_min = {z: m for z, m in tpl["zones"].items() if z <= n_zones}
-        total = sum(zones_min.values()) or 1
-        zones = [
-            {
-                "zone": z,
-                "minutes": zones_min.get(z, 0),
-                "pct_time": round(zones_min.get(z, 0) / total * 100, 1),
-                "hr_min": hr_zones[z - 1]["min"],
-                "hr_max": _zone_max(hr_zones[z - 1]),
-            }
-            for z in range(1, n_zones + 1)
-        ]
-        sessions.append({
-            "key": key,
-            "title": tpl["title"],
-            "why": why_by_key[key],
-            "duration_min": tpl["duration"],
-            "structure": tpl["structure"],
-            "pace": f"{fmt_pace_range(paces)}/km" if paces else None,
-            "zones": zones,
-            **({"bike": tpl["bike"]} if bike else {}),
-        })
-
+    sessions = [_suggested(key, why, paces_block, hr_zones, bike) for key, why in list(why_by_key.items())[:MAX_SUGGESTIONS]]
     return {"available": True, "readiness_note": readiness_note, "sessions": sessions}
 

@@ -1,10 +1,12 @@
 """Current training mode (stored setting) and races in the calendar."""
 
+import json
 from datetime import date
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.db.models import AppSetting, RaceEvent
+from app.db.models import AppSetting, RaceEvent, SavedPlan
 from app.goals import courses, races
 from app.goals.modes import DEFAULT_MODE_KEY, MODES, TrainingMode
 
@@ -62,15 +64,22 @@ def list_events(db: Session) -> list[dict]:
 
 
 def upcoming_events(db: Session, limit: int = 3) -> list[dict]:
-    """Upcoming races (today included), from nearest to furthest."""
+    """Upcoming races (today included, cancelled ones left out), from nearest to furthest."""
     rows = (
         db.query(RaceEvent)
-        .filter(RaceEvent.event_date >= date.today())
+        .filter(RaceEvent.event_date >= date.today(), func.coalesce(RaceEvent.status, "planned") == "planned")
         .order_by(RaceEvent.event_date)
         .limit(limit)
         .all()
     )
     return [event_to_dict(e) for e in rows]
+
+
+def _free_id(db: Session) -> int:
+    """Number never used by a race of a saved plan: SQLite gives the number of a deleted last race to the next one, and
+    the plan of the deleted race would then follow the new one."""
+    used = [json.loads(p).get("event_id") or 0 for (p,) in db.query(SavedPlan.params_json)]
+    return max([db.query(func.max(RaceEvent.id)).scalar() or 0, *used]) + 1
 
 
 def add_event(db: Session, name: str, event_date: date, distance_km: float | None, target: str | None,
@@ -80,6 +89,7 @@ def add_event(db: Session, name: str, event_date: date, distance_km: float | Non
     e = RaceEvent(name=name.strip(), event_date=event_date, distance_km=distance_km,
                   target=(target or "").strip() or None)
     _set_attrs(e, attrs)
+    e.id = _free_id(db)
     db.add(e)
     db.commit()
     return event_to_dict(e)
@@ -110,6 +120,16 @@ def _set_attrs(e: RaceEvent, attrs: dict) -> None:
         e.elevation_loss_m = e.elevation_gain_m  # a loop: the race comes down what it climbs
     if not e.kind:
         e.kind = races.infer_kind(e.name, e.distance_km, e.elevation_gain_m)
+
+
+def set_status(db: Session, event_id: int, status: str) -> None:
+    """Outcome given by the runner: "dns" (cancelled, not started), "dnf" (not finished; its run stays linked), or
+    "planned" (as planned: done when its run is linked)."""
+    e = db.get(RaceEvent, event_id)
+    if status == "dns":
+        e.activity_id = None
+    e.status = status if status != "planned" or not e.activity_id else "done"
+    db.commit()
 
 
 def delete_event(db: Session, event_id: int) -> bool:

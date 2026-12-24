@@ -1,5 +1,5 @@
 """Recovery week removed / imposed by the user (`recovery_weeks`): the week is built like a structural load
-(or recovery) week: volume, long run and workouts (app/plan/generator.py, _forced_recovery)."""
+(or recovery) week: volume, long run and workouts (app/plan/trajectory.py, forced_recovery)."""
 
 from datetime import date, timedelta
 

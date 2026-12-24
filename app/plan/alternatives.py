@@ -118,9 +118,9 @@ class Alternatives:
         return cands
 
     def long_run(self, view: dict, vdot: float, q_vdot: float, race_pace: RacePace | None) -> list[dict]:
-        """The same distance in other formats, for a long run."""
+        """The same distance in other formats, for a long run (none for a trail one: set by its km and its D+, easy)."""
         km = view["total_km"]
-        if km < lr.VARIETY_MIN_KM:
+        if km < lr.VARIETY_MIN_KM or view.get("trail_hours"):
             return []
         current = (view.get("long_spec") or {}).get("variant", "easy")
         out: list[dict] = []

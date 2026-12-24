@@ -10,9 +10,8 @@ import json
 
 from sqlalchemy.orm import Session
 
+from app.db.identity import EXCLUDED_EFFORTS as KEY
 from app.db.models import AppSetting
-
-KEY = "excluded_efforts"
 
 
 def get(db: Session) -> set[int]:

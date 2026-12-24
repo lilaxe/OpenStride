@@ -1,5 +1,5 @@
 """Physiological settings entered in the Analysis tab: max HR, heart rate zones and calibration of the
-estimated VO2max (in %, to align it with the watch's).
+estimated VO2max (in %, to align it with the watch's), body weight (energy of a run, app/workouts/nutrition.py).
 
 Stored in the database (app_settings, key `physio`); they take precedence over the private/.env values
 (HR_MAX, VO2MAX_FACTOR) and over the zones read from Strava / Garmin. Absent: original
@@ -17,14 +17,16 @@ from app.db.models import AppSetting
 KEY = "physio"
 HR_MAX_RANGE = (120, 230)
 VO2MAX_PCT_RANGE = (-30.0, 30.0)
+WEIGHT_RANGE = (30.0, 200.0)  # kg
+FIELDS = ("hr_max", "zones", "vo2max_pct", "weight_kg")
 N_BOUNDS = 4  # upper bounds of Z1 to Z4; Z5 open
 
 
 def get(db: Session) -> dict:
-    """{"hr_max": int | None, "zones": [4 bounds] | None, "vo2max_pct": float | None}."""
+    """{"hr_max": int | None, "zones": [4 bounds] | None, "vo2max_pct": float | None, "weight_kg": float | None}."""
     row = db.get(AppSetting, KEY)
     data = json.loads(row.value) if row else {}
-    return {"hr_max": data.get("hr_max"), "zones": data.get("zones"), "vo2max_pct": data.get("vo2max_pct")}
+    return {k: data.get(k) for k in FIELDS}
 
 
 def problem(values: dict) -> str | None:
@@ -42,12 +44,15 @@ def problem(values: dict) -> str | None:
             return "Zones: the end of Z4 must stay below max HR."
     if pct is not None and not VO2MAX_PCT_RANGE[0] <= pct <= VO2MAX_PCT_RANGE[1]:
         return f"VO2max calibration between {VO2MAX_PCT_RANGE[0]:g} and +{VO2MAX_PCT_RANGE[1]:g} %."
+    weight = values.get("weight_kg")
+    if weight is not None and not WEIGHT_RANGE[0] <= weight <= WEIGHT_RANGE[1]:
+        return f"Weight between {WEIGHT_RANGE[0]:g} and {WEIGHT_RANGE[1]:g} kg."
     return None
 
 
 def save(db: Session, values: dict) -> dict:
     """Store the settings (None = original value); validate with problem() first."""
-    data = {k: values.get(k) for k in ("hr_max", "zones", "vo2max_pct") if values.get(k) is not None}
+    data = {k: values.get(k) for k in FIELDS if values.get(k) is not None}
     row = db.get(AppSetting, KEY)
     if data:
         if row is None:
