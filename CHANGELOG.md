@@ -4,7 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
-## [2.2.0] - 2026-12-25
+## [2.2.1] - 2026-12-25
+
+Replaces 2.2.0, withdrawn: Save and Duplicate had no effect on the Map tab.
 
 Upgrading from 2.1.x: nothing to do. A saved trail plan is recomputed in km-effort when it is opened; Versions brings the previous one back.
 
@@ -159,8 +161,8 @@ Season planning and trail preparation. Road plans of 1.x are unchanged.
 
 - Initial release.
 
-[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.2.0...HEAD
-[2.2.0]: https://github.com/lilaxe/OpenStride/compare/v2.1.0...v2.2.0
+[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/lilaxe/OpenStride/compare/v2.1.0...v2.2.1
 [2.1.0]: https://github.com/lilaxe/OpenStride/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/lilaxe/OpenStride/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/lilaxe/OpenStride/compare/v1.0.0...v1.1.0

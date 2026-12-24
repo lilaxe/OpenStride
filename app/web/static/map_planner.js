@@ -658,6 +658,8 @@ mpEl("mp-lock").addEventListener("click", () => {
   localStorage.setItem("map-locked", mpLocked ? "1" : "0");
   mpShow();
 });
+mpEl("mp-save").addEventListener("click", () => mpSave(false));
+mpEl("mp-copy").addEventListener("click", () => mpSave(true));
 mpEl("mp-gpx").addEventListener("click", mpDownload);
 mpEl("mp-name").addEventListener("input", (e) => {
   mp.name = e.target.value;

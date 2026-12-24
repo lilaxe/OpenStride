@@ -4466,7 +4466,9 @@ button.plan-btn-attention::before {
 }
 
 #tab-plan button:disabled,
-#tab-plan button:disabled:hover {
+#tab-plan button:disabled:hover,
+.mp-save > button:disabled,
+.mp-save > button:disabled:hover {
   opacity: 0.45;
   cursor: default;
   box-shadow: none;
@@ -5246,7 +5248,20 @@ button.plan-extra-del {
   color: var(--text);
 }
 
-/* Help › How do I…: a question per line, its answer on click */
+/* Help › How do I…: a question per line, its answer on click. Two halves set in the page: with `columns`, opening an answer
+   would send other questions to the other column */
+.help-halves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  column-gap: 40px;
+  margin-top: 6px;
+}
+
+@media (max-width: 1000px) {
+  .help-halves { grid-template-columns: minmax(0, 1fr); }
+}
+
 .help-qa {
   padding: 0;
   border-bottom: 1px solid var(--row-border);
@@ -5268,7 +5283,7 @@ button.plan-extra-del {
   font-weight: 600;
 }
 
-.help-qa > .help-key {
+.help-qa > p {
   margin: 0 0 12px 18px;
   color: var(--text-muted);
 }

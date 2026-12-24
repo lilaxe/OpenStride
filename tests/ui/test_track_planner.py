@@ -16,7 +16,8 @@ const fs = require("fs"), vm = require("vm");
 const stub = (kept = {}) => new Proxy(function () {}, { apply: () => stub(), get: (_, k) => (k in kept ? kept[k] : stub()),
   set: (_, k, v) => { kept[k] = v; return true; } });
 const nodes = { "mp-name": stub({ value: "" }) };
-const node = (id) => (nodes[id] ??= stub());
+const clicks = {}; // handler of each button
+const node = (id) => (nodes[id] ??= stub({ addEventListener: (type, f) => { if (type === "click") clicks[id] = f; } }));
 const waiting = []; // requests without an answer yet
 const page = { console, setTimeout, clearTimeout, currentTab: "map", el: () => stub(), document: stub({ getElementById: node }),
   localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -54,6 +55,17 @@ def play(steps: str):
                           capture_output=True, text=True, timeout=30)
     assert done.returncode == 0, done.stderr[-1500:]
     return json.loads(done.stdout)
+
+
+def test_save_buttons_save():
+    """A click on Save adds the track, then changes it; Duplicate adds another one."""
+    sent = play("""await point(1); await point(2); await drawn(); const sent = [];
+        for (const id of ["mp-save", "mp-save", "mp-copy"]) {
+          clicks[id]();
+          const r = waiting.find((w) => w.method !== "GET"); waiting.splice(waiting.indexOf(r), 1); sent.push(`${r.method} ${r.url}`);
+          r.answer({ id: 7, name: "Track" }); await new Promise((f) => setTimeout(f, 5));
+        } return sent;""")
+    assert sent == ["POST /api/tracks", "PUT /api/tracks/7", "POST /api/tracks"]
 
 
 def test_undo_before_the_answer():
