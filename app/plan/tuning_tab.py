@@ -19,9 +19,9 @@ PACE_LIMITS_S = (120, 720)  # 2:00 to 12:00 /km
 ZONE_MARGIN = 0.05  # advised range: the default bound +/- this
 ZONES_INFO = {
     "key": ZONES_KEY, "label": "Pace zones (% of MAS)",
-    "definition": "Range of each intensity, as % of MAS (lower bound = slower pace) or as paces (min/km): two ways to set the same data.",
-    "tips": ["Used for the workout paces of a plan and its load index",
-             "A % of MAS follows the MAS; a pace you enter is fixed and does not (the % shown is computed at the MAS in use)",
+    "definition": "Range of each intensity, in % of MAS or in min/km: two ways to set the same range.",
+    "tips": ["Used for the paces of the workouts and their load",
+             "A % follows your MAS; a pace you enter stays fixed",
              "Race paces from a target time follow the target"],
     "source": "Daniels, Pfitzinger (zones as % of MAS) [inference]",
 }
@@ -31,7 +31,7 @@ MATRIX = {
     "tips": ["Q2 empty: one quality workout a week",
              "Single-quality weeks: Q1 only (unless \"alternate with Q2\" is on)",
              "3rd quality workout: drawn from Q1 and Q2",
-             "No workout at the athlete's level: fartlek / mixed instead",
+             "No workout at your level: fartlek or mixed instead",
              "Fitness maintenance (no race): workout types used in turn, a steady one then a fast one"],
     "source": "Daniels, Pfitzinger, McMillan, French plans (Help > Plan > Week training needs) [inference]",
 }

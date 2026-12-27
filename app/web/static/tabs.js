@@ -41,6 +41,54 @@ function showTabHeader(btn) {
   renderPageSubtitle(btn.dataset.tab);
 }
 
+// Loads the data of a tab being opened
+function tabLoad(tab) {
+  if (tab === "performance" && typeof loadPerformance === "function") {
+    loadPerformance();
+  }
+  if (tab === "workouts" && typeof loadWorkouts === "function") {
+    loadWorkouts();
+  }
+  if (tab === "plan" && typeof loadPlan === "function") {
+    loadPlan();
+  }
+  if (tab === "strength" && typeof loadStrength === "function") {
+    loadStrength();
+  }
+  if (tab === "map" && typeof loadMap === "function") {
+    loadMap();
+  }
+  if (tab === "tuning" && typeof loadTuning === "function") {
+    loadTuning();
+  }
+  if (tab === "health" && typeof loadHealth === "function") {
+    loadHealth();
+  }
+  if ((tab === "coach" || tab === "load") && typeof loadCoach === "function") {
+    loadCoach();
+  }
+}
+
+const tabsSeen = new Set(); // tabs already drawn
+const tabsToRepaint = new Set(); // among them, those whose charts still have the colours of the previous theme
+const TAB_REPAINT_MS = 3000; // at most, when the answers have to be asked again
+
+// The theme changed: the open tab is redrawn at once (accent.js), the others when they are next opened
+function tabsThemeChanged() {
+  tabsSeen.forEach((tab) => { if (tab !== currentTab && tab !== "map") tabsToRepaint.add(tab); }); // the map follows data-theme
+}
+
+// Tab drawn in the previous theme: kept out of sight while it is redrawn from the answers already received, then loaded as usual
+async function tabRepaint(tab) {
+  const panel = document.getElementById(`tab-${tab}`);
+  panel.classList.add("is-repainting");
+  try {
+    await Promise.race([apiReplay(async () => TAB_RELOADERS[tab]?.()), new Promise((done) => setTimeout(done, TAB_REPAINT_MS))]);
+  } catch (e) { /* the usual load below says what is wrong */ }
+  panel.classList.remove("is-repainting");
+  if (currentTab === tab) tabLoad(tab);
+}
+
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
@@ -51,30 +99,9 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     document.querySelectorAll(".tab-panel").forEach((p) => {
       p.hidden = p.id !== `tab-${tab}`;
     });
-    if (tab === "performance" && typeof loadPerformance === "function") {
-      loadPerformance();
-    }
-    if (tab === "workouts" && typeof loadWorkouts === "function") {
-      loadWorkouts();
-    }
-    if (tab === "plan" && typeof loadPlan === "function") {
-      loadPlan();
-    }
-    if (tab === "strength" && typeof loadStrength === "function") {
-      loadStrength();
-    }
-    if (tab === "map" && typeof loadMap === "function") {
-      loadMap();
-    }
-    if (tab === "tuning" && typeof loadTuning === "function") {
-      loadTuning();
-    }
-    if (tab === "health" && typeof loadHealth === "function") {
-      loadHealth();
-    }
-    if ((tab === "coach" || tab === "load") && typeof loadCoach === "function") {
-      loadCoach();
-    }
+    if (tabsToRepaint.delete(tab)) tabRepaint(tab);
+    else tabLoad(tab);
+    tabsSeen.add(tab);
   });
 });
 

@@ -4,8 +4,10 @@
   category, recency-weighted.
 - Other category: Riegel-type extrapolation T2 = T1 * (E2 / E1) ** b on km-effort, with b calibrated on the
   runner's own results (log-log regression, recency-weighted); 1.15 until two results of distinct size exist.
-- Output: a range (not a single time), a cut-off margin when the race has a cut-off, and "finish" wording when the
-  history holds no trail result.
+- No trail result: from the MAS. Road time of the day over the km-effort (app.fitness.race_prediction.flat_time), by the
+  same exponent beyond the marathon, plus UNTRAINED: endurance in climbs and descents is unknown, hence a wide range.
+- Output: a range (not a single time), a cut-off margin when the race has a cut-off, and "finish" wording without a
+  trail result nor a level.
 
 A result is a trail race when the history has any, otherwise a long trail outing (the outings of
 `app.fitness.trail_history`). Pure functions; the entry point takes the outings already extracted.
@@ -32,6 +34,10 @@ EXPONENT_SPREAD_DEFAULT = 0.10
 EXPONENT_SPREAD_CALIBRATED = 0.05
 SAME_CATEGORY_SPREAD = 0.08
 MAX_SPREAD = 0.35
+# [assumption] no trail result: slower than the road time over the km-effort (climbs, descents and ground not trained); the
+# fast end of the range is about that road time, the slow one 38 % above it
+UNTRAINED = 1.15
+LEVEL_SPREAD = 0.20
 # [assumption] cut-off margin of the slow end of the range: comfortable from 15 % of the cut-off (the proposal's
 # finish-goal margin), tight between 0 and 15 %, at risk beyond the cut-off
 COMFORTABLE_MARGIN = 0.15
@@ -107,28 +113,38 @@ def _extrapolated(results: list[dict], effort: float, exponent: dict, today: dat
     return seconds, min(MAX_SPREAD, SAME_CATEGORY_SPREAD + db * nearest)
 
 
+def _from_level(road: dict, effort: float) -> tuple[float, float]:
+    """(time, half-width) from a road time `road` ({"km", "seconds"}), the longest one known up to the km-effort."""
+    ratio = effort / road["km"]
+    return road["seconds"] * ratio ** DEFAULT_EXPONENT * UNTRAINED, min(MAX_SPREAD, LEVEL_SPREAD + EXPONENT_SPREAD_DEFAULT * abs(math.log(ratio)))
+
+
 def estimate(outings: list[dict], km_effort: float | None, today: date, cutoff_h: float | None = None,
-             exponent: float | None = None) -> dict:
+             exponent: float | None = None, road: dict | None = None) -> dict:
     """Estimate of a trail race of `km_effort` from the trail results in `outings` (trail_history format, only those
-    before `today`). `exponent`: imposed Riegel exponent (default: calibrated on the results, else 1.15).
+    before `today`). `exponent`: imposed Riegel exponent (default: calibrated on the results, else 1.15). `road`: road
+    time of the day (app.fitness.race_prediction.flat_time), read only without a trail result.
 
     Returns `available` False without a km-effort; otherwise `kind` "range" (`low_s`, `mid_s`, `high_s`, `method`
-    "category" / "extrapolation", `category`, `exponent`, `results`, `basis`) or "finish" (no trail result: no
-    time, finishing is the goal), with `cutoff` (margin to the cut-off, range only) when `cutoff_h` is given."""
+    "category" / "extrapolation" / "level", `category`, `exponent`, `results`, `basis`) or "finish" (no trail result
+    nor `road`: no time, finishing is the goal), with `cutoff` (margin to the cut-off, range only) when `cutoff_h` is given."""
     if not km_effort:
         return {"available": False, "reason": "The race needs a distance and a D+ for a trail estimate."}
     category = itra_category(km_effort)
     out = {"available": True, "km_effort": km_effort, "category": category}
     past = [o for o in outings if o["date"] < today.isoformat()]
     results, basis = results_of(past)
-    if not results:
+    if not results and not road:
         return {**out, "kind": "finish", "method": "none", "results": 0, "cutoff_h": cutoff_h,
-                "reason": "No trail result in the history: finishing is the goal, no time is estimated."}
+                "reason": "No trail result in the history and no MAS yet: finishing is the goal, no time is estimated."}
     cal = calibrate_exponent(results, today)
     if exponent is not None:
         cal = {"value": exponent, "source": "imposed", "results": len(results)}
     same = [r for r in results if r.get("category") == category]
-    if same:
+    if not results:
+        seconds, spread = _from_level(road, km_effort)
+        method = basis = "level"
+    elif same:
         seconds, spread = _same_category(same, km_effort, today)
         method = "category"
     else:

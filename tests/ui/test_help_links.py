@@ -15,6 +15,9 @@ def test_every_help_link_has_its_passage():
         for line in path.read_text(encoding="utf-8").splitlines():
             if re.search(r"help(On|Link|Open)\(", line) or line.rstrip().endswith('"));'):
                 ids |= set(re.findall(r'"((?:help|pp)-[\w-]+)"\)', line))
+    # passages given to a function that builds a bubble: last value of a line
+    for name in ("note_tips.js", "tuning.js"):
+        ids |= set(re.findall(r'"((?:help|pp)-[\w-]+)"[\])]', (STATIC / name).read_text(encoding="utf-8")))
     assert len(ids) >= 25
     for name in sorted(ids):
         assert HELP.count(f'id="{name}"') == 1, name

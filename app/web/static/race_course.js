@@ -39,7 +39,7 @@ function raceRenderHead() {
   const edit = el("button", "wk-secondary", "Edit the race");
   edit.type = "button";
   edit.addEventListener("click", () => { racePageClose(); eventFormFill(e); });
-  head.replaceChildren(raceIcon(e), title, racePriority(e), el("span", "race-line", `${raceDate(e)} · ${raceWhen(e)}`), edit);
+  head.replaceChildren(raceIcon(e), title, racePriority(e), raceOrigin(e), el("span", "race-line", `${raceDate(e)} · ${raceWhen(e)}`), edit);
   const est = (raceEstimates[e.id] || {}).estimate;
   const fmt = est && est.kind === "trail" ? fmtDuration : fmtClock;
   const tiles = [

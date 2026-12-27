@@ -1,8 +1,7 @@
 """Double peak (2.0.0, V2-5.2, proposal § 4.2): two A races closer than one macrocycle share a specific block: a
 short taper for the first race (week at 65 % of the load level, nothing hard in the 72 h before), the race as a
 session, a recovery week, then load weeks that re-sharpen towards the taper of the second race; closer than the
-spacing minimum the first race is run like a C race; a macrocycle or more apart the first race is not placed
-and the plan of the second one starts after the transition that follows the first race."""
+spacing minimum the first race is run like a C race; a macrocycle or more apart the first race is not placed."""
 
 from datetime import date, timedelta
 
@@ -11,8 +10,6 @@ from invariants import check_double_peak
 from app.plan import service
 from app.plan.generator import build_plan
 from app.plan.season_races import DOUBLE_PEAK_FACTOR
-from app.season.model import SeasonRace
-from app.season.spacing import transition_end
 
 TODAY = date(2026, 11, 30)  # Monday
 WEEKS = 24  # the marathon is 24 weeks away (macrocycle: 20 weeks)
@@ -99,25 +96,19 @@ def test_a_races_closer_than_the_spacing_minimum_are_run_like_a_c_race():
     assert p["weeks"][g]["target_km"] > DOUBLE_PEAK_FACTOR * base["weeks"][g]["target_km"] + 1
 
 
-def test_a_races_a_macrocycle_apart_leave_the_plan_unchanged_and_start_after_the_transition(monkeypatch):
-    """Half A 22 weeks before the marathon A (macrocycle 20 weeks): the build ignores it; the service offers it to
-    no build and starts the marathon plan on the Monday after the transition of the half (1 easy week)."""
+def test_a_races_a_macrocycle_apart_leave_the_plan_unchanged(monkeypatch):
+    """Half A 22 weeks before the marathon A (macrocycle 20 weeks): the build ignores it and the service offers it to
+    no build."""
     assert plan([half(22)]) == plan()
     event = half(22)
     monkeypatch.setattr(service, "list_events", lambda db: [event])
     race = {"event_date": a2_date().isoformat(), "name": "Marathon", "distance_km": 42.195}
     assert service.season_side_races(None, race) == []
-    day1 = date.fromisoformat(event["event_date"])
-    start = service.transition_start(None, race, TODAY)
-    assert start == transition_end(SeasonRace.from_event(event)) and start.weekday() == 0
-    assert start >= day1 + timedelta(weeks=1)
-    assert service.transition_start(None, race, day1 + timedelta(days=1)) is None
 
 
 def test_service_offers_an_a_race_within_the_macrocycle(monkeypatch):
-    """season_side_races passes an earlier A race closer than one macrocycle, and no transition start applies."""
+    """season_side_races passes an earlier A race closer than one macrocycle."""
     event = half(10)
     monkeypatch.setattr(service, "list_events", lambda db: [event])
     race = {"event_date": a2_date().isoformat(), "name": "Marathon", "distance_km": 42.195}
     assert service.season_side_races(None, race) == [event]
-    assert service.transition_start(None, race, TODAY) is None

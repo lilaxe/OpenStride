@@ -6,8 +6,8 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.db.models import CustomWorkout
-from app.fitness import cache, physio_settings
-from app.fitness.level import current_level
+from app.fitness import cache
+from app.fitness.level import current_level, pace_reference
 from app.fitness.records import best_vdot, get_records
 from app.fitness.training_status import estimate_vo2max
 from app.fitness.vdot import mas_kmh
@@ -35,11 +35,7 @@ def _compute_records_vdot() -> dict | None:
 
 
 def reference_vo2(db: Session, override: float | None = None) -> dict:
-    """Reference VO2 for the paces, by order of priority:
-    chosen value > MAS derived from the best race times > current estimated VO2max (28 d).
-    A race time includes running economy, a VO2max (especially Garmin-calibrated) often gives
-    faster paces than what it justifies -> both candidates are
-    returned so that the UI offers the choice."""
+    """An explicit value takes priority over the shared level. Keep the alternatives for the picker."""
     vo2 = estimate_vo2max(db, datetime.now(), 8)
     estimated = vo2.get("current") if vo2.get("available") else None
     records = _records_vdot(db)
@@ -48,16 +44,9 @@ def reference_vo2(db: Session, override: float | None = None) -> dict:
     level = current_level(db)
     if override is not None:
         value, source = round(override, 1), "manual"
-    elif level:
-    # reference level of the app (discounted race time + recent efficiency, × calibration): same
-    # paces as the plan, same MAS as the Analysis tab and the prediction
-        value, source = level["vdot"], "level"
-    elif records:
-    # VO2max calibration from the Analysis tab, as for the plan and the prediction
-        value, source = round(records["value"] * physio_settings.vo2max_factor(db), 1), "records"
-    elif estimated is not None:
-        value, source = estimated, "vo2max"
     else:
+        value, source = pace_reference(db, level, records["value"] if records else None, estimated)
+    if value is None:
         return {**base, "level": None, "value": None, "mas": None, "source": None}
     level_info = {"vdot": level["vdot"], "mas": level["mas"], "calibration_pct": level["calibration_pct"]} if level else None
     return {**base, "level": level_info, "value": value, "mas": round(mas_kmh(value), 1), "source": source}

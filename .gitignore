@@ -19,3 +19,7 @@ venv/
 
 # Archify code analysis reports (local)
 .archify/
+
+# Local review notes can contain athlete data.
+**/review/*.local.md
+/docs/review/finish

@@ -11,6 +11,7 @@ from app.goals import courses, races
 from app.goals.modes import DEFAULT_MODE_KEY, MODES, TrainingMode
 
 MODE_SETTING = "training_mode"
+SAME_DISTANCE = 0.05  # share of the distance under which two races of one day are the same
 
 
 def get_mode(db: Session) -> TrainingMode:
@@ -53,6 +54,7 @@ def event_to_dict(e: RaceEvent, today: date | None = None) -> dict:
         "cutoff_h": e.cutoff_h,
         "status": e.status or "planned",
         "activity_id": e.activity_id,
+        "from_plan": bool(e.from_plan),
     }
 
 
@@ -63,12 +65,12 @@ def list_events(db: Session) -> list[dict]:
     return [{**event_to_dict(e), "has_course": e.id in drawn} for e in rows]
 
 
-def upcoming_events(db: Session, limit: int = 3) -> list[dict]:
+def upcoming_events(db: Session, limit: int | None = 3) -> list[dict]:
     """Upcoming races (today included, cancelled ones left out), from nearest to furthest."""
     rows = (
         db.query(RaceEvent)
         .filter(RaceEvent.event_date >= date.today(), func.coalesce(RaceEvent.status, "planned") == "planned")
-        .order_by(RaceEvent.event_date)
+        .order_by(RaceEvent.event_date, RaceEvent.id)
         .limit(limit)
         .all()
     )
@@ -95,6 +97,20 @@ def add_event(db: Session, name: str, event_date: date, distance_km: float | Non
     return event_to_dict(e)
 
 
+def race_of_plan(db: Session, name: str, event_date: date, distance_km: float | None, kind: str, **attrs) -> tuple[dict, bool]:
+    """Race of a plan entered by hand, in the calendar: the planned race of that day when it is the same one (kind,
+    distance within SAME_DISTANCE), otherwise a new race marked `from_plan`. Returns (race, added)."""
+    def same(e: RaceEvent) -> bool:
+        if (e.status or "planned") != "planned" or event_to_dict(e)["kind"] != kind:
+            return False
+        return not distance_km or not e.distance_km or abs(e.distance_km - distance_km) <= SAME_DISTANCE * distance_km
+
+    held = next((e for e in db.query(RaceEvent).filter(RaceEvent.event_date == event_date).order_by(RaceEvent.id) if same(e)), None)
+    if held:
+        return event_to_dict(held), False
+    return add_event(db, name, event_date, distance_km, None, kind=kind, from_plan=1, **attrs), True
+
+
 def update_event(db: Session, event_id: int, name: str, event_date: date, distance_km: float | None,
                  target: str | None, **attrs) -> dict | None:
     """Replace the fields of a race (None if it does not exist); kind inferred again when not given, D- = D+
@@ -113,7 +129,7 @@ def update_event(db: Session, event_id: int, name: str, event_date: date, distan
 
 
 def _set_attrs(e: RaceEvent, attrs: dict) -> None:
-    for key in ("kind", "priority", "elevation_gain_m", "elevation_loss_m", "target_kind", "target_s", "cutoff_h"):
+    for key in ("kind", "priority", "elevation_gain_m", "elevation_loss_m", "target_kind", "target_s", "cutoff_h", "from_plan"):
         if key in attrs:
             setattr(e, key, attrs[key])
     if e.elevation_gain_m is not None and e.elevation_loss_m is None:

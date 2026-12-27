@@ -262,6 +262,14 @@ def get_saved_plan(plan_id: int, db: DbSession):
     return JSONResponse(payload)
 
 
+@router.put("/saved/{plan_id}/auto-update")
+def auto_update_plan(plan_id: int, enabled: bool, db: DbSession):
+    """Control automatic updates for this plan only. Resuming catches up on the next read."""
+    if not saved.set_auto_update(db, plan_id, enabled):
+        raise HTTPException(404, "plan not found")
+    return {"enabled": enabled}
+
+
 @router.post("/saved/{plan_id}/refresh")
 def refresh_saved_plan(plan_id: int, db: DbSession):
     """Update without preview (new version if the plan changes)."""
@@ -559,7 +567,7 @@ def plan_session_detail(body: SessionDetailBody, db: DbSession):
     return session_detail(db, body.date, body.blocks)
 
 
-QUALITY_CATEGORIES = ["Threshold", "VO2max / MAS", "Speed", "Hills", "Race pace", "Mixed"]
+QUALITY_CATEGORIES = ["Threshold", "VO2max / MAS", "Speed", "Hills", "Race pace", "Mixed", "MAS test"]
 
 
 @router.get("/library")

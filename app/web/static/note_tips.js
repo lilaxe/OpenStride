@@ -3,14 +3,14 @@
 // Anchor = an existing .info-bubble: the text is added as a section of that bubble (no second ⓘ).
 
 const NOTE_TIPS = [
-  // note id, element after which the ⓘ goes, bubble title
-  ["plan-setup-hint", "#plan-setup .plan-setup-head .section-label", "New plan"],
+  // note id, element after which the ⓘ goes, bubble title, passage of the Help
+  ["plan-setup-hint", "#plan-setup .plan-setup-head .section-label", "New plan", "pp-start"],
   ["vo2-sources", "#vo2-title-bubble", "Sources"],
-  ["wk-basis-note", "#wk-basis", "Pace basis in use"],
-  ["records-note", "#records-card .section-label", "Best times"],
+  ["wk-basis-note", "#wk-basis", "Pace basis in use", "help-workouts-basis"],
+  ["records-note", "#records-card .section-label", "Best times", "help-road-records"],
 ];
 
-function noteTipInit([noteId, anchorSel, title]) {
+function noteTipInit([noteId, anchorSel, title, help]) {
   const note = document.getElementById(noteId);
   const anchor = document.querySelector(anchorSel);
   if (!note || !anchor) return;
@@ -31,9 +31,10 @@ function noteTipInit([noteId, anchorSel, title]) {
   }
   const info = el("span", "info note-tip", "ⓘ");
   info.tabIndex = 0;
+  info.dataset.help = help;
   const bubble = el("span", "info-bubble");
   info.appendChild(bubble);
-  if (anchor.matches("h3, .section-label")) anchor.appendChild(info);
+  if (anchor.matches("h2, h3, .section-label")) anchor.appendChild(info);
   else anchor.after(info);
   const sync = () => {
     const text = note.textContent.trim();

@@ -21,6 +21,7 @@ from app.fitness.level import current_level
 from app.fitness.recent_runs_level import share_shift
 from app.fitness.vdot import race_time_s, mas_kmh
 from app.fitness import endurance as en
+from app.goals.races import road_goal_key
 
 DISTANCES = (("5k", "5 km", 5.0), ("10k", "10 km", 10.0), ("half", "Half", 21.0975), ("marathon", "Marathon", 42.195))
 
@@ -35,21 +36,44 @@ def share_today(db: Session, goal: str, today: date | None = None, end: float | 
     today = today or date.today()
     level = current_level(db, today)
     runs = level["fitness"].get("runs") if level else None
-    pred = en.predict(goal, recent_running(db, today)["weekly_km"], training_history(db, today).get("longest_run_30d_km"), end)
+    return _share(goal, runs, recent_running(db, today)["weekly_km"], training_history(db, today).get("longest_run_30d_km"), end)
+
+
+def _share(goal: str, runs: dict | None, weekly_km: float, longest_km: float | None, end: float | None = None) -> dict:
+    pred = en.predict(goal, weekly_km, longest_km, end)
     shift = share_shift(goal, runs["drift_pct"]) if runs else 0.0
     drift = [f"HR drift of the long runs {runs['drift_pct']:.0f} %: {shift * 100:.1f} pt"] if shift else []
     return {**pred, "predicted": round(pred["predicted"] + shift, 3), "shift": shift, "drift": drift}
 
 
-def predict_distance(db: Session, goal: str, km: float, level: dict, today: date) -> dict:
-    """Time of the day over `km` for a level (app.fitness.level): {"low_s", "mid_s", "high_s", "fraction", "share", "mas"}."""
+def _speeds(level: dict) -> tuple[float, float, float]:
     runs, mas = level["fitness"].get("runs"), mas_kmh(level["vdot"])
     fast, slow = (mas * runs["mas_high"] / runs["mas"], mas * runs["mas_low"] / runs["mas"]) if runs else (mas, mas)
-    share = share_today(db, goal, today)
+    return fast, mas, slow
+
+
+def _times(km: float, speeds: tuple[float, float, float], runs: dict | None, share: dict) -> dict:
+    fast, mas, slow = speeds
     fraction = share["predicted"]
     return {"low_s": _time_s(km, fast, fraction if runs else share["max"]), "mid_s": _time_s(km, mas, fraction),
             "high_s": _time_s(km, slow, fraction if runs else share["min"]),
             "fraction": fraction, "share": share, "mas": mas}
+
+
+def predict_distance(db: Session, goal: str, km: float, level: dict, today: date) -> dict:
+    """Time of the day over `km` for a level (app.fitness.level)."""
+    runs = level["fitness"].get("runs")
+    share = _share(goal, runs, recent_running(db, today)["weekly_km"], training_history(db, today).get("longest_run_30d_km"))
+    return _times(km, _speeds(level), runs, share)
+
+
+def flat_time(db: Session, km: float, level: dict | None, today: date) -> dict | None:
+    """Road time of the day over `km`, up to the marathon: {"km", "seconds"}; None without a level. Used for a trail race
+    (km-effort) of a runner without a trail result."""
+    if not level or not km:
+        return None
+    km = min(km, DISTANCES[-1][2])
+    return {"km": km, "seconds": predict_distance(db, road_goal_key(km), km, level, today)["mid_s"]}
 
 
 def predict_races(db: Session, today: date | None = None) -> dict:
@@ -60,14 +84,14 @@ def predict_races(db: Session, today: date | None = None) -> dict:
     if not level:
         return {"available": False}
     fitness, raw_vdot, vdot, runs = level["fitness"], level["raw_vdot"], level["vdot"], level["fitness"].get("runs")
-    mas = mas_kmh(vdot)
-    fast, slow = (mas * runs["mas_high"] / runs["mas"], mas * runs["mas_low"] / runs["mas"]) if runs else (mas, mas)
+    fast, mas, slow = _speeds(level)
     weekly_km = recent_running(db, today)["weekly_km"]  # last 4 full weeks, like the plan
     longest_km = training_history(db, today).get("longest_run_30d_km")  # as in the plan
     races = []
     for key, label, km in DISTANCES:
-        times = predict_distance(db, key, km, level, today)
-        pred, shift, fraction = times["share"], times["share"]["shift"], times["fraction"]
+        pred = _share(key, runs, weekly_km, longest_km)
+        times = _times(km, (fast, mas, slow), runs, pred)
+        shift, fraction = pred["shift"], pred["predicted"]
         limited = fraction < pred["end"]
         races.append({
             "key": key, "label": label, "distance_km": km,
@@ -89,6 +113,7 @@ def predict_races(db: Session, today: date | None = None) -> dict:
         "method": fitness.get("method"),
         "reference": fitness.get("race_label"),
         "runs": runs,
+        "mas_test": fitness.get("mas_test"),
         "weekly_km": weekly_km,
         "longest_km": longest_km,
         "races": races,

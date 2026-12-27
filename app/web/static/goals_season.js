@@ -96,7 +96,7 @@ function seasonDraw() {
     mark.style.left = `${at}%`;
     mark.prepend(raceIcon(r)); // performance.js: runner on a flat line or on a ridge
     const kind = r.kind === "trail" && r.km_effort ? `trail, ${Math.round(r.km_effort)} km-effort` : r.kind || "road";
-    mark.title = `${r.name} · ${fmtDate(day)} · ${kind}\n${priority}: ${SEASON_RULES[priority]}`;
+    mark.title = `${r.name} · ${fmtDate(day)} · ${kind}${r.from_plan ? " · from plan" : ""}\n${priority}: ${SEASON_RULES[priority]}`;
     track.appendChild(mark);
   });
 }

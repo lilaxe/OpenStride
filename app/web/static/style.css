@@ -30,6 +30,7 @@
   --card-bg: var(--glass);
   --card-border: var(--glass-border);
   --accent-soft: rgba(var(--accent-rgb), 0.16);
+  --accent-text: color-mix(in srgb, var(--accent) 78%, var(--text)); /* text on a tinted selection */
   --pill: var(--accent); /* main button / active element: electric green pill */
   --pill-hover: var(--accent-hover);
   --on-pill: var(--on-accent);
@@ -53,6 +54,19 @@
   --ctl-line: 16px;
   --radius: 20px;
   --radius-sm: 14px;
+  /* one distance between neighbouring cards on every tab, one inset in them; tighter in a small window (below) */
+  --card-gap: 16px;
+  --card-y: 16px;
+  --card-x: 18px;
+}
+
+/* small window (the default one is about 1084 x 761 px): height is short, the content comes first */
+@media (max-width: 1250px), (max-height: 800px) {
+  :root {
+    --card-gap: 12px;
+    --card-y: 12px;
+    --card-x: 14px;
+  }
 }
 
 /* fixed-width figures where numbers line up or change in place (values, tables, fields); not on the
@@ -205,36 +219,22 @@ button.dp-link:disabled {
   display: none !important;
 }
 
+/* Light and paper grain travel with the page. The drawing moves separately below. */
 body {
+  position: relative;
   font-size: var(--fs-base);
   margin: 0;
   min-height: 100vh;
   box-sizing: border-box;
   color: var(--text);
   background-color: var(--bg);
+  background-image:
+    radial-gradient(1000px 700px at 12% -12vh, var(--bg-glow-1), transparent 70%),
+    radial-gradient(900px 700px at 100% 40vh, var(--bg-glow-2), transparent 70%);
   -webkit-font-smoothing: antialiased;
 }
 
-/* Fixed green halos behind the smoked glass surfaces. A fixed layer of its own (not
-   `background-attachment: fixed` on the body, which repaints at every scroll step and drops frames on long
-   pages under the blurred cards). On `html`: below the topographic layer of body::before. */
-html::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    radial-gradient(1000px 700px at 12% -12%, var(--bg-glow-1), transparent 70%),
-    radial-gradient(900px 700px at 100% 40%, var(--bg-glow-2), transparent 70%);
-}
-
-/* grain of the paper (::before), then the drawing chosen in the theme menu (::after; BACKGROUNDS in colors.js): a mask
-   filled with the ink of the theme. Both scroll with the page: layers over the full document height */
-body {
-  position: relative;
-}
-
+/* Paper grain, then the background mask selected in the palette menu (colors.js). */
 body::before,
 body::after {
   content: "";
@@ -255,6 +255,24 @@ body::after {
   mask-position: top center;
   mask-size: var(--pattern-size);
   mask-repeat: var(--pattern-repeat);
+}
+
+/* One viewport plus half the scroll distance. Moving the layer down by that half
+   offsets half the page motion and keeps the last row covered without extending the page. */
+@keyframes pattern-scroll {
+  from { transform: translateY(0); }
+  to { transform: translateY(calc(100% - 100vh)); }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll(root block)) {
+    body::after {
+      bottom: auto;
+      height: calc(50% + 50vh);
+      animation: pattern-scroll linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
 }
 
 :root[data-background="none"] body::after {
@@ -318,7 +336,8 @@ button:active {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -463,7 +482,7 @@ option {
 
   option:checked {
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   option::checkmark {
@@ -793,7 +812,7 @@ input[type="range"]::-moz-range-thumb {
 .coach-split {
   display: grid;
   grid-template-columns: 1.4fr 1fr;
-  gap: 16px;
+  gap: var(--card-gap);
   align-items: start;
 }
 
@@ -813,7 +832,7 @@ input[type="range"]::-moz-range-thumb {
 .coach-right {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--card-gap);
   min-height: 0;
 }
 
@@ -989,7 +1008,7 @@ input[type="range"]::-moz-range-thumb {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  z-index: 20;
+  z-index: 45; /* above the round buttons of the page (40) */
   width: 270px;
   padding: 8px 10px;
   border-radius: 8px;
@@ -1071,9 +1090,10 @@ input[type="range"]::-moz-range-thumb {
 
 /* Left column of the Analysis tab: the analysis and the chat scroll in ONE window that
    takes the full height left by the right column (flex-basis 0: its content never
-   makes the page grow), the input form stays stuck below. */
+   makes the page grow), the input form stays stuck below. The row fills a tall window, up to a readable curve. */
 .coach-split-top {
   align-items: stretch;
+  min-height: min(100vh - 170px, 760px);
 }
 
 .coach-left {
@@ -1086,6 +1106,11 @@ input[type="range"]::-moz-range-thumb {
 @media (min-width: 761px) {
   .coach-left .coach-window {
     min-height: 120px;
+  }
+
+  /* no analysis yet: its button is never cut */
+  .coach-left .coach-window:has(.empty-state) {
+    min-height: 190px;
   }
 }
 
@@ -1102,7 +1127,7 @@ input[type="range"]::-moz-range-thumb {
   line-height: 1.5;
 }
 
-/* Chat pre-prompt: read-only ⓘ bubble, wide, internal scrolling */
+/* Chat instructions: read-only ⓘ bubble, wide, internal scrolling */
 .coach-prompt {
   margin: 8px 0 0;
   font-size: var(--fs-sm);
@@ -1184,9 +1209,9 @@ input[type="range"]::-moz-range-thumb {
 .performance-split {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--card-gap);
   align-items: stretch;
-  margin-bottom: 20px;
+  margin-bottom: var(--card-gap);
 }
 
 .performance-split > .card {
@@ -1202,9 +1227,9 @@ input[type="range"]::-moz-range-thumb {
 .races-layout {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--card-gap);
   align-items: stretch;
-  margin-bottom: 16px;
+  margin-bottom: var(--card-gap);
 }
 
 .races-layout .card {
@@ -1214,11 +1239,11 @@ input[type="range"]::-moz-range-thumb {
 .races-main {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--card-gap);
   min-width: 0;
 }
 
-/* Race definition takes the height of the left column (Calendar + trips) and scrolls inside */
+/* The card of the races takes the height of the left column (Calendar + trips) and scrolls inside */
 .races-side {
   position: relative;
   min-width: 0;
@@ -1318,7 +1343,6 @@ input[type="range"]::-moz-range-thumb {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 12px;
 }
 
 .cal-header .section-label {
@@ -1384,11 +1408,13 @@ input[type="range"]::-moz-range-thumb {
 .cal-hike { background: var(--sport-hike); }
 /* activity chips of the month view: tint of the sport + its colour on the left edge, text in ink (readable
    whatever the lightness of the sport colour in the chosen palette) */
-.cal-chip.cal-run { background: color-mix(in srgb, var(--sport-run) 24%, transparent); box-shadow: inset 3px 0 0 var(--sport-run); padding-left: 6px; }
-.cal-chip.cal-ride { background: color-mix(in srgb, var(--sport-ride) 24%, transparent); box-shadow: inset 3px 0 0 var(--sport-ride); padding-left: 6px; }
-.cal-chip.cal-hike { background: color-mix(in srgb, var(--sport-hike) 24%, transparent); box-shadow: inset 3px 0 0 var(--sport-hike); padding-left: 6px; }
+.cal-chip.cal-run { background: color-mix(in srgb, var(--sport-run) 24%, transparent); box-shadow: inset 3px 0 0 var(--sport-run); padding: 0 0 0 5px; }
+.cal-chip.cal-ride { background: color-mix(in srgb, var(--sport-ride) 24%, transparent); box-shadow: inset 3px 0 0 var(--sport-ride); padding: 0 0 0 5px; }
+.cal-chip.cal-hike { background: color-mix(in srgb, var(--sport-hike) 24%, transparent); box-shadow: inset 3px 0 0 var(--sport-hike); padding: 0 0 0 5px; }
 /* race: outlined in ink, as the race days of the year view */
 .cal-event { background: transparent; color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--text); }
+/* mountain trip: dashed, planned as a race but not one */
+.cal-trip { color: var(--text); outline: 1.5px dashed var(--text-muted); outline-offset: -1.5px; }
 .cal-event-off { color: var(--text-muted); text-decoration: line-through; box-shadow: inset 0 0 0 1px var(--row-border); }
 
 /* narrow month cell (window < 1300 px, sidebar shown): distance without its unit, never "18 …" */
@@ -1433,7 +1459,7 @@ input[type="range"]::-moz-range-thumb {
 
 .cal-zoom button.active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* year view: mini-months */
@@ -1522,6 +1548,11 @@ button.cal-mini-head:hover {
 
 .cal-year-hint {
   color: var(--text-faint);
+}
+
+.cal-mini-day.has-trip {
+  outline: 1.5px dashed var(--text);
+  outline-offset: -1.5px;
 }
 
 .cal-mini-day.has-event {
@@ -1872,6 +1903,40 @@ button.race-name:hover {
   grid-area: warn;
 }
 
+/* plan to update after a race change: one line, detail on a click */
+.event-warnings {
+  display: grid;
+  gap: 6px;
+}
+
+.race-move {
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  cursor: default;
+}
+
+.race-move > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.race-move.warn > summary,
+.race-move-warning {
+  color: var(--amber-text);
+}
+
+.race-move-body {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 6px 0 2px 16px;
+}
+
+.race-move-body p {
+  margin: 0;
+}
+
 .event-empty {
   color: var(--text-faint);
   font-size: var(--fs-md);
@@ -1887,6 +1952,7 @@ button.race-name:hover {
 
 .event-form .f-wide,
 .event-course-note,
+.event-move-note,
 .event-actions { grid-column: 1 / -1; }
 .event-form .f-two { grid-column: span 2; }
 
@@ -2127,13 +2193,29 @@ button.race-name:hover {
   min-width: 0;
 }
 
-/* 5 figures at their natural width, equal gaps between them; wrap when the tile is narrow */
+/* 5 figures at their natural width, equal gaps between them; on two rows of the same columns when the tile is narrow */
+.status-tile-vo2 {
+  container-type: inline-size;
+}
+
 .vo2-row-figs {
-  display: flex;
-  flex-wrap: wrap;
+  grid-template-columns: repeat(5, max-content);
   justify-content: space-between;
   align-items: flex-start;
-  gap: 8px 12px;
+  gap: 8px;
+}
+
+@container (max-width: 500px) {
+  .vo2-row-figs {
+    grid-template-columns: repeat(3, max-content);
+  }
+}
+
+/* narrower still: the unit under its figure, or Calibration leaves the tile */
+@container (max-width: 380px) {
+  .vo2-row-figs .vo2-fig small {
+    display: block;
+  }
 }
 
 .vo2-pair {
@@ -2155,6 +2237,22 @@ button.race-name:hover {
 
 .vo2-side:not(:has(> :not(:empty):not([hidden]))) {
   display: none;
+}
+
+/* resting HR: two lines of text, the button on their right, centred */
+#vo2-hr-source:not(:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vo2-hr-text > span {
+  display: block;
+}
+
+#vo2-hr-source button {
+  flex: none;
 }
 
 .vo2-sources:empty {
@@ -2295,10 +2393,16 @@ button.race-name:hover {
 }
 
 /* narrow fields (3 digits) and well separated: the width includes padding and border */
+/* room for "187 (auto)" */
+#profile-hrmax,
+#profile-hrrest {
+  width: 82px;
+}
+
 .physio-grid {
   display: grid;
-  grid-template-columns: repeat(5, 58px);
-  gap: 6px 14px;
+  grid-template-columns: repeat(2, minmax(84px, 1.5fr)) repeat(4, minmax(48px, 1fr));
+  gap: 6px 8px;
 }
 
 .physio-grid label {
@@ -2926,8 +3030,8 @@ button.wk-danger:hover {
 
 /* grid of chart cards: the page background shows between them, as between the other cards */
 .health-grid.health-cards {
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: var(--card-gap);
+  margin-bottom: var(--card-gap);
 }
 
 .health-cards > .card {
@@ -3228,8 +3332,13 @@ button.wk-danger:hover {
 }
 
 .plan-chart-box {
-  height: 220px;
+  height: clamp(160px, 22vh, 260px);
   margin-top: 10px;
+}
+
+/* tab redrawn in the new theme (tabs.js tabRepaint): the charts of the previous one are not shown */
+.tab-panel.is-repainting {
+  visibility: hidden;
 }
 
 .plan-weeks {
@@ -3259,6 +3368,16 @@ button.wk-danger:hover {
   font-size: var(--fs-base);
 }
 
+/* selected with the keyboard: the outline follows the frame of the week, not a second frame inside it */
+.plan-week-summary:focus-visible {
+  outline: none;
+}
+
+.plan-week:has(> .plan-week-summary:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .plan-week-summary::-webkit-details-marker {
   display: none;
 }
@@ -3266,6 +3385,21 @@ button.wk-danger:hover {
 .plan-week-summary .wk-total {
   margin-left: auto;
 }
+
+/* time, distance, D+: the same columns from one week to the next */
+.plan-week-total {
+  display: flex;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-week-total > span {
+  text-align: right;
+}
+
+.plan-week-km { min-width: 11em; }
+.plan-week-time { min-width: 5em; }
+.plan-week-dplus { min-width: 13em; }
 
 .plan-week-phase {
   font-size: var(--fs-sm);
@@ -3296,13 +3430,17 @@ button.wk-danger:hover {
   background: var(--card-bg);
 }
 
+/* past day: no tint behind it, texts in the secondary colour (an opacity made them hard to read) */
 .plan-day-past {
-  opacity: 0.6;
+  background: none;
+}
+
+.plan-day-past :is(.plan-day-head, .plan-rest, .plan-session-title, .plan-session-detail, .wk-total) {
+  color: var(--text-muted);
 }
 
 .plan-day-today {
   border-color: var(--accent);
-  opacity: 1;
 }
 
 .plan-day-head {
@@ -3905,6 +4043,7 @@ button.plan-btn-active {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap; /* edit mode, narrow day: the buttons under the date */
   gap: 4px;
 }
 
@@ -4528,7 +4667,7 @@ button.plan-btn-attention::before {
 }
 
 /* narrow card: the figures without their bars */
-@container (max-width: 480px) {
+@container (max-width: 530px) {
   .plan-cmp .plan-cmp-bars { display: none; }
   .plan-diff th,
   .plan-diff td { padding-inline: 6px; }
@@ -4780,9 +4919,17 @@ button.plan-wp-del:hover {
   font-size: var(--fs-sm);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1250px) {
   .plan-overview {
     flex-direction: column;
+  }
+
+  .plan-overview .plan-intensity {
+    flex: none;
+  }
+
+  .plan-overview .plan-intensity-legend {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   }
 }
 
@@ -4877,16 +5024,16 @@ button.plan-wp-del:hover {
   position: relative;
 }
 
-/* the label of a card with a "×" leaves room for it (narrow day columns) */
-.plan-session:has(.plan-extra-del) .plan-session-kind {
-  padding-right: 20px;
+/* the type line of a tile with a bin leaves room for it, chips included */
+.plan-session:has(.plan-extra-del) .plan-session-kind-row {
+  padding-right: 26px;
 }
 
 button.plan-extra-del {
   position: absolute;
   top: 0;
   right: 0;
-  padding: 0 5px;
+  padding: 0 3px;
   border-radius: 2px; /* concentric with the tile */
   font-size: var(--fs-sm);
   line-height: 1.3;
@@ -4989,13 +5136,9 @@ button.plan-extra-del {
   background: rgba(var(--ink-rgb), 0.03);
 }
 
-.plan-session-missed .plan-session-head strong,
-.plan-session-missed .wk-total {
-  color: var(--text-faint);
-}
-
+.plan-session-missed .plan-session-head :is(strong, span),
 .plan-status-missed {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .plan-session-done {
@@ -5593,7 +5736,7 @@ button.plan-extra-del {
   white-space: nowrap;
 }
 
-@media (max-width: 700px) {
+@media (max-width: 1150px) {
   .info-table td:first-child { white-space: normal; }
 }
 
@@ -5653,8 +5796,8 @@ button.plan-pain.plan-pain-on {
 .plan-manage-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px 16px;
-  margin-bottom: 16px;
+  gap: var(--card-gap);
+  margin-bottom: var(--card-gap);
 }
 
 .plan-manage-row:has(> #plan-adjust-box[hidden]) {
@@ -5731,8 +5874,41 @@ button.plan-pain.plan-pain-on {
   min-width: 220px;
 }
 
+/* the actions fill the row: the two deletions are apart, at its end */
 .plan-saved-actions {
-  flex: none;
+  flex: 1 0 auto;
+}
+
+#plan-delete-btn {
+  margin-left: auto;
+}
+
+/* workout of the day, above everything else of a saved plan */
+.plan-today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-bottom: 10px;
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+
+.plan-today[hidden] {
+  display: none;
+}
+
+.plan-today[role="button"] {
+  cursor: pointer;
+}
+
+.plan-today strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.plan-today[role="button"]:hover strong {
+  text-decoration: underline;
 }
 
 .plan-saved-actions button {
@@ -5746,6 +5922,12 @@ button.plan-pain.plan-pain-on {
   max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
+}
+
+@media (max-width: 1250px) {
+  #plan-saved {
+    width: 298px; /* the four actions stay on its row */
+  }
 }
 
 /* a name longer than the selector fades out instead of being cut ("…") */
@@ -5828,7 +6010,7 @@ button.plan-pain.plan-pain-on {
 .plan-adjust-rpe.rpe-easy { color: var(--green-text); }
 .plan-adjust-rpe.rpe-moderate { color: var(--text); }
 .plan-adjust-rpe.rpe-hard { color: var(--amber-text); }
-.plan-adjust-rpe.rpe-max { color: var(--red); }
+.plan-adjust-rpe.rpe-max { color: var(--red-text); }
 
 .plan-adjust-row {
   display: flex;
@@ -6088,8 +6270,8 @@ button.plan-adjust-btn.active strong {
 
 /* Density: less empty space in cards, tiles and choice buttons */
 .card {
-  padding: 16px 18px;
-  margin-bottom: 16px;
+  padding: var(--card-y) var(--card-x);
+  margin-bottom: var(--card-gap);
 }
 
 .section-label {
@@ -6097,7 +6279,7 @@ button.plan-adjust-btn.active strong {
 }
 
 .card > .section-label:first-child,
-.card > h3:first-child {
+.card > h2:first-child {
   margin-top: 0;
 }
 
@@ -6107,7 +6289,7 @@ button.plan-adjust-btn.active strong {
 
 .plan-overview .plan-summary .stat-card {
   padding: 8px 10px;
-  align-content: center;
+  align-content: start;
 }
 
 .plan-overview .plan-summary .stat-value {
@@ -6162,6 +6344,7 @@ button.coach-ai-retry {
    (one line per row when it fits) up to a wide cap, rather than a fixed narrow column that wraps every row;
    tooltip.js narrows it to the room left beside the ⓘ when the window is small. */
 .info-bubble {
+  overflow-y: auto; /* height limited to the room beside the ⓘ (tooltip.js) */
   box-sizing: border-box;  /* the max-width caps (and tooltip.js's room) include padding and border */
   width: max-content;
   max-width: min(520px, calc(100vw - 24px));
@@ -6245,11 +6428,6 @@ button.coach-ai-retry {
   border-top: 1px solid var(--glass-border);
 }
 
-.info-flip .info-bubble {
-  left: auto;
-  right: 0;
-}
-
 .info-bubble .ib-sec {
   break-after: avoid;
 }
@@ -6266,8 +6444,6 @@ button.coach-ai-retry {
 
 .info.ib-pinned .info-bubble {
   display: block;
-  max-height: calc(100vh - 24px);
-  overflow-y: auto;
   border-color: rgba(var(--accent-rgb), 0.45);
 }
 
@@ -6309,7 +6485,7 @@ a.help-go:hover {
   margin-top: 6px;
 }
 
-:is(h3, h4) > a.help-go {
+:is(h2, h3, h4) > a.help-go {
   margin-left: 6px;
 }
 
@@ -6333,10 +6509,16 @@ a.help-go:hover {
   display: none;
 }
 
-/* no room below: the bubble opens above the ⓘ (tooltip.js) */
-.info-up .info-bubble {
-  top: auto;
-  bottom: calc(100% + 6px);
+/* closed by Escape while the mouse or the focus stays on the ⓘ */
+.info.ib-closed .info-bubble {
+  display: none;
+}
+
+/* the way from the ⓘ to its bubble, above or below: still hovered, so that its links can be reached */
+.info:is(:hover, :focus-within)::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
 }
 
 .app-tip {
@@ -6386,13 +6568,20 @@ a.help-go:hover {
   white-space: nowrap;
 }
 
-/* AI coach: goal, model and Bike on one line; wraps when the tile is narrow */
+/* AI coach: goal, model and Bike on one line; wraps when the tile is narrow, a label with its list */
 .coach-mode-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 6px 12px;
   white-space: nowrap;
+}
+
+.coach-mode-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .coach-mode-bar select {
@@ -6403,6 +6592,11 @@ a.help-go:hover {
 /* Goals: today's prediction (dashboard.js, loadRacePrediction) */
 .race-prediction {
   margin: 0 0 16px;
+}
+
+/* larger text spacing or zoom: the table scrolls in its card */
+.race-prediction-scroll {
+  overflow-x: auto;
 }
 
 .race-prediction-table {
@@ -6708,14 +6902,14 @@ a.help-go:hover {
 
 .coach-left > .race-prediction {
   flex: none;
-  margin: 0 0 12px;
+  margin: 0 0 var(--card-gap);
 }
 
 /* Analysis: no enclosing card, each tile is a glass card on the page background (as in the Overview) */
 #tab-coach .status-tile {
   background: linear-gradient(160deg, var(--glass-strong), var(--glass) 40%);
   border-radius: var(--radius);
-  padding: 14px 18px;
+  padding: var(--card-y) var(--card-x);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   box-shadow:
@@ -6729,18 +6923,18 @@ a.help-go:hover {
 .health-page > .dashboard-header {
   justify-content: flex-start;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: var(--card-gap);
 }
 
 /* AI coach tile: settings, answer and chat, input; separated by lines, no nested box */
 .coach-tile {
   flex: 1 1 0;
-  min-height: auto; /* never smaller than its content: the input and the pre-prompt stay inside */
+  min-height: auto; /* never smaller than its content: the input and the chat instructions stay inside */
 }
 
 .coach-tile .coach-window {
-  margin: 10px -18px 0;
-  padding: 12px 18px;
+  margin: 10px calc(-1 * var(--card-x)) 0;
+  padding: 12px var(--card-x);
   border: 0;
   border-top: 1px solid var(--row-border);
   border-bottom: 1px solid var(--row-border);
@@ -7590,7 +7784,7 @@ a.pp-jump {
 .tn-reset { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-size: var(--fs-xs); line-height: 1; cursor: pointer; }
 /* hidden reset keeps its place: the value field does not move when it appears */
 .tn-reset[hidden] { display: inline-block !important; visibility: hidden; } /* beats the global [hidden] rule */
-.tn-param tr.tn-changed .tn-value input { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.tn-param tr.tn-changed .tn-value input { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
 .tn-param tr.tn-outside .tn-value input { border-color: var(--data-amber); color: color-mix(in srgb, var(--data-amber) var(--data-text-mix), var(--text)); }
 .tn-gauge { min-width: 90px; }
 .tn-track { position: relative; height: 8px; border-radius: 4px; background: var(--input-border); margin: 12px 4px 3px; overflow: visible; }
@@ -7900,15 +8094,15 @@ button.plan-explain-help {
 
 /* Tuning: toolbar on the page background, one card per category of parameters */
 .tn-page > .tn-toolbar {
-  margin: 0 0 16px;
+  margin: 0 0 var(--card-gap);
 }
 
 #tn-groups > .tn-group {
-  margin-bottom: 16px;
+  margin-bottom: var(--card-gap);
 }
 
 .tn-group > .tn-title,
-.terrain-head > .tn-title {
+.terrain-head > :is(.tn-title, .section-label) {
   margin-top: 0;
 }
 
@@ -8113,9 +8307,10 @@ button.plan-explain-help {
   min-height: 54px;
 }
 
-/* "3D anatomy module" at the top right of the body-chart card */
+/* "3D anatomy" at the top right of the body-chart card */
 .st-muscles-head > .section-label {
   margin: 0;
+  white-space: nowrap; /* its ⓘ stays beside it */
 }
 
 .st-muscles-head {
@@ -8259,7 +8454,8 @@ button.plan-explain-help {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: normal; /* never cut mid-word */
 }
 
 .plan-session-title {
@@ -8271,7 +8467,7 @@ button.plan-explain-help {
   font-weight: 600;
 }
 
-/* statuses on the type line (missed, done?, adapted chip): never an extra line */
+/* statuses on the type line (missed, adapted chip): never an extra line */
 .plan-session-kind-row {
   flex-wrap: nowrap;
 }
@@ -8282,22 +8478,42 @@ button.plan-explain-help {
   white-space: nowrap;
 }
 
-.plan-session-kind-row .plan-status,
-.plan-session-kind-row .plan-strength-done {
+.plan-session-kind-row .plan-status {
   margin: 0 0 0 auto;
   flex: none;
   white-space: nowrap;
   font-size: var(--fs-xs);
 }
 
-/* narrow tile: the tick box without its word (on hover), then the type in plain letters without icon, and the texts on
-   two lines instead of cut after a few letters */
+/* tick box of a strength workout: at the end of the duration line, away from the bin of the type line */
+.plan-session-head > .plan-strength-done {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* narrow tile: the tick box without its word (on hover) and the note of a tagged activity on its own line,
+   then the type in plain letters without icon */
 .plan-session-head {
   container-type: inline-size;
 }
 
-@container (max-width: 160px) {
-  .plan-strength-word {
+@container (max-width: 140px) {
+  .plan-strength-done input:checked + .plan-strength-word {
+    display: none;
+  }
+
+  .plan-session-head > span.plan-strength-done {
+    position: static;
+    align-self: flex-end;
+  }
+}
+
+@container (max-width: 120px) {
+  .plan-strength-word,
+  .plan-session:has(.plan-extra-del) .plan-session-kind .text-ico {
     display: none;
   }
 }
@@ -8307,12 +8523,20 @@ button.plan-explain-help {
     display: none;
   }
 
+  .plan-session:has(.plan-extra-del) .plan-session-kind-row {
+    padding-right: 21px;
+  }
+
+  .plan-session-head > button.plan-extra-del {
+    padding: 0 1px;
+  }
+
   .plan-session-kind-row .plan-session-kind {
     text-transform: none;
     letter-spacing: normal;
   }
 
-  .plan-session-kind-row:has(.plan-status, .plan-strength-done) {
+  .plan-session-kind-row:has(.plan-status) {
     flex-wrap: wrap;
   }
 
@@ -8320,8 +8544,6 @@ button.plan-explain-help {
   .plan-session-head strong.plan-session-detail,
   .plan-session-head .wk-total {
     font-size: var(--fs-xs);
-    white-space: normal;
-    overflow-wrap: normal; /* never cut mid-word */
   }
 }
 
@@ -8343,6 +8565,23 @@ button.plan-explain-help {
     overflow: hidden;
     overflow-wrap: normal;
     text-overflow: ellipsis;
+  }
+}
+
+/* narrowest window: seven columns up to the edge of the week, so that "20 × 200 m" stays whole */
+@media (min-width: 901px) and (max-width: 1060px) {
+  .plan-day .plan-session {
+    padding-left: 4px;
+    padding-right: 2px;
+  }
+
+  .plan-days {
+    gap: 4px;
+    margin-inline: -9px;
+  }
+
+  .plan-day:has(.plan-session, .plan-done) {
+    padding-inline: 1px;
   }
 }
 
@@ -8368,7 +8607,7 @@ button.plan-explain-help {
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: normal; /* never cut mid-word */
 }
 
 /* review of the run (done vs planned): its main figure; the analysis is in the workout detail */
@@ -8551,10 +8790,9 @@ button.plan-explain-help {
   margin-top: 4px;
 }
 
-/* missed workout: greyed out */
+/* missed workout: without colour, dashed, title struck through */
 .plan-session.plan-session-missed {
   filter: grayscale(1);
-  opacity: 0.55;
 }
 
 .plan-session-missed .plan-session-title {
@@ -8979,7 +9217,7 @@ dialog.plan-session-dialog.psd-review {
 
 /* ===== Terrain (Tuning) and mountain trips (Calendar) ===== */
 .terrain-card {
-  margin-top: 16px;
+  margin-top: var(--card-gap);
 }
 
 #trips-card {
@@ -9272,7 +9510,7 @@ dialog.plan-session-dialog.psd-review {
 
 /* ===== Plan › Interruption (2.0.0, V2-5.5) ===== */
 .plan-interruption {
-  margin: 16px 0;
+  margin: var(--card-gap) 0;
 }
 
 .plan-interruption-head {
@@ -9406,6 +9644,39 @@ dialog.plan-session-dialog.psd-review {
   height: 26px;
   min-width: 0;
   font-size: var(--fs-sm);
+}
+
+/* MAS test of a run: box, then test, MAS and Save on one line, what was read below */
+.ad-mas-test,
+.ad-mas-form,
+.ad-mas-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.ad-mas-test {
+  margin: 8px 0 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.ad-mas-form:empty {
+  display: none;
+}
+
+.ad-mas-form :is(select, input, button) {
+  box-sizing: border-box;
+  height: 30px;
+}
+
+.ad-mas-field input {
+  width: 64px;
+}
+
+.ad-mas-test > .status-meta {
+  flex-basis: 100%;
 }
 
 #activities-table .act-row {
@@ -9698,6 +9969,16 @@ dialog.plan-session-dialog.psd-review {
   color: var(--text);
 }
 
+/* half-width card: the headings stay in their column */
+.help-card:not(.help-card-full) .pp-compare :is(tr > :first-child) {
+  width: 66px;
+}
+
+.help-card:not(.help-card-full) .pp-compare :is(tr > :not(:first-child)) {
+  padding-inline: 8px;
+  font-size: var(--fs-base);
+}
+
 /* one rounded block per group, a thin rule between its rows */
 .pp-compare .pp-compare-group + tr td,
 .pp-compare thead + tbody:last-child tr:first-child td {
@@ -9969,7 +10250,7 @@ button.help-search-hit:focus-visible {
 
 /* Strength: D+ converter */
 .st-climb {
-  margin-top: 16px;
+  margin-top: var(--card-gap);
 }
 
 .st-climb-form {
@@ -10050,9 +10331,12 @@ button.st-open:hover {
   color: var(--accent);
 }
 
+.st-climb-table td input {
+  margin-right: 10px;
+}
+
 .st-climb-got {
   display: inline-block;
-  margin-left: 10px;
   color: var(--text-muted);
 }
 
@@ -10111,14 +10395,7 @@ button.st-open:hover {
 }
 
 /* warning of a plan that lacks D+: arrow at its top right, which reduces it to one line */
-#plan-coverage.is-short {
-  position: relative;
-}
-
 button.plan-dplus-fold {
-  position: absolute;
-  top: 8px;
-  right: 12px;
   display: grid;
   place-items: center;
   width: 28px;
@@ -10126,32 +10403,14 @@ button.plan-dplus-fold {
   padding: 0;
 }
 
-.plan-dplus-fold .text-ico {
+.plan-dplus-fold[aria-expanded="true"] .text-ico {
   transform: rotate(180deg);
-}
-
-.is-folded .plan-dplus-fold .text-ico {
-  transform: none;
-}
-
-#plan-coverage.is-folded {
-  padding-top: 11px;
-  padding-bottom: 11px;
-}
-
-.plan-dplus-line {
-  margin: 0;
-  padding-right: 40px;
-}
-
-.plan-dplus-line strong {
-  color: var(--text);
 }
 
 /* D+ of a trail week: runs, strength, missing (plan.js planDplusSplit) */
 .plan-dplus-split {
   display: grid;
-  grid-template-columns: 56px minmax(80px, 1fr) repeat(3, auto); /* planned and done: the same columns */
+  grid-template-columns: minmax(56px, max-content) minmax(80px, 1fr) repeat(3, auto); /* planned and done: the same columns */
   align-items: baseline;
   gap: 4px 12px;
   margin: 8px 0 0;
@@ -10285,23 +10544,78 @@ button.plan-dplus-fold {
 }
 
 /* D+ of a trail plan: verdict, three loads, what is left to do */
-.plan-dplus {
+#plan-coverage,
+#plan-advice {
   margin: 14px 0;
   padding: 14px 16px;
   border: 1px solid var(--card-border);
   border-radius: 10px;
 }
 
-.plan-dplus[hidden] {
+#plan-coverage[hidden],
+#plan-advice[hidden] {
   display: none;
 }
 
-.plan-dplus.is-short {
+#plan-advice .advice-row {
+  padding: 10px 0;
+}
+
+/* detail of the D+ warning: under its text, flat */
+.advice-row > .plan-dplus {
+  grid-column: 2 / -1;
+}
+
+/* the whole line opens the warnings */
+#plan-advice {
+  padding: 0;
+}
+
+#plan-advice .plan-advice-head {
+  margin: 0;
+}
+
+.plan-advice-body {
+  padding: 0 16px 14px;
+}
+
+.plan-advice-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.plan-advice-toggle:hover {
+  background: rgba(var(--ink-rgb), 0.04);
+  box-shadow: none;
+}
+
+.plan-advice-toggle .text-ico {
+  margin-left: auto;
+}
+
+.plan-advice-toggle[aria-expanded="true"] .text-ico {
+  transform: rotate(180deg);
+}
+
+.plan-advice-count.is-urgent {
+  color: var(--red-text);
+}
+
+#plan-advice.is-warn {
   border-color: color-mix(in srgb, var(--amber-text) 45%, transparent);
   background: color-mix(in srgb, var(--amber-text) 6%, transparent);
 }
 
-.plan-dplus-head h4 {
+#plan-coverage h4 {
   margin: 0;
   font-size: var(--fs-lg, 1.05rem);
 }
@@ -10310,10 +10624,6 @@ button.plan-dplus-fold {
   margin: 2px 0 0;
   font-size: var(--fs-base);
   color: var(--text-muted);
-}
-
-.plan-dplus-lead strong {
-  color: var(--text);
 }
 
 .plan-dplus .plan-loads {

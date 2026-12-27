@@ -120,7 +120,7 @@ function activityRow(a) {
   tr.children[2].className = "act-category";
   if (a.category) tr.children[2].textContent = AD_CATEGORY_LABEL[a.category]; // activity_detail.js
   tr.classList.add("act-row");
-  tr.title = "Click: detail (category, D+ entered by hand, laps)";
+  tr.title = "Click: detail (category, MAS test, D+ entered by hand, laps)";
   tr.addEventListener("click", () => openActivityDetail(a.id));
   return tr;
 }
@@ -488,7 +488,7 @@ document.getElementById("backup-restore").addEventListener("click", () => docume
 document.getElementById("backup-file").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
-  if (!file || !(await appConfirm("The file replaces plans, races, saved tracks, workouts, settings and RPE. File imports merge. Synced activities stay.",
+  if (!file || !(await appConfirm("Plans, races, tracks, workouts, settings, RPE, MAS tests and strength log are replaced by those of the file. Imported runs are added. Synced activities stay. Your current data is saved first.",
     { title: `Restore ${file.name}`, ok: "Restore", danger: true }))) return;
   const res = await fetch("/api/backup", { method: "POST", headers: { "X-OpenStride-Restore": "confirm" }, body: file });
   const answer = await res.json().catch(() => ({}));

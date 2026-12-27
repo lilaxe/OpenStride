@@ -26,7 +26,13 @@ def test_plan_follows_once_per_change(follow):
     assert follow["new_run"]["kinds"] == follow["new_run_again"]["kinds"] == ["automatic", "creation"]
     assert follow["new_run"]["summary"].startswith("1 new run")
     assert follow["calibrated"]["kinds"] == ["automatic", "automatic", "creation"]
-    assert follow["calibrated"]["summary"].startswith("Level or endurance changed")
+    assert follow["calibrated"]["summary"].startswith("Level changed in Analysis")
+
+
+def test_pause_applies_to_one_plan_only(follow):
+    """While another plan follows each run, the paused one stays put until resumed, then catches up once."""
+    assert follow["paused"]["kinds"] == ["creation"]
+    assert follow["fixed"]["kinds"] == ["automatic", "creation"]
 
 
 def test_past_days_never_change(follow):

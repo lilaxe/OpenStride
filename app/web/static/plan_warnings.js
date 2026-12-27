@@ -2,7 +2,7 @@
 // shock weekends, checklist of the race week (called by plan.js).
 
 // Trail plan whose weeks lack D+ (app/plan/urban.py): what the race asks for, what fits in the weeks, what the plan
-// added for it and what is left to the runner. Enough D+: a single line.
+// added for it and what is left to the runner. Too little D+: a row of the Warnings. Enough: its own panel.
 const PLAN_DPLUS_OK = 0.8;
 
 function planDplusShort(plan) {
@@ -24,50 +24,42 @@ function planLoad(name, share, value, note) {
   return item;
 }
 
-const PLAN_DPLUS_FOLD_KEY = "plan-dplus-folded"; // warning reduced to one line
+const PLAN_DPLUS_FOLD_KEY = "plan-dplus-folded"; // detail of the D+ warning closed
+const PLAN_ADVICE_FOLD_KEY = "plan-warnings-folded"; // Warnings reduced to one line
 
-function planDplusFolded() {
-  try { return localStorage.getItem(PLAN_DPLUS_FOLD_KEY) === "1"; } catch { return false; }
+// Choice of the runner for a fold, else `folded`
+function planFolded(key, folded = false) {
+  try { return (localStorage.getItem(key) ?? (folded ? "1" : "0")) === "1"; } catch { return folded; }
 }
 
-// Arrow at the top right of the warning: one line, or all of it
-function planDplusFold(box, plan, folded) {
+function planKeepFolded(key, folded) {
+  try { localStorage.setItem(key, folded ? "1" : "0"); } catch { /* not kept */ }
+}
+
+// Arrow at the right of the D+ warning: opens or closes its detail
+function planDplusFold(detail) {
   const b = el("button", "wk-icon plan-dplus-fold");
   b.type = "button";
-  b.title = folded ? "Show the whole warning" : "Reduce to one line";
-  b.setAttribute("aria-label", b.title);
-  b.setAttribute("aria-expanded", String(!folded));
   b.appendChild(textIcon("chevron"));
+  const show = (folded) => {
+    detail.hidden = folded;
+    b.title = folded ? "Show the detail" : "Hide the detail";
+    b.setAttribute("aria-label", b.title);
+    b.setAttribute("aria-expanded", String(!folded));
+  };
+  show(planFolded(PLAN_DPLUS_FOLD_KEY));
   b.addEventListener("click", () => {
-    try { localStorage.setItem(PLAN_DPLUS_FOLD_KEY, folded ? "0" : "1"); } catch { /* not kept */ }
-    planRenderCoverage(plan);
-    box.querySelector(".plan-dplus-fold").focus({ preventScroll: true });
+    const folded = !detail.hidden;
+    planKeepFolded(PLAN_DPLUS_FOLD_KEY, folded);
+    show(folded);
   });
   return b;
 }
 
 const planCount = (k, what) => `${k} ${what}${k === 1 ? "" : "s"}`;
 
-// Verdict on the D+ of the plan, and what is missing
-function planDplusHead(g, short, estimated, missing) {
-  const equiv = g.equiv_m_week || 0;
-  const head = el("div", "plan-dplus-head");
-  const title = el("h4", null, short ? "This plan lacks D+" : "Enough D+ for this race");
-  title.appendChild(helpOn(planInfoBubble("Share of what the race asks, build and specific weeks; 80 % is enough. "
-    + "It reads the runs alone: strength has its own part."), "help-strength-dplus"));
-  head.appendChild(title);
-  if (g.asked_m_week != null) {
-    const p = el("p", "plan-dplus-lead");
-    if (short) {
-      p.append(el("strong", null, `${fmtElevation(missing)} missing a week: `),
-        document.createTextNode(`the race asks for ${fmtElevation(g.asked_m_week)}, ${estimated
-          ? "your recent runs climb" : "your terrain allows"} ${fmtElevation(g.placed_m_week)}, strength is worth ≈ ${fmtElevation(equiv)}. `),
-        helpLink("What the plan adds and why", "help-strength-dplus"));
-    } else p.textContent = `${fmtElevation(g.placed_m_week)} a week for ${fmtElevation(g.asked_m_week)} asked.`;
-    head.appendChild(p);
-  }
-  return head;
-}
+const planDplusBubble = () => helpOn(planInfoBubble("Share of what the race asks, build and specific weeks; 80 % is enough. "
+  + "It reads the runs alone: strength has its own part."), "help-strength-dplus");
 
 // Climbing, leg strength and descents against what the race asks
 function planDplusLoads(g, short, { circuits, climbs }) {
@@ -76,7 +68,7 @@ function planDplusLoads(g, short, { circuits, climbs }) {
   const row = el("div", "plan-loads");
   row.appendChild(planLoad("Climbing", g.climb, pct(g.climb),
     climbs ? `${planCount(climbs, "easy run")} turned into climbing (stairs, treadmill)` : short ? "No easy run on a day with stairs or a treadmill" : "Covered by your runs"));
-  row.appendChild(planLoad("Leg strength", g.strength.weeks / g.strength.of, `${g.strength.weeks} / ${g.strength.of} weeks`,
+  row.appendChild(planLoad("Strength", g.strength.weeks / g.strength.of, `${g.strength.weeks} / ${g.strength.of} weeks`,
     circuits ? `${planCount(circuits, "climbing circuit")}${equiv ? `, energy ≈ ${fmtElevation(equiv)} of climbing per week` : ""}` : "Trail strength once a week"));
   if (g.descent != null) {
     row.appendChild(planLoad("Descents", g.descent, pct(g.descent),
@@ -129,28 +121,36 @@ function planDplusTodo(plan, estimated) {
   return todo;
 }
 
+// Enough D+: its own panel, no warning
 function planRenderCoverage(plan) {
   const box = document.getElementById("plan-coverage");
   const g = plan.urban && plan.urban.gauges;
-  box.hidden = !g || g.climb == null;
+  box.hidden = !g || g.climb == null || planDplusShort(plan);
   box.replaceChildren();
   if (box.hidden) return;
-  const { estimated } = plan.urban;
-  const short = planDplusShort(plan);
-  const missing = Math.max(g.asked_m_week - g.placed_m_week - (g.equiv_m_week || 0), 0);
-  const folded = short && planDplusFolded();
-  box.classList.toggle("is-short", short);
-  box.classList.toggle("is-folded", folded);
-  if (short) box.appendChild(planDplusFold(box, plan, folded));
-  if (folded) {
-    const line = el("p", "plan-dplus-line", "Warning of the current plan: ");
-    line.appendChild(el("strong", null, g.asked_m_week != null ? `${fmtElevation(missing)} of D+ missing a week` : "D+ missing"));
-    box.appendChild(line);
-    return;
-  }
+  const title = el("h4", null, "Enough D+ for this race");
+  title.appendChild(planDplusBubble());
+  box.appendChild(title);
+  if (g.asked_m_week != null) box.appendChild(el("p", "plan-dplus-lead", `${fmtElevation(g.placed_m_week)} a week for ${fmtElevation(g.asked_m_week)} asked.`));
+  box.appendChild(planDplusLoads(g, false, plan.urban));
+}
 
-  box.append(planDplusHead(g, short, estimated, missing), planDplusLoads(g, short, plan.urban));
-  if (short) box.appendChild(planDplusTodo(plan, estimated));
+// Too little D+: a row of the Warnings, its detail (loads, what to do) under the arrow
+function planDplusRow(plan) {
+  const { gauges: g, estimated } = plan.urban;
+  const equiv = g.equiv_m_week || 0;
+  const known = g.asked_m_week != null;
+  const detail = el("div", "plan-dplus is-short");
+  const row = adviceRow({
+    title: known ? `${fmtElevation(Math.max(g.asked_m_week - g.placed_m_week - equiv, 0))} of D+ missing a week` : "D+ missing",
+    text: known ? `The race asks for ${fmtElevation(g.asked_m_week)}, ${estimated ? "your recent runs climb" : "your terrain allows"} ${
+      fmtElevation(g.placed_m_week)}, strength is worth ≈ ${fmtElevation(equiv)}.` : "",
+    action: planDplusFold(detail),
+  });
+  row.querySelector(".advice-title").appendChild(planDplusBubble());
+  detail.append(planDplusLoads(g, true, plan.urban), helpLink("What the plan adds and why", "help-strength-dplus"), planDplusTodo(plan, estimated));
+  row.appendChild(detail);
+  return row;
 }
 
 // Two macrocycles in one plan (app/plan/chain.py): the earlier A race, the transition (races too close: Warnings)
@@ -202,12 +202,28 @@ function planWarningsSorted(items) {
 function planWarnings(data) {
   const plan = data.plan;
   const items = [...(plan.advice || [])];
+  // An independent plan can put a long run or a hill weekend next to a main race.
+  // Check the live calendar even when the displayed plan predates this warning.
+  const others = data.saved ? data.update_state?.options?.other_races : document.getElementById("plan-others").checked;
+  if (others === false && data.race && plan.weeks.length) {
+    const ignored = planSeasonBefore(data.race, data.events).filter((e) =>
+      e.priority === "A" && e.event_date >= plan.weeks[0].monday);
+    if (ignored.length) {
+      const races = ignored.map((e) => `${e.name} (${planDate(e.event_date)})`).join(", ");
+      items.push({
+        level: "warn", title: "Main race outside this plan",
+        text: `“Other races” is off. Check workouts around ${races}. The plan ignores taper and recovery for excluded races.`,
+        action: { label: "Review Other races", option: "others" },
+      });
+    }
+  }
   (data.safety ? data.safety.gates : []).forEach((g) => items.push({
     level: "alert", title: g.kind === "experience" ? "Race experience missing" : "Too many very long A races",
     text: [g.message, g.suggestion].filter(Boolean).join(" "),
   }));
-  if (planDplusShort(plan)) { // said by the D+ panel, with the free weekend it proposes
-    return planWarningsSorted(items.filter((a) => a.topic !== "vertical" && !(a.topic === "shock" && a.title === "Shock weekend missing")));
+  if (planDplusShort(plan)) { // its own row, with the free weekend it proposes
+    const rest = items.filter((a) => a.topic !== "vertical" && !(a.topic === "shock" && a.title === "Shock weekend missing"));
+    return planWarningsSorted([{ level: "warn", dplus: true }, ...rest]);
   }
   const cov = plan.vertical_coverage;
   if (cov && cov.alert && !items.some((a) => a.topic === "vertical")) {
@@ -226,33 +242,53 @@ function planAdviceAction(action) {
   return btn;
 }
 
+// Every warning under one line that opens. Closed, it has the colours of the page: amber draws the eye at each visit for advice
+// already read. At first, only a warning to act on (red) opens it; then the choice of the runner is kept.
 function planRenderAdvice(data) {
   const box = document.getElementById("plan-advice");
   box.replaceChildren();
   const items = planWarnings(data);
   box.hidden = !items.length;
   if (box.hidden) return;
+  const urgent = items.some((a) => a.level === "alert");
   const count = (level, text) => {
     const n = items.filter((a) => a.level === level).length;
     return n ? `${n} ${text}${level === "info" && n > 1 ? "s" : ""}` : null;
   };
-  const head = el("h4", "plan-advice-head", "Warnings");
-  head.append(el("span", "plan-advice-count",
-    [count("alert", "to act on"), count("warn", "to check"), count("info", "note")].filter(Boolean).join(" · ")), helpLink("Help", "pp-stage-7"));
-  const list = el("div", "advice-list");
-  items.forEach((a) => list.appendChild(adviceRow({ ...a, action: a.action ? planAdviceAction(a.action) : null })));
-  box.append(head, list, el("p", "plan-safety-note", "Advice only: the plan is built anyway and the decision is yours."));
+  const toggle = el("button", "plan-advice-toggle");
+  toggle.type = "button";
+  toggle.append("Warnings", el("span", `plan-advice-count${urgent ? " is-urgent" : ""}`,
+    [count("alert", "to act on"), count("warn", "to check"), count("info", "note")].filter(Boolean).join(" · ")), textIcon("chevron"));
+  const head = el("h4", "plan-advice-head");
+  head.appendChild(toggle);
+  const body = el("div", "plan-advice-body");
+  const show = (folded) => {
+    body.hidden = folded;
+    toggle.setAttribute("aria-expanded", String(!folded));
+    box.classList.toggle("is-warn", !folded && items.some((a) => a.level !== "info"));
+  };
+  toggle.addEventListener("click", () => {
+    planKeepFolded(PLAN_ADVICE_FOLD_KEY, !body.hidden);
+    show(!body.hidden);
+  });
+  show(planFolded(PLAN_ADVICE_FOLD_KEY, !urgent));
+  const list = el("div");
+  items.forEach((a) => list.appendChild(a.dplus ? planDplusRow(data.plan) : adviceRow({ ...a, action: a.action ? planAdviceAction(a.action) : null })));
+  const note = el("p", "plan-safety-note", "Advice only: the plan is built anyway and the decision is yours. ");
+  note.appendChild(helpLink("Help", "pp-stage-7"));
+  body.append(list, note);
+  box.append(head, body);
 }
 
 // Trail plan: free weekends proposed as shock weekends (app/plan/terrain.py). Nothing is added without a click;
 // an accepted one becomes a dated trip of the Calendar tab, which the plan then places.
-function planRenderShockSuggestions(all, skipped = 0) { // skipped: already proposed by the D+ panel
+function planRenderShockSuggestions(all, skipped = 0) { // skipped: already proposed by the D+ warning
   const suggestions = (all || []).slice(skipped);
   const box = document.getElementById("plan-shock");
   box.replaceChildren();
   box.hidden = !(suggestions && suggestions.length);
   if (box.hidden) return;
-  // same form as the Warnings below: a heading, one row per weekend, its action at the right
+  // same rows as the Warnings: a heading, one row per weekend, its action at the right
   const head = el("h4", "plan-advice-head", skipped ? "Other free weekends for hills" : "Suggested shock weekends");
   head.append(el("span", "plan-advice-count", `${suggestions.length} free weekend${suggestions.length === 1 ? "" : "s"}, added only on request`), helpLink("Help", "help-plan-terrain-title"));
   box.appendChild(head);

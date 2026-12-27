@@ -9,7 +9,7 @@ drop one race). It never changes a race: the athlete decides (proposal decision 
 """
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import timedelta
 
 from app.season.model import Season, SeasonRace
 
@@ -81,13 +81,6 @@ def _suggestions(earlier: SeasonRace, later: SeasonRace) -> tuple[dict, ...]:
     out.append({"action": "finish", "race_id": later.id, "race": later.name})
     out.append({"action": "drop", "race_ids": [earlier.id, later.id], "races": [earlier.name, later.name]})
     return tuple(out)
-
-
-def transition_end(race: SeasonRace) -> date:
-    """First Monday after the transition that follows a race: the easy-only weeks of its spacing row (lower edge)
-    counted from the race date. A plan for a later A race, more than a macrocycle away, starts then."""
-    end = race.date + timedelta(weeks=spacing_of(race).easy_weeks[0])
-    return end + timedelta(days=-end.weekday() % 7)
 
 
 def needed_gap(earlier: SeasonRace, later: SeasonRace) -> tuple[float, float] | None:

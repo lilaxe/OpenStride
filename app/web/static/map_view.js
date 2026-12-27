@@ -45,15 +45,15 @@ function mpStyle() {
   map3dAddOverlays(style, "map-overlays", mpLayerOf);
   style.layers = style.layers.filter((l) => l.source !== "tracks" || (map3dOverlays("map-overlays").mine && l.id !== "tracks-shadow"));
   style.layers.filter((l) => l.source === "tracks").forEach((l) => { // thinner than the track being drawn
-    l.paint = { ...l.paint, "line-opacity": 0.55, "line-width": l.id === "tracks" ? map3dWidth(1.5, 2, 3) : map3dWidth(2.5, 3.5, 5) };
+    l.paint = { ...l.paint, "line-opacity": 0.55, "line-width": l.id === "tracks" ? map3dWidth(1.2, 1.6, 2.2) : map3dWidth(2, 2.8, 3.6) };
   });
   style.sources.route = { type: "geojson", data: mpRouteData() };
   const line = (id, states, paint) => style.layers.push({ id, type: "line", source: "route", layout: MAP3D_LINE,
     filter: ["in", ["get", "state"], ["literal", states]], paint });
-  line("route-shadow", ["path", "line"], { "line-color": MP_SHADOW, "line-opacity": 0.35, "line-blur": 3, "line-width": map3dWidth(6, 9, 14) });
-  line("route-casing", ["path", "line"], { "line-color": MP_CASING, "line-opacity": 0.95, "line-width": map3dWidth(4.5, 7, 10) });
-  line("route", ["path"], { "line-color": MP_COLOR, "line-width": map3dWidth(3, 4.5, 6.5) });
-  line("route-line", ["line"], { "line-color": MP_COLOR, "line-width": map3dWidth(3, 4.5, 6.5), "line-dasharray": [0.2, 1.7] });
+  line("route-shadow", ["path", "line"], { "line-color": MP_SHADOW, "line-opacity": 0.35, "line-blur": 2, "line-width": map3dWidth(4, 7, 9) });
+  line("route-casing", ["path", "line"], { "line-color": MP_CASING, "line-opacity": 0.95, "line-width": map3dWidth(3, 4.6, 6) });
+  line("route", ["path"], { "line-color": MP_COLOR, "line-width": map3dWidth(2, 3, 4) });
+  line("route-line", ["line"], { "line-color": MP_COLOR, "line-width": map3dWidth(2, 3, 4), "line-dasharray": [0.2, 1.7] });
   line("route-wait", ["wait"], { "line-color": MP_COLOR, "line-opacity": 0.8, "line-width": 3, "line-dasharray": [1.5, 2] });
   line("route-hit", ["path", "line"], { "line-color": MP_SHADOW, "line-opacity": 0, "line-width": 2 * MP_HIT_PX });
   // direction of the way

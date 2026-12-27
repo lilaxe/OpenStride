@@ -4,6 +4,7 @@ effort laps identified as in the detail of a plan workout (app.fitness.laps)."""
 from sqlalchemy.orm import Session
 
 from app.db.models import Activity, ActivityFeedback
+from app.fitness import mas_test_activity
 from app.fitness.activity_category import category_of
 from app.fitness.activity_types import RUN_TYPES
 from app.fitness.run_type import run_type_info
@@ -19,6 +20,7 @@ def activity_detail(db: Session, activity_id: int) -> dict | None:
     laps = get_or_fetch_laps(a, db)
     annotated, summary = compare(laps, []) if laps else ([], None)
     is_run = a.type in RUN_TYPES
+    fb = db.get(ActivityFeedback, a.id)
     return {
         "id": a.id,
         "name": a.name,
@@ -31,7 +33,9 @@ def activity_detail(db: Session, activity_id: int) -> dict | None:
         "elevation_m": a.total_elevation_gain,
         "elevation_loss_m": a.elevation_loss_m,
         "elevation_loss_source": a.elevation_loss_source,
-        "vertical_m": (fb.vertical_m if (fb := db.get(ActivityFeedback, a.id)) else None),
+        "vertical_m": fb.vertical_m if fb else None,
+        "mas_test": fb.mas_test if fb else None,  # app.fitness.mas_test
+        "mas_testable": mas_test_activity.allowed(a),
         # category (run / trail / hike / other) the athlete can change, None for the other sports
         "category": category_of(a),
         "category_chosen": bool(a.category_override),

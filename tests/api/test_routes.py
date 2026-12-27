@@ -47,7 +47,9 @@ EXPECTED_STATUS = {
     "coach_settings_after": 200,
     "coach_settings_invalid": 422,
     "physio": 200,
+    "physio_auto": 200,
     "physio_put": 200,
+    "physio_bad_rest": 422,
     "physio_after": 200,
     "physio_out_of_range": 422,
     "physio_bad_zones": 400,
@@ -82,6 +84,14 @@ EXPECTED_STATUS = {
     "feedback_clear": 200,
     "feedback_vertical_kept": 200,
     "feedback_vertical_clear": 200,
+    "mas_test_choices": 200,
+    "mas_test_unread": 400,
+    "mas_test_set": 200,
+    "mas_test_level": 200,
+    "mas_test_analysis": 200,
+    "mas_test_unknown": 422,
+    "mas_test_missing_activity": 404,
+    "mas_test_removed": 200,
     "feedback_rpe_out_of_range": 422,
     "feedback_missing_activity": 404,
     "activity_delete": 200,
@@ -111,7 +121,7 @@ EXPECTED_STATUS = {
     "goals_event_add_trail": 200,
     "goals_event_bad_priority": 422,
     "goals_after_add": 200,
-    "goals_season": 200, "goals_estimates": 200,
+    "goals_season": 200, "goals_moves": 200, "goals_move": 200, "goals_estimates": 200,
     "goals_calendar": 200,
     "goals_calendar_bad_month": 400,
     "goals_calendar_year": 200,
@@ -161,6 +171,9 @@ EXPECTED_STATUS = {
     "saved_create": 200,
     "saved_list": 200,
     "saved_get": 200,
+    "saved_pause": 200,
+    "saved_resume": 200,
+    "saved_pause_missing": 404,
     "saved_print": 200,
     "saved_print_missing": 404,
     "saved_undo_nothing": 409,
@@ -312,7 +325,8 @@ def test_settings_are_stored(calls):
     """Coach and physiology settings are stored and read back."""
     assert body(calls, "coach_settings_after") == {"bike": True}
     assert body(calls, "physio")["hr_max"] is None
-    assert body(calls, "physio_after") == {"hr_max": 190, "zones": [120, 140, 160, 175], "vo2max_pct": None, "weight_kg": 68}
+    assert body(calls, "physio_after") == {"hr_max": 190, "hr_rest": 62, "zones": [120, 140, 160, 175],
+                                          "vo2max_pct": None, "weight_kg": 68}
 
 
 def test_ollama_absent_is_reported_not_raised(calls):
@@ -336,6 +350,16 @@ def test_activity_feedback_set_then_cleared(calls):
     """The RPE and pain feedback of an activity is stored, then removed."""
     assert body(calls, "feedback_set")["rpe"] == 7 and body(calls, "feedback_set")["pain"] is True
     assert body(calls, "feedback_clear")["rpe"] is None
+
+
+def test_mas_test_sets_the_level_and_can_be_removed(calls):
+    """A run tagged as a test appears in the prediction and in Analysis, the calibration paused; the tag can be removed."""
+    assert [t["key"] for t in body(calls, "mas_test_choices")["tests"]] == ["half_cooper", "cooper", "5k", "vameval", "other"]
+    assert body(calls, "mas_test_set")["mas"] == 17.5
+    prediction, tile = body(calls, "mas_test_level"), body(calls, "mas_test_analysis")
+    assert prediction["mas_test"]["mas"] == 17.5 and prediction["calibration_pct"] == 0
+    assert tile["level_source"]["mas_test"]["key"] == "vameval" and tile["mas"] == prediction["mas"]
+    assert body(calls, "mas_test_removed")["test"] is None
 
 
 def test_feedback_fields_are_changed_one_at_a_time(calls):
@@ -450,8 +474,10 @@ def test_saved_plan_lifecycle(calls):
     assert body(calls, "saved_empty") == []
     created = body(calls, "saved_create")
     assert created["name"] == "Test plan" and created["params"]["goal"] == "10k"
-    assert created["race_name"].startswith("Race on ")  # default name in English
+    assert created["race_name"] == "Test plan"  # race entered by hand: named after the plan, in Calendar
     assert [p["id"] for p in body(calls, "saved_list")] == [created["id"]]
+    assert body(calls, "saved_pause") == {"enabled": False}
+    assert body(calls, "saved_resume") == {"enabled": True}
     first = body(calls, "saved_versions")
     assert [v["number"] for v in first] == [1] and first[0]["kind"] == "creation" and first[0]["current"]
     after = body(calls, "saved_versions_after")

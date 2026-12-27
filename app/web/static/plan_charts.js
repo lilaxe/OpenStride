@@ -59,33 +59,43 @@ function planDplusText(parts) {
   return `runs ${fmtElevation(parts.runs_m)}, strength ≈ ${fmtElevation(parts.strength_m)}, missing ${fmtElevation(parts.missing_m)}`;
 }
 
-// The three parts as a bar with its figures: planned, then done once the week has started
-function planDplusSplit(w) {
+// Pale theme colours: a reminder in the week, not its subject
+const planDplusPale = (key) => (key === "runs_m" ? `color-mix(in srgb, ${THEME.green} 50%, ${THEME.surface})`
+  : `color-mix(in srgb, ${PLAN_KIND.S.color} 50%, ${THEME.surface})`);
+
+// The three parts as a bar with its figures: planned, then done once the week has started. `titled`: with the target of
+// the week, already in the header of a week row
+function planDplusSplit(w, titled = true) {
   const d = w.dplus;
   if (!d || !d.planned) return null;
   const box = el("div", "plan-dplus-split");
-  const title = el("div", "plan-dplus-split-title", "D+ of the week ");
-  title.append(el("strong", null, fmtElevation(d.asked_m)), helpOn(planInfoBubble("Runs: D+ your terrain allows, then climbed. "
-    + "Strength: climbing that costs the same energy, for the part done. Missing: what is left of the target."), "help-strength-dplus"));
-  box.appendChild(title);
+  const bubble = helpOn(planInfoBubble("Runs: D+ your terrain allows, then climbed. "
+    + "Strength: climbing that costs the same energy, for the part done. Missing: what is left of the target."), "help-strength-dplus");
+  if (titled) {
+    const title = el("div", "plan-dplus-split-title", "D+ of the week ");
+    title.append(el("strong", null, fmtElevation(d.asked_m)), bubble);
+    box.appendChild(title);
+  }
   [["Planned", d.planned], ["Done", d.done]].forEach(([name, parts]) => {
     if (!parts) return;
     const row = el("div", "plan-dplus-row");
     const bar = el("div", "plan-load-bar");
     const total = Math.max(d.asked_m, parts.runs_m + parts.strength_m);
-    PLAN_DPLUS_PARTS.slice(0, 2).forEach(([key, , color]) => {
+    PLAN_DPLUS_PARTS.slice(0, 2).forEach(([key]) => {
       const part = el("span");
       part.style.width = `${(parts[key] / total) * 100}%`;
-      part.style.background = color();
+      part.style.background = planDplusPale(key);
       bar.appendChild(part);
     });
     const figures = el("span", "plan-dplus-figures");
     PLAN_DPLUS_PARTS.forEach(([key, label, color]) => {
-      const item = planLegendItem(color(), `${label === "Missing" ? "missing" : label === "Runs" ? "runs" : "strength ≈"} `, key === "missing_m" ? "plan-legend-hollow" : "");
+      const item = planLegendItem(key === "missing_m" ? color() : planDplusPale(key), `${label === "Missing" ? "missing" : label === "Runs" ? "runs" : "strength ≈"} `, key === "missing_m" ? "plan-legend-hollow" : "");
       item.appendChild(el("strong", null, fmtElevation(parts[key])));
       figures.appendChild(item);
     });
-    row.append(el("span", "plan-dplus-name", name), bar, figures);
+    const label = el("span", "plan-dplus-name", name);
+    if (!titled && parts === d.planned) label.appendChild(bubble);
+    row.append(label, bar, figures);
     box.appendChild(row);
   });
   return box;

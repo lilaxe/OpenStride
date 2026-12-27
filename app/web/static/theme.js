@@ -45,7 +45,7 @@ function themedColors(map) {
 function themeKey(key, mode = null) {
   const k = THEME_ALIASES[key] || key;
   const m = mode ? themeMode(mode) : null;
-  if (THEMES[k] && (!m || THEMES[k].mode === m)) return k;
+  if (THEMES[k] && (!m || themeHasSet(m, k))) return k;
   return m ? DEFAULT_THEME_BY_MODE[m] : DEFAULT_THEME;
 }
 

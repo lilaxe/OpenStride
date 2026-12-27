@@ -16,16 +16,16 @@ _last_failure: dict = {"at": None}
 
 
 def get_hr_zones(db: Session) -> list[dict] | None:
-    """Athlete HR zones, refreshed from the source if the cache is > 7 days old or
-    comes from another source.
+    """Athlete HR zones: those set in the Analysis tab (app.fitness.physio_settings), otherwise those of the source."""
+    return zones_override(db) or source_hr_zones(db)
+
+
+def source_hr_zones(db: Session) -> list[dict] | None:
+    """Zones of the source, refreshed if the cache is > 7 days old or comes from another source.
 
     Return the last known value if the refresh fails (endpoint unavailable, missing
     scope...) rather than breaking the coach analysis for a transient network problem.
-    Zones set in the Analysis tab (app.fitness.physio_settings) take precedence.
     """
-    override = zones_override(db)
-    if override:
-        return override
     row = db.get(AthleteZones, ROW_ID)
     source = sources.current()
 

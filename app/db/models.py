@@ -204,6 +204,7 @@ class RaceEvent(Base):
     cutoff_h = Column(Float, nullable=True)  # finish cut-off of the race, hours
     status = Column(String, nullable=True)  # planned / done / dns / dnf
     activity_id = Column(BigInteger, nullable=True)  # activity of the race once run
+    from_plan = Column(Integer, nullable=True)  # 1: added when a plan with a race entered by hand was saved
 
 
 class RaceCourse(Base):
@@ -326,7 +327,7 @@ class DailyWellness(Base):
 
 class ActivityFeedback(Base):
     """Feedback on a completed workout, entered by the user: session RPE (1-10, Foster 2001),
-    reported pain (see app.plan.feedback) and the D+ of an indoor session. Key = id of the synced activity."""
+    reported pain (see app.plan.feedback), the D+ of an indoor session, a MAS test. Key = id of the synced activity."""
 
     __tablename__ = "activity_feedback"
 
@@ -335,4 +336,11 @@ class ActivityFeedback(Base):
     pain = Column(Boolean, nullable=False, default=False)
     # D+ entered for a session recorded without elevation (stairs, treadmill incline; 2.0.0, app.fitness.elevation)
     vertical_m = Column(Integer, nullable=True)
+    # MAS test chosen for a run (key of app.fitness.mas_test.PROTOCOLS) and the MAS it gave (km/h)
+    mas_test = Column(String, nullable=True)
+    mas_test_kmh = Column(Float, nullable=True)
     updated_at = Column(DateTime, nullable=False)
+
+    def is_empty(self) -> bool:
+        """Nothing entered any more: the row can go."""
+        return self.rpe is None and not self.pain and not self.vertical_m and not self.mas_test

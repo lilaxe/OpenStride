@@ -1,5 +1,5 @@
 // Interface theme: button at the top right, bubble with three lists:
-// - Theme: the surfaces (Light paper, Dark paper, Dark glass), data-theme attribute on <html>;
+// - Theme: the surfaces, data-theme attribute on <html>;
 // - Colours: the colour sets of that theme, data-accent attribute (interface accent and data colours);
 // - Background: the drawing behind the cards, data-background attribute.
 // Then the tabs are redrawn (not for a background). Choices kept as local preferences, read from the <head> (no flash):
@@ -46,7 +46,9 @@ function applyTheme(key, redraw = true) {
   themeStore(THEME_STORE[mode], key);
   themeRenderPicker();
   // charts redrawn with the new colours, from the data on screen (api_memo.js)
-  if (redraw && typeof refreshAllTabs === "function") apiReplay(refreshAllTabs);
+  if (!redraw) return;
+  if (typeof tabsThemeChanged === "function") tabsThemeChanged(); // tabs.js
+  if (typeof refreshAllTabs === "function") apiReplay(refreshAllTabs);
 }
 
 function applyBackground(key) {
@@ -55,19 +57,23 @@ function applyBackground(key) {
   themeRenderPicker();
 }
 
-// theme (surfaces) with its last colour set: the page stays open, so a form being filled keeps its content. The maps and
-// the 3D body follow the data-theme attribute; the charts are redrawn by applyTheme.
-function applyMode(mode) {
-  mode = themeMode(mode);
-  if (mode === currentMode()) return;
-  themeStore("theme-mode", mode);
+// The picker previews the same colour set that selecting the theme will restore.
+function savedTheme(mode) {
   let chosen = null;
   try {
     chosen = localStorage.getItem(THEME_STORE[mode]);
   } catch (e) { /* storage unavailable: default set of the theme */ }
+  return themeKey(chosen, mode);
+}
+
+// Keep forms open while maps, the 3D body and the charts switch themes.
+function applyMode(mode) {
+  mode = themeMode(mode);
+  if (mode === currentMode()) return;
+  themeStore("theme-mode", mode);
   document.documentElement.dataset.theme = mode;
   applyThemeSurface(mode);
-  applyTheme(chosen);
+  applyTheme(savedTheme(mode));
 }
 
 // sample of a theme or of a colour set: three dots
@@ -80,6 +86,9 @@ function themeDots(colours) {
   });
   return dots;
 }
+
+// colours of a set as drawn on the charts: accent and run (same tint, one dot), ride, hike
+const themeSetDots = (t) => [t.accent, t.blue, t.violet];
 
 // one line of the bubble: a sample, then the name
 function themeSwatch(pick, { label, hint }, sample, checked, onPick) {
@@ -103,10 +112,14 @@ function themeRenderPicker() {
   const focused = pop.contains(document.activeElement) ? document.activeElement.dataset.pick : null;
   pop.replaceChildren(
     el("span", "accent-pop-title", "Theme"),
-    ...Object.entries(THEME_MODES).map(([m, t]) => themeSwatch(m, t, themeDots(t.preview), m === mode, () => applyMode(m))),
+    ...Object.entries(THEME_MODES).map(([m, t]) => {
+      const dots = themeDots(t.preview);
+      if (m !== mode && t.preview.includes("var(--accent)")) dots.style.setProperty("--accent", THEMES[savedTheme(m)].accent);
+      return themeSwatch(m, t, dots, m === mode, () => applyMode(m));
+    }),
     el("span", "accent-pop-title", "Colours"),
-    ...Object.entries(THEMES).filter(([, t]) => t.mode === mode)
-      .map(([k, t]) => themeSwatch(k, t, themeDots([t.accent, t.blue, t.violet]), k === key, () => applyTheme(k))),
+    ...Object.entries(THEMES).filter(([k]) => themeHasSet(mode, k))
+      .map(([k, t]) => themeSwatch(k, t, themeDots(themeSetDots(t)), k === key, () => applyTheme(k))),
     el("span", "accent-pop-title", "Background"),
     ...Object.entries(BACKGROUNDS).map(([k, b]) => themeSwatch(k, b, textIcon(k),
       k === document.documentElement.dataset.background, () => applyBackground(k))),

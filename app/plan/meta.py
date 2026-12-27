@@ -57,12 +57,19 @@ def _volume_meta(plan: dict, weeks: list[dict], dated: list[tuple]) -> dict:
     }
 
 
+def race_weeks(plan: dict) -> list[dict]:
+    """Weeks devoted to the selected race. A finish-only race has no preparation of its own."""
+    season = plan.get("season_plan")
+    if not season:
+        return plan["weeks"]
+    return [w for w in plan["weeks"] if w.get("part") == season["main"]]
+
+
 def plan_meta(plan: dict) -> dict:
     """Summary of the plan weeks (past weeks included for a saved plan)."""
     every = plan["weeks"]
     # season plan (app.plan.chain): the figures are those of the preparation of the race asked for
-    season = plan.get("season_plan")
-    weeks = [w for w in every if not season or w.get("part") == season["main"]] or every
+    weeks = race_weeks(plan) or every
     dated = [(w, d, s) for w in weeks for d in w["days"] for s in d["sessions"]]
     longs = [s for _, _, s in dated if s["kind"] == "L"]
     # These are inputs from generation. Rebuilding the summary cannot recover them from workouts.

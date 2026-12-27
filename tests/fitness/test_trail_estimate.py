@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 
+from app.fitness import race_prediction
 from app.fitness import trail_estimate as te
 
 TODAY = date(2026, 6, 15)
@@ -57,6 +58,37 @@ def test_finish_wording_without_trail_result():
     assert est["kind"] == "finish" and "mid_s" not in est and est["cutoff_h"] == 24 and "finish" in est["reason"]
     assert te.estimate([HAUTACAM], 117.2, date(2026, 1, 1))["kind"] == "finish"
     assert te.estimate([], None, TODAY)["available"] is False
+
+
+def test_mas_gives_a_wide_range_without_trail_result():
+    """No trail result but a road level (3 h 30 over the marathon): the fast end is near the road time over the km-effort, the
+    range is wide, the cut-off is read. A single trail result takes over."""
+    road = {"km": 42.195, "seconds": 12600}
+    est = te.estimate([], 60, TODAY, cutoff_h=12, road=road)
+    flat = 12600 * (60 / 42.195) ** 1.15
+    assert est["kind"] == "range" and est["method"] == est["basis"] == "level" and est["results"] == 0
+    assert est["mid_s"] == pytest.approx(flat * te.UNTRAINED, abs=1)
+    assert 0.9 * flat < est["low_s"] < flat < est["mid_s"] < est["high_s"] and est["spread_pct"] > 2 * te.SAME_CATEGORY_SPREAD * 100
+    assert est["cutoff"]["cutoff_h"] == 12
+    assert te.estimate([MONTCALM], 60, TODAY, road=road) == te.estimate([MONTCALM], 60, TODAY)
+
+
+def test_road_time_behind_the_mas_estimate(monkeypatch):
+    """Road time over the km-effort, at the marathon at most (no road model beyond); nothing without a level."""
+    asked = []
+    monkeypatch.setattr(race_prediction, "predict_distance", lambda db, goal, km, level, today: asked.append((goal, km)) or {"mid_s": 100})
+    assert race_prediction.flat_time(None, 20, {"vdot": 50}, TODAY) == {"km": 20, "seconds": 100}
+    assert race_prediction.flat_time(None, 117.2, {"vdot": 50}, TODAY)["km"] == 42.195
+    assert asked == [("half", 20), ("marathon", 42.195)]
+    assert race_prediction.flat_time(None, 20, None, TODAY) is None
+
+
+def test_mas_estimate_grows_with_the_race():
+    """From the MAS: a longer or hillier race takes longer, and its range is wider beyond the marathon."""
+    road = {"km": 42.195, "seconds": 12600}
+    times = [te.estimate([], effort, TODAY, road=road) for effort in (45, 80, 150, 270)]
+    assert [t["mid_s"] for t in times] == sorted(t["mid_s"] for t in times)
+    assert [t["spread_pct"] for t in times] == sorted(t["spread_pct"] for t in times) and times[-1]["spread_pct"] <= 35
 
 
 def test_long_outings_serve_when_there_is_no_race():

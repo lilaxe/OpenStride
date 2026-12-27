@@ -28,6 +28,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app.config import HR_REST
+from app.fitness import physio_settings
 from app.db.models import Activity, ActivityStream
 from app.fitness.activity_types import RUN_TYPES, is_trail
 from app.fitness.aerobic_fitness import _hr_max, flat_factor, ref_speed
@@ -51,7 +52,8 @@ def _footings(db: Session, today: date) -> list[Activity]:
     since = datetime.combine(today - timedelta(weeks=HISTORY_WEEKS), datetime.min.time())
     rows = (
         db.query(Activity)
-        .filter(Activity.type.in_(RUN_TYPES), Activity.start_date_local >= since)
+        .filter(Activity.type.in_(RUN_TYPES), Activity.start_date_local >= since,
+                Activity.start_date_local < datetime.combine(today + timedelta(days=1), datetime.min.time()))
         .filter(Activity.distance_m > 0, Activity.moving_time_s >= MIN_DURATION_S)
         .filter(Activity.average_heartrate.isnot(None))
         .order_by(Activity.start_date_local)
@@ -132,7 +134,7 @@ def without_weather(db: Session, today: date) -> list[Activity]:
             and a.start_lat is not None and a.start_lng is not None and not _hilly(a)]
 
 
-def _samples(db: Session, today: date, hr_max: float) -> tuple[list[dict], int]:
+def _samples(db: Session, today: date, hr_max: float, hr_rest: float) -> tuple[list[dict], int]:
     """Easy runs with their temperature and efficiency gap to the runs of the same weeks ("residual"), and the
     number of runs left out as too hilly."""
     samples, skipped = [], 0
@@ -140,7 +142,7 @@ def _samples(db: Session, today: date, hr_max: float) -> tuple[list[dict], int]:
         if _hilly(a):
             skipped += 1
             continue
-        if a.weather_temp_c is None or a.average_heartrate <= HR_REST + 10:
+        if a.weather_temp_c is None or a.average_heartrate <= hr_rest + 10:
             continue
         speed = a.distance_m / a.moving_time_s * flat_factor(a)
         samples.append({
@@ -151,7 +153,7 @@ def _samples(db: Session, today: date, hr_max: float) -> tuple[list[dict], int]:
             "temp_c": round(a.weather_temp_c, 1),
             "pace_s_km": 1000 / speed,
             "hr": a.average_heartrate,
-            "eff": ref_speed(speed, a.average_heartrate, float(HR_REST), REF_HR_PCT_MAX * hr_max),
+            "eff": ref_speed(speed, a.average_heartrate, hr_rest, REF_HR_PCT_MAX * hr_max),
         })
     days = [s["date"].toordinal() for s in samples]  # ascending (_footings): the runs of the same weeks are a slice
     for i, s in enumerate(samples):
@@ -203,10 +205,14 @@ def _slopes(samples: list[dict], bins: list[dict], first: int, last: int) -> tup
 
 def footing_heat(db: Session, today: date | None = None) -> dict:
     """Effect of temperature on easy runs, see the module docstring. Stored weather only: never a network call."""
-    hr_max = _hr_max(db)
+    today = today or date.today()
+    hr_max = _hr_max(db, today)
     if not hr_max:
         return {"available": False, "reason": "Max HR unknown (can be set in the Analysis tab)."}
-    samples, skipped = _samples(db, today or date.today(), hr_max)
+    hr_rest = physio_settings.get(db)["hr_rest"] or HR_REST
+    if hr_rest >= REF_HR_PCT_MAX * hr_max:
+        return {"available": False, "reason": "Check resting and maximum HR in Profile."}
+    samples, skipped = _samples(db, today, hr_max, hr_rest)
     if len(samples) < MIN_RUNS:
         return {"available": False, "n": len(samples),
                 "reason": f"{len(samples)} usable easy runs (HR, weather, comparable fitness): {MIN_RUNS} at least."}
@@ -217,7 +223,7 @@ def footing_heat(db: Session, today: date | None = None) -> dict:
     def deltas(r: float) -> dict:
         """Efficiency gap as s/km at equal HR (positive: slower) and bpm at equal pace (positive: higher HR)."""
         loss = 1 / (1 + r) - 1
-        return {"pace_delta_s": round(pace_ref * loss, 1), "hr_delta_bpm": round((hr_typ - HR_REST) * loss, 1)}
+        return {"pace_delta_s": round(pace_ref * loss, 1), "hr_delta_bpm": round((hr_typ - hr_rest) * loss, 1)}
 
     streams = _drift_streams(db, [s["activity_id"] for s in samples])
     for s in samples:
@@ -238,7 +244,7 @@ def footing_heat(db: Session, today: date | None = None) -> dict:
             return None
         r = -sign * slope  # efficiency loss per °C away (fraction)
         return {"pct_per_c": round(r * 100, 2), "pace_s_per_c": round(pace_ref * r, 1),
-                "hr_bpm_per_c": round((hr_typ - HR_REST) * r, 2)}
+                "hr_bpm_per_c": round((hr_typ - hr_rest) * r, 2)}
 
     return {
         "available": True,

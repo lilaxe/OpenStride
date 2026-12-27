@@ -58,10 +58,11 @@ def _reprojected_trajectory(trajectory: dict | None, frames: list[WeekFrame], ra
     total = len(frames)
     old_long = trajectory.get("long_runs") or []
     capacity = capacity_km or trajectory.get("capacity_km")
+    lowered = next((a for a in reversed(trajectory.get("adjustments") or []) if a.get("kind") == "down"), None)
     return {
         **trajectory, "race_date": race["event_date"], "n_weeks": total, "capacity_km": capacity,
         "volumes": reproject_volumes(trajectory.get("volumes") or [], frames, offset, trajectory["peak_km"],
-                                     capacity, start_km),
+                                     capacity, start_km, lowered),
         "long_runs": [old_long[g] if g < min(offset, len(old_long)) else None for g in range(total)],
         "adjustments": [*(trajectory.get("adjustments") or []),
                         {"kind": "date", "from_week": offset + 1, "previous_race_date": trajectory.get("race_date"),

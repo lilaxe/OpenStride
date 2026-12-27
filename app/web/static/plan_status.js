@@ -25,8 +25,8 @@ function planUpdateAdvice(saved, calibration = null) {
   }
   // a race no plan can follow (beyond the planned range): said, without an update to press
   if (saved.race_change?.problem) return { worth: false, calendar: true, blocked: true,
-    reason: `Race changed in Calendar (${saved.race_change.summary}), no update possible. ${saved.race_change.problem} The plan stays as it was` };
-  if (saved.race_change) return { worth: true, calendar: true, reason: `Race changed in Calendar (${saved.race_change.summary}): update to follow it` };
+    reason: `${saved.race_change.summary}. No update possible. ${saved.race_change.problem} The plan stays as it was` };
+  if (saved.race_change) return { worth: true, calendar: true, reason: `${saved.race_change.summary}. Update the plan to follow it${saved.race_change.warning ? `. ${saved.race_change.warning.replace(/\.$/, "")}` : ""}` };
   // B / C races added or removed in Calendar: the next update places them (app/plan/saved_changes.py season_change)
   if (saved.season_change) return { worth: true, calendar: true, reason: `Calendar changed (${saved.season_change.summary.replace(/^season: /, "")}): update to place them` };
   if (saved.trip_change) return { worth: true, calendar: true, reason: `${saved.trip_change.summary}: update to place them` };
@@ -148,12 +148,13 @@ const PLAN_FOLLOW_KEY = "plan-follow-seen";
 
 function planFollowBanner(saved) {
   const v = saved.version;
-  if (!v || v.kind !== "automatic") return null;
+  if (!v || v.kind !== "automatic" || saved.params.auto_paused) return null;
+  const key = `${PLAN_FOLLOW_KEY}-${saved.id}`;
   try {
-    if (localStorage.getItem(PLAN_FOLLOW_KEY) === String(v.id)) return null;
+    if (localStorage.getItem(key) === String(v.id)) return null;
   } catch (e) { /* storage unavailable: shown at each display */ }
   const box = el("div", "plan-swap plan-follow");
-  box.appendChild(el("span", null, `Plan updated from your data. ${v.summary}.`));
+  box.appendChild(el("span", null, `Plan updated. ${v.summary}.`));
   const see = el("button", "wk-secondary", "Versions");
   see.type = "button";
   see.title = "Compare with the previous version, or restore it";
@@ -163,7 +164,7 @@ function planFollowBanner(saved) {
   const ok = el("button", "wk-secondary", "OK");
   ok.type = "button";
   ok.addEventListener("click", () => {
-    try { localStorage.setItem(PLAN_FOLLOW_KEY, String(v.id)); } catch (e) { /* shown again */ }
+    try { localStorage.setItem(key, String(v.id)); } catch (e) { /* shown again */ }
     box.remove();
   });
   box.append(see, ok);
@@ -214,7 +215,7 @@ function planMissedRuns(data) {
   const today = data.today;
   const weekAgo = new Date(`${today}T00:00:00`);
   weekAgo.setDate(weekAgo.getDate() - 7);
-  const from = weekAgo.toISOString().slice(0, 10);
+  const from = isoDate(weekAgo.getFullYear(), weekAgo.getMonth() + 1, weekAgo.getDate()); // performance.js, local day
   let recent = 0;
   let lastWeek = { planned: 0, missed: 0 };
   const monday = data.plan.weeks.find((w) => w.days.some((d) => d.date === today))?.monday;

@@ -8,8 +8,8 @@
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px 20px;
-  margin-bottom: 18px;
+  gap: 12px 16px;
+  margin-bottom: var(--card-gap);
 }
 
 .sport-filter {
@@ -111,7 +111,7 @@ button.range-reset {
   border: 1px solid rgba(var(--accent-rgb), 0.45);
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--fs-sm);
   box-shadow: none;
 }
@@ -130,8 +130,8 @@ button.range-reset:hover {
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 18px;
+  gap: var(--card-gap);
+  margin-bottom: var(--card-gap);
 }
 
 .kpi-card {
@@ -140,7 +140,7 @@ button.range-reset:hover {
   flex-direction: column;
   gap: 6px;
   min-height: 132px;
-  padding: 16px 18px 0;
+  padding: var(--card-y) var(--card-x) 0;
   box-sizing: border-box;
   overflow: hidden; /* the curve runs to the edges of the tile */
   border: 1px solid var(--glass-border);
@@ -213,9 +213,9 @@ button.range-reset:hover {
 /* weekly curve over the full width, at the bottom of the tile */
 .kpi-spark {
   display: block;
-  width: calc(100% + 36px);
+  width: calc(100% + 2 * var(--card-x));
   height: 34px;
-  margin: auto -18px 0;
+  margin: auto calc(-1 * var(--card-x)) 0;
 }
 
 .kpi-spark-line {
@@ -243,8 +243,8 @@ button.range-reset:hover {
 }
 
 .card-tight {
-  margin-bottom: 16px !important;
-  padding: 16px 20px;
+  margin-bottom: var(--card-gap) !important;
+  padding: var(--card-y) var(--card-x);
 }
 
 .card-head {
@@ -294,8 +294,8 @@ button.range-reset:hover {
   display: grid;
   /* side column (Distribution, Latest activities) never narrower than its name + distance + weather */
   grid-template-columns: minmax(0, 1.75fr) minmax(340px, 1fr);
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: var(--card-gap);
+  margin-bottom: var(--card-gap);
 }
 
 /* filter on a sport: no multisport balance, the chart takes the full width */
@@ -484,7 +484,8 @@ button.range-reset:hover {
 }
 
 .recent-table-head {
-  padding: 0 10px 8px;
+  padding: 0 20px 8px 10px; /* on the right, the scroll bar of the list too: titles above their values */
+  letter-spacing: 0.04em;
 }
 
 .recent-table-head span:not(:first-child) {
@@ -550,10 +551,10 @@ button.range-reset:hover {
 }
 
 .recent-name {
-  display: block;
+  display: -webkit-box; /* two lines at most */
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .recent-meta {
@@ -572,8 +573,8 @@ button.range-reset:hover {
   color: var(--text-muted);
 }
 
-/* narrow card (window of about 1200 px): room for the name, the weather under the distance */
-@container (max-width: 340px) {
+/* narrow card (window under about 1450 px): room for the name, the weather under the distance */
+@container (max-width: 390px) {
   .recent-table-head,
   .recent-list li {
     grid-template-columns: minmax(0, 1fr) 62px 20px;
@@ -696,7 +697,7 @@ button.range-reset:hover {
 .map-card .map-wrap {
   position: relative;
   flex: 1;
-  min-height: 460px;
+  min-height: clamp(340px, 46vh, 460px);
 }
 
 .map-box {
@@ -1038,6 +1039,11 @@ button.range-reset:hover {
 @media (max-width: 1000px) {
   .overview-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* one column: the latest activities before the map */
+  .recent-card {
+    order: -1;
   }
 }
 

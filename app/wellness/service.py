@@ -74,7 +74,7 @@ def resting_hr_series(db: Session) -> list[tuple[date, int]]:
     """(date, resting HR) of all measured days, sorted by date."""
     rows = (
         db.query(DailyWellness.date, DailyWellness.resting_hr)
-        .filter(DailyWellness.resting_hr.isnot(None))
+        .filter(DailyWellness.resting_hr > 0)  # a zero from the device does not count as a measured day
         .order_by(DailyWellness.date)
         .all()
     )

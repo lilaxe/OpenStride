@@ -12,6 +12,8 @@ SHARED = {".kpi-value", ".period-range", ".trend-line"}
 def _own_classes(sheet: Path) -> set[str]:
     """Classes the sheet styles on their own (".card"), not inside another one (".map-card .card")."""
     text = re.sub(r"/\*.*?\*/", "", sheet.read_text(encoding="utf-8"), flags=re.S)
+    while re.search(r"\([^(){}]*\)(?=[^{}]*\{)", text):  # commas inside :is(...) do not separate two selectors
+        text = re.sub(r"\([^(){}]*\)(?=[^{}]*\{)", "", text)
     return {part.strip() for selector in re.findall(r"([^{}]+)\{", text) for part in selector.split(",")
             if re.fullmatch(r"\s*\.[\w-]+\s*", part)}
 

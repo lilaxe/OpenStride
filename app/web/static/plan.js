@@ -87,7 +87,7 @@ function planNeverChosen() {
   }
 }
 
-const planSavedLabel = (p) => `${p.name} — ${p.race_date ? planDate(p.race_date) : "maintenance"}`;
+const planSavedLabel = (p) => `${p.params?.auto_paused ? "Manual · " : ""}${p.name} — ${p.race_date ? planDate(p.race_date) : "maintenance"}`;
 
 // List of saved plans in the menu above the settings.
 async function planLoadSavedList() {
@@ -115,8 +115,11 @@ function planInitSaved() {
     button.appendChild(document.createElement("selectedcontent"));
     picker.prepend(button);
   }
-  document.getElementById("plan-saved").addEventListener("change", (e) => {
+  picker.addEventListener("change", (e) => {
     planSetSavedId(e.target.value);
+    // Keyboard selection can leave the old plan's bubble over the next form.
+    tipSetRich(PLAN_PICKER_LABEL, null);
+    tipRefresh(PLAN_PICKER_LABEL);
     // without waiting for the computation: the buttons and the state of the old plan do not stay displayed
     document.getElementById("plan-saved-box").classList.add("is-pending"); // space kept (no jump)
     document.getElementById("plan-status").classList.add("is-pending"); // hidden, height kept
@@ -145,19 +148,36 @@ async function planDeleteAll() {
   }
 }
 
+// Race to come that this plan added to Calendar and that no other saved plan prepares
+async function planOwnRace(id) {
+  const res = await fetch("/api/plan/saved");
+  const plans = res.ok ? await res.json() : [];
+  const raceId = plans.find((p) => String(p.id) === id)?.params.event_id;
+  if (!raceId || plans.filter((p) => p.params.event_id === raceId).length > 1) return null;
+  return (planLastData?.events || []).find((e) => e.id === raceId && e.from_plan) || null;
+}
+
 async function planDelete() {
   const name = document.getElementById("plan-saved").selectedOptions[0]?.text || "this plan";
-  if (!(await appConfirm(`Delete "${name}" and all its versions? This cannot be undone.`,
-    { title: "Delete the plan", ok: "Delete", danger: true }))) return;
   const id = planSavedId();
+  const race = await planOwnRace(id);
+  const answer = await appConfirm(`Delete "${name}" and all its versions? This cannot be undone.${race ? ` Its race ${race.name} was added to Calendar by the plan.` : ""}`,
+    race ? { title: "Delete the plan", ok: "Delete the plan only", other: "Delete the race too" } : { title: "Delete the plan", ok: "Delete", danger: true });
+  if (!answer) return;
+  let raceKept = false;
   try {
     await planRun("Deleting the plan…", async () => {
       const res = await fetch(`/api/plan/saved/${id}`, { method: "DELETE" });
       if (!res.ok && res.status !== 404) throw new Error(`deletion refused (${res.status})`);
+      if (answer === "other") {
+        const gone = await fetch(`/api/goals/events/${race.id}`, { method: "DELETE" }).catch(() => null);
+        raceKept = !gone || (!gone.ok && gone.status !== 404);
+      }
       planSetSavedId("");
       await planLoadSavedList();
       return planFetchCurrent();
     });
+    if (raceKept) planStatusMessage(`Plan deleted, but ${race.name} is still in Calendar: delete it there.`);
   } catch (e) {
     planStatusMessage(`Failed: ${e.message}`);
   }
@@ -286,24 +306,25 @@ function planFillSelect(select, options, value) {
   if (value !== undefined && options.some(([v]) => v === value)) select.value = value;
 }
 
-// Season option of the picker: the race (priority) and the B / C races of Calendar placed before it
+// Show earlier running races without promising a place in a particular week.
 let planSeasonEvents = [];
 function planSeasonBefore(e, events) {
-  return events.filter((o) => o.id !== e.id && ["B", "C"].includes(o.priority) && o.event_date < e.event_date
+  return events.filter((o) => o.id !== e.id && o.kind !== "other" && o.event_date < e.event_date
     && o.days_left >= 0);
 }
 
-// hover of the Target picker: the B / C races of the chosen season
+// Hover of the target picker, including an earlier A race in a road-to-trail season.
 function planSeasonTitle() {
   const select = document.getElementById("plan-event");
   const e = planSeasonEvents.find((o) => String(o.id) === select.value);
   const before = e ? planSeasonBefore(e, planSeasonEvents) : [];
-  select.title = before.length ? `Placed in the plan: ${before.map((o) => `${o.name} (${o.priority}, ${planDate(o.event_date)})`).join(", ")}` : "";
+  const label = document.getElementById("plan-others").checked ? "Earlier races" : "Ignored races";
+  select.title = before.length ? `${label}: ${before.map((o) => `${o.name} (${o.priority || "A"}, ${planDate(o.event_date)})`).join(", ")}` : "";
 }
 
 function planSeasonOption(e, events) {
   const before = planSeasonBefore(e, events);
-  const extra = before.length ? ` · +${before.length} B/C race${before.length > 1 ? "s" : ""}` : "";
+  const extra = before.length ? ` · ${before.length} earlier race${before.length > 1 ? "s" : ""}` : "";
   return `${e.name}${e.priority ? ` (${e.priority})` : ""} — ${planDate(e.event_date)}${extra}`;
 }
 
@@ -344,9 +365,11 @@ function planBindControls() {
 function planInitControls(data) {
   const prefs = planLoadPrefs();
   planSeasonEvents = data.events;
+  const missing = data.reason === "missing_race" && prefs.event;
   planFillSelect(
     document.getElementById("plan-event"),
     [
+      ...(missing ? [[prefs.event, "Choose another race…"]] : []),
       [PLAN_MAINTENANCE, "Fitness maintenance (no race)"],
       ...data.events.map((e) => [String(e.id), planSeasonOption(e, data.events)]),
       [PLAN_MANUAL, "Custom date…"],
@@ -354,10 +377,11 @@ function planInitControls(data) {
     // default: the next A race (a B / C race is placed inside its season), else the next race
     prefs.event ?? (data.events.length ? String((data.events.find((e) => e.priority === "A") || data.events[0]).id) : PLAN_MAINTENANCE),
   );
-  planSeasonTitle();
+  if (missing) document.getElementById("plan-event").options[0].disabled = true;
   document.getElementById("plan-date").min = planIsoDate(1);
   PLAN_FIELDS.forEach(([id, key, usual]) => { document.getElementById(id).value = prefs[key] || usual; });
   PLAN_BOXES.forEach(([id, key, usual]) => { document.getElementById(id).checked = prefs[key] ?? usual; });
+  planSeasonTitle();
   document.getElementById("plan-strength").value = planStrengthPref(prefs);
   const startInput = document.getElementById("plan-start");
   // start possible in a past week (12 at most, like the server): past weeks
@@ -603,6 +627,7 @@ function planRender(data) {
   if (!hasPlan) document.getElementById("plan-vertical-box").hidden = true;
   planRenderSavedBar(data);
   planRenderSavedExtras(data);
+  planRenderToday(data);
 
   if (!data.saved) {
     planInitControls(data);
@@ -614,7 +639,8 @@ function planRender(data) {
   if (!hasPlan) {
     empty.textContent = {
       past_date: "The race date must be in the future.",
-      other: "Triathlon and other sports are not prepared: choose a running race, or a type (marathon, half marathon…) to prepare for it anyway.",
+      other: "Choose a road or trail race to build a running plan.",
+      missing_race: "This race is no longer upcoming. Choose another race.",
       limit: data.reason_text,
     }[data.reason] || "Reference VO2 unavailable: runs with heart rate or a race time in the Calendar tab are needed.";
     document.getElementById("plan-estimate").hidden = true;
@@ -641,6 +667,26 @@ function planRender(data) {
   planRenderFeedback(data); // plan_feedback.js
   planRenderInterruption(data); // plan_interruption.js
   planRenderWeeks(data);
+}
+
+// Top of a saved plan: workout of the day, or the next one after a rest day. A click opens its detail.
+function planRenderToday(data) {
+  const old = document.getElementById("plan-today");
+  const box = el("div", "plan-today"); // new node: planSessionOpens adds listeners
+  box.id = old.id;
+  old.replaceWith(box);
+  const days = data.saved && data.plan ? data.plan.weeks.flatMap((w) => w.days).filter((d) => d.date >= data.today) : [];
+  const day = days.find((d) => d.sessions.length);
+  box.hidden = !day;
+  if (!day) return;
+  const s = day.sessions.find((x) => x.kind === "R") || day.sessions[planMainIndex(day)] || day.sessions[0];
+  const others = day.sessions.filter((x) => x !== s).map((x) => x.name);
+  const isToday = day.date === data.today;
+  const when = isToday ? "Today" : `${days[0].date === data.today ? "Rest today, then " : "First workout: "}${planDate(day.date, { weekday: "long", day: "2-digit", month: "2-digit" })}`;
+  const ran = isToday && (day.done || []).some((x) => x.sport === "run");
+  box.append(el("span", null, when), el("strong", null, s.name), el("span", null, [s.total_text, others.length ? `+ ${others.join(", ")}` : ""].filter(Boolean).join(" · ")));
+  if (ran) box.appendChild(el("span", "plan-status-done", "done"));
+  if (s.steps && s.steps.length) planSessionOpens(box, s, day.date);
 }
 
 // Export of the upcoming workouts (.zip: .fit per running workout, plan.ics, plan.txt), app/plan/export.py
@@ -706,7 +752,7 @@ function planTotalStat(plan) {
   const what = plan.maintenance ? "over the cycle" : "in total";
   const title = [unit === "km" ? null : `${fmtKm(km, 0)} and ${fmtElevation((total - km) * 100)} of D+ in the workouts`,
     plan.maintenance ? null : "Race not counted"].filter(Boolean).join(". ");
-  return planStat(total, unit, done > 0 ? `${what} · ${done} run` : what, title);
+  return planStat(total, unit, done > 0 ? `${what} · ${done} done` : what, title);
 }
 
 // Maintenance: what is missing in the last weeks and what the cycle does about it
@@ -864,7 +910,7 @@ function planRenderEstimate(data) {
 
 // Summary tile of a trail race (app/fitness/trail_estimate.py), in the place of the road chance of success: the
 // most likely time, its range under it, the edge coloured by the cut-off margin; how it is read in the bubble.
-// "Finish" when the history holds no trail result.
+// "Finish" without a trail result nor a level.
 function planTrailStat(data) {
   const est = data.trail_estimate;
   if (!est || !est.available) return null;
@@ -878,9 +924,10 @@ function planTrailStat(data) {
     if (est.cutoff_h) frag.append(el("span", "ib-row", `Cut-off ${fmtDuration(est.cutoff_h * 3600)}: pace to finish with a margin of at least 15 %`));
   } else {
     card = planStat(fmtDuration(est.mid_s), "", `estimated time · ${fmtDuration(est.low_s)} – ${fmtDuration(est.high_s)}`);
-    frag.append(el("span", "ib-row", est.method === "category"
-      ? `From your km-effort per hour in ${est.results} past ${est.category} ${est.basis === "races" ? "race" : "outing"}(s)`
-      : `Riegel-type extrapolation of ${est.results} ${est.basis === "races" ? "race" : "outing"}(s), exponent `
+    if (est.method === "level") frag.append(el("span", "ib-row", "From your MAS: no trail result yet. Your endurance in climbs and descents is unknown, hence the wide range. A long trail outing makes it yours."));
+    else frag.append(el("span", "ib-row", est.method === "category"
+      ? `From your km-effort per hour in ${est.results} past ${est.category} ${est.basis === "races" ? "race" : "outing"}${est.results > 1 ? "s" : ""}`
+      : `From ${est.results} ${est.basis === "races" ? "race" : "outing"}${est.results > 1 ? "s" : ""} of other sizes, exponent `
         + `${planNum(est.exponent.value)} (${est.exponent.source === "calibrated" ? "calibrated on your results" : "default, fewer than two results"})`));
     if (c) {
       frag.append(el("span", "ib-row", `Cut-off ${fmtDuration(c.cutoff_h * 3600)}: ${fmtDuration(Math.abs(c.margin_slow_s))} `
@@ -901,6 +948,7 @@ function planTrailEstimateInfo() {
     el("span", "ib-sec", "How it is computed"),
     el("span", "ib-row", "Same category: race km-effort ÷ your km-effort per hour in past results of that category, recent ones weighing more"),
     el("span", "ib-row", "Other category: time × (km-effort ratio) ^ exponent, exponent from your own results (1.15 until two exist)"),
+    el("span", "ib-row", "No trail result: today's road time over the km-effort (100 m of D+ = 1 km), plus 15 %"),
     el("span", "ib-row", "Range: ± the spread of your results and of the exponent; a cut-off is read at the slow end"),
     el("span", "ib-note", "Order of magnitude, not a prediction: weather, night and terrain move a trail time."),
   );
@@ -918,7 +966,7 @@ function planSuccessStat(data) {
   const est = data.estimate;
   if (!est || !est.available) return null;
   const level = est.probability_pct >= 70 ? "good" : est.probability_pct >= 40 ? "mid" : "low";
-  const card = planStat(est.probability_pct, "%", `chance of success · ${est.verdict}`);
+  const card = planStat(est.probability_pct, "%", `estimated chance · ${est.verdict}`);
   card.classList.add("plan-success", `plan-success-${level}`);
   const src = data.target.source === "race" ? " (read from the race)" : "";
   const gain = est.mas_gain_needed > 0 ? `+${planNum(est.mas_gain_needed)} km/h to gain` : "already reached";
@@ -1201,7 +1249,7 @@ function planVerticalTags(w) {
   if (!v) return [];
   const tags = [];
   if (v.big_descent) {
-    tags.push(planWeekTag("big descent", `Trail: one outing this week comes down about ${v.descent_m} m (descent schedule: primer 10-12 weeks out, then every 3 weeks, none in the last 2-3 weeks)`));
+    tags.push(planWeekTag("big descent", `One outing of the week comes down about ${fmtElevation(v.descent_m)}.`));
   }
   const planned = w.dplus && w.dplus.planned;
   const lacking = planned ? planned.missing_m : v.gain_m - v.placed_m;
@@ -1240,7 +1288,7 @@ function planCrossTag(ct) {
 function planFollowTags(w, plan) {
   const tags = [];
   const adh = w.adherence;
-  if (adh && adh.count) tags.push(planWeekTag(`${adh.done}/${adh.count} done · ${adh.km_pct} % km`, planAdherenceTitle(adh), "wk-tag-muted"));
+  if (adh && adh.count) tags.push(planWeekTag(`${adh.done}/${adh.count} done`, planAdherenceTitle(adh), "wk-tag-muted"));
   if (w.runs && w.runs !== plan.runs_per_week && !w.race_week) tags.push(planWeekTag(`${w.runs} workouts`, "", "wk-tag-muted"));
   if ((w.warnings || []).length) tags.push(planWeekTag(`⚠ ${w.warnings.length}`, w.warnings.join("\n"), "wk-tag-warn"));
   return tags;
@@ -1272,23 +1320,27 @@ function planVolumeText(w) {
   return `${w.planned_effort_km} km-effort (${w.planned_km} km${gain ? ` + ${fmtElevation(gain)} D+` : ""})`;
 }
 
-// Total of a week row (volume, D+ target of a trail week, time, done so far) with its tooltip.
+// Figures of a week row, in columns: D+ of a trail week, distance, time; "done / planned" once the week has started. The rest
+// (km-effort, D+ of the runs) is in the tooltip and in the open week.
 function planWeekTotal(w) {
   const trail = w.planned_effort_km != null;
-  const vd = w.vertical_done; // trail: D+ / D- done this week (V2-3.8)
-  const climbed = vd && vd.gain_m ? ` + ${fmtElevation(vd.gain_m)} D+` : "";
-  const run = trail ? `${w.done_effort_km} km-effort (${w.done_km} km${climbed})` : `${w.done_km} km`;
-  const done = w.days.some((d) => d.past) ? ` · done ${run}` : "";
-  // race week: the race is not in the planned volume; its distance is shown beside it
-  const race = w.days.flatMap((d) => d.sessions || []).find((x) => x.kind === "R" && x.race_km);
-  const raceText = race ? ` + race ${fmtKm(race.race_km)}` : "";
+  const started = w.days.some((d) => d.past);
+  const race = w.days.flatMap((d) => d.sessions || []).find((x) => x.kind === "R" && x.race_km); // not in the planned volume
+  const training = !race || planWeekVolume(w); // nothing but the race: no "0 km" and "0 s" beside it
+  const km = [training && `${w.planned_km} km`, race && `race ${fmtKm(race.race_km)}`].filter(Boolean).join(" + ");
   const v = w.vertical;
-  const target = v && v.gain_m ? ` · D+ target ${fmtElevation(v.gain_m)}` : "";
-  const tot = el("span", "wk-total", `${planVolumeText(w)}${trail ? "" : " running"}${raceText} · ≈ ${w.planned_time}${target}${done}`);
-  if (trail) tot.title = ["1 km-effort = 1 km, or 100 m of D+ in a workout. The time is an estimate at your easy effort.",
-    v && v.gain_m ? `Target of the week, all runs: D+ ${fmtElevation(v.gain_m)}, D− ${fmtElevation(v.descent_m)}.` : null,
-    v && v.placed_m != null ? `Placed with your terrain, easy runs included: ${fmtElevation(v.placed_m)} (${Math.round(v.coverage * 100)} %).` : null,
-    vd && vd.descent_m != null ? `D− run: ${fmtElevation(vd.descent_m)}.` : null].filter(Boolean).join("\n");
+  const runs = w.days.flatMap((d) => d.sessions || []).filter((s) => s.kind !== "X");
+  const gain = (v && v.gain_m) || runs.reduce((a, s) => a + (s.gain_m || 0), 0);
+  const climbed = started && w.vertical_done && w.vertical_done.gain_m != null ? `done ${fmtElevation(w.vertical_done.gain_m).replace(/\s*m$/, "")} / ` : "";
+  // before the week starts: the D+ your terrain allows, when it falls short of the target
+  const reach = !started && v && v.placed_m != null && v.placed_m < v.gain_m ? `terrain ${fmtElevation(v.placed_m).replace(/\s*m$/, "")} / ` : "";
+  const tot = el("span", "wk-total plan-week-total");
+  if (trail) tot.appendChild(el("span", "plan-week-dplus", gain ? `${climbed}${reach}${fmtElevation(gain)} D+` : ""));
+  tot.append(el("span", "plan-week-km", `${started ? `done ${w.done_km} km / ` : ""}${km}`),
+    el("span", "plan-week-time", training ? `≈ ${w.planned_time}` : ""));
+  if (!trail) return tot;
+  tot.title = [`Planned: ${w.planned_effort_km} km-effort (km + D+ / 100)${started ? `, done: ${w.done_effort_km}` : ""}.`,
+    v && v.placed_m != null && v.gain_m ? `D+ your terrain allows: ${fmtElevation(v.placed_m)}, target ${fmtElevation(v.gain_m)}.` : null].filter(Boolean).join("\n");
   return tot;
 }
 
@@ -1373,7 +1425,7 @@ function planRenderWeeks(data) {
     week.dataset.monday = w.monday;
     week.appendChild(planWeekSummary(w, plan, current));
 
-    const split = planDplusSplit(w);
+    const split = planDplusSplit(w, false);
     if (split) week.appendChild(split);
     const grid = el("div", "plan-days");
     w.days.forEach((d) => grid.appendChild(planDayCell(d, data)));

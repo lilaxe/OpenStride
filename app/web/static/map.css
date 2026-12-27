@@ -451,6 +451,7 @@
 }
 
 [data-theme="dark"] .mp-point .mp-pin,
+[data-theme="liquid-dark"] .mp-point .mp-pin,
 [data-theme="night"] .mp-point .mp-pin {
   --mp-pin-dark: #6c7673; /* fixed: as the white number asks */
 }

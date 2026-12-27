@@ -8,10 +8,14 @@ import pytest
 
 from app.config import BASE_DIR
 
-SOURCE = (BASE_DIR / "app" / "web" / "static" / "colors.js").read_text(encoding="utf-8")
+STATIC = BASE_DIR / "app" / "web" / "static"
+SOURCE = (STATIC / "colors.js").read_text(encoding="utf-8")
+STYLE = (STATIC / "style.css").read_text(encoding="utf-8")
 MODES, SETS = SOURCE.split("const MODES = {")[1].split("const SETS = {")
 THEMES = {m[1].strip('"'): m[2] for m in re.finditer(r'^  ("?[\w-]+"?): \{\n(.*?)^  \},', MODES, re.S | re.M)}
 COLOURS = {m[1]: dict(re.findall(r'(\w+): "([^"]*)"', m[2])) for m in re.finditer(r'^  "([\w-]+)": \{(.*?)\},$', SETS, re.S | re.M)}
+FAMILIES = {mode: (re.findall(r'palettes: "([\w-]+)"', body) or [mode])[0] for mode, body in THEMES.items()}
+COMBINATIONS = [(mode, name) for mode, family in FAMILIES.items() for name, c in COLOURS.items() if c["mode"] == family]
 
 # colour vision deficiencies, linear RGB (Machado 2009, full severity)
 DEUTAN = ((.367322, .860646, -.227968), (.280085, .672501, .047413), (-.01182, .04294, .968881))
@@ -61,14 +65,19 @@ def surface(theme):
     return re.search(r'surface: "(#\w{6})"', THEMES[theme])[1]
 
 
+def mix(colour, base, share):
+    """CSS color-mix in sRGB, with the result rounded to bytes."""
+    return "#" + "".join(f"{round(int(colour[i:i + 2], 16) * share + int(base[i:i + 2], 16) * (1 - share)):02x}" for i in (1, 3, 5))
+
+
 def test_every_theme_and_set_is_read():
-    """Three surfaces, each with six palettes including both Vice colour sets."""
-    assert set(THEMES) == {"paper", "night", "dark"}
+    """Five themes with independent colour preferences and four palettes each."""
+    assert set(THEMES) == {"paper", "night", "dark", "liquid-light", "liquid-dark"}
+    assert len({re.search(r'store: "([\w-]+)"', body)[1] for body in THEMES.values()}) == len(THEMES)
     for mode in THEMES:
-        keys = [k for k, c in COLOURS.items() if c["mode"] == mode]
-        assert len(keys) == 6
-        assert sum(k.startswith("vice-") for k in keys) == 2
-    assert {c["mode"] for c in COLOURS.values()} == set(THEMES)
+        keys = [k for m, k in COMBINATIONS if m == mode]
+        assert len(keys) == 4
+    assert {c["mode"] for c in COLOURS.values()} == set(FAMILIES.values())
 
 
 @pytest.mark.parametrize("name", COLOURS)
@@ -82,25 +91,37 @@ def test_colours_side_by_side_stay_apart(name):
 
 
 @pytest.mark.parametrize("name", COLOURS)
-def test_accent_and_data_colours_read_on_the_cards(name):
-    """Accent 4.5:1 on the cards and under its text; data colours 2:1 at least on a light theme, 3:1 on a dark one."""
+def test_run_keeps_the_tint_of_the_palette(name):
+    """Run / endurance has the tint of the accent, the colour shown first in the palette bubble: only lighter or darker."""
+    (_, a, b), (_, c, d) = (oklab(linear(COLOURS[name][k])) for k in ("accent", "green"))
+    assert 100 * ((a - c) ** 2 + (b - d) ** 2) ** .5 <= 4.5
+
+
+@pytest.mark.parametrize("mode,name", COMBINATIONS)
+def test_accent_and_data_colours_read_on_the_cards(mode, name):
+    """Accent and selection labels keep 4.5:1 contrast. Data colours reach 2:1 on light cards and 3:1 on dark cards."""
     c = COLOURS[name]
-    card = surface(c["mode"])
-    light = '"color-scheme": "light"' in THEMES[c["mode"]]
+    card = surface(mode)
+    light = '"color-scheme": "light"' in THEMES[mode]
     assert contrast(c["accent"], card) >= 4.5 and contrast(c["accent"], c["onAccent"]) >= 4.5
+    assert contrast(c["hover"], c["onAccent"]) >= 4.5
+    ink = re.search(r'"--text": "(#\w{6})"', THEMES[mode])[1]
+    share = int(re.search(r"--accent-text: .*?var\(--accent\) (\d+)%", STYLE)[1]) / 100
+    tint = float(re.search(r"--accent-soft: .*?var\(--accent-rgb\), ([\d.]+)", STYLE)[1])
+    assert contrast(mix(c["accent"], ink, share), mix(c["accent"], card, tint)) >= 4.5
     low = {k: round(contrast(c[k], card), 1) for k in (*SPORTS, "amber", "red", "teal") if contrast(c[k], card) < (2 if light else 3)}
     assert not low, low
 
 
-@pytest.mark.parametrize("name", COLOURS)
-def test_texts_in_a_data_colour_read_on_the_cards(name):
-    """A text in a data colour (chip of a run, share of a sport), mixed with the ink of the theme: 4.5:1 at least."""
-    c, theme = COLOURS[name], THEMES[COLOURS[name]["mode"]]
+@pytest.mark.parametrize("mode,name", COMBINATIONS)
+def test_texts_in_a_data_colour_read_on_the_cards(mode, name):
+    """Coloured labels keep at least 4.5:1 contrast on cards and on badges tinted with the same colour."""
+    c, theme = COLOURS[name], THEMES[mode]
     ink, share = re.search(r'"--text": "(#\w{6})"', theme)[1], int(re.search(r'"--data-text-mix": "(\d+)%"', theme)[1]) / 100
-    texts = {k: "#" + "".join(f"{round(int(c[k][i:i + 2], 16) * share + int(ink[i:i + 2], 16) * (1 - share)):02x}" for i in (1, 3, 5))
-             for k in (*SPORTS, "amber", "red", "teal")}
-    low = {k: round(contrast(t, surface(c["mode"])), 1) for k, t in texts.items() if contrast(t, surface(c["mode"])) < 4.5}
-    assert not low, low
+    for k in (*SPORTS, "amber", "red", "teal"):
+        text = mix(c[k], ink, share)
+        assert contrast(text, surface(mode)) >= 4.5, k
+        assert contrast(text, mix(c[k], surface(mode), .16)) >= 4.5, k
 
 
 @pytest.mark.parametrize("theme", THEMES)

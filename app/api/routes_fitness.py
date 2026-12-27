@@ -19,14 +19,14 @@ from app.db.models import Activity
 from app.fitness import cache as fitness_cache
 from app.fitness import coach_settings, heat_weather, manual_races, physio_settings, race_exclusions
 from app.fitness.activity_types import OVERVIEW_SPORT_TYPES, KNOWN_TYPES
-from app.fitness.coach_analysis import get_coach_analysis
+from app.fitness.coach_analysis import get_coach_analysis, level_tile
 from app.fitness.dashboard import get_dashboard, window_bounds
 from app.fitness.form_curve import form_curve
+from app.fitness.physio_auto import automatic
 from app.fitness.period import clamp_weeks, history_weeks
-from app.fitness.level import current_level, with_level_mas
+from app.fitness.level import current_level
 from app.fitness.race_prediction import predict_races
 from app.fitness.records import get_records
-from app.fitness.training_status import estimate_vo2max
 from app.plan.training_week import training_week_facts
 from app.strength import journal
 from app.weather.cache import weather_of
@@ -127,6 +127,7 @@ def put_coach_settings(body: CoachSettings, db: DbSession):
 class PhysioSettings(BaseModel):
     """Analysis tab settings; None = original value (.env, watch, derived from runs)."""
     hr_max: int | None = Field(default=None, ge=120, le=230)
+    hr_rest: int | None = Field(default=None, ge=25, le=110)
     zones: list[int] | None = None  # upper bounds of Z1 to Z4 (bpm)
     vo2max_pct: float | None = Field(default=None, ge=-30, le=30)  # calibration of the estimated VO2max
     weight_kg: float | None = Field(default=None, ge=30, le=200)
@@ -137,19 +138,19 @@ def get_physio_settings(db: DbSession):
     return physio_settings.get(db)
 
 
+@router.get("/physio-settings/auto")
+def get_physio_auto(db: DbSession):
+    """What the empty fields stand for, with the source of each."""
+    return automatic(db)
+
+
 @router.put("/physio-settings")
 def put_physio_settings(body: PhysioSettings, db: DbSession):
     values = body.model_dump()
     problem = physio_settings.problem(values)
     if problem:
         raise HTTPException(400, problem)
-    before = physio_settings.get(db)
-    saved = physio_settings.save(db, values)
-    # level, race times and history depend on max HR and zones; the VO2max calibration
-    # is applied on read (no recomputation of the whole history for a %)
-    if (before["hr_max"], before["zones"]) != (saved["hr_max"], saved["zones"]):
-        fitness_cache.invalidate()
-    return saved
+    return physio_settings.save(db, values)  # fitness.cache observes committed profile changes
 
 
 class NutritionBody(BaseModel):
@@ -219,7 +220,7 @@ def delete_manual_race(race_id: int, db: DbSession):
 @router.get("/vo2max")
 def fitness_vo2max(db: DbSession, weeks: int = 8):
     """VO2max tile alone (after a calibration change): without recomputing the whole analysis."""
-    return with_level_mas(estimate_vo2max(db, datetime.now(), clamp_weeks(weeks)), current_level(db))
+    return level_tile(db, datetime.now(), clamp_weeks(weeks))
 
 
 @router.get("/coach/ai")

@@ -26,6 +26,7 @@ async function loadGoals() {
   renderEvents();
   renderSeasonTimeline(); // goals_season.js
   loadEstimates();
+  loadMoves();
 }
 
 let raceEstimates = {}; // {race id: {estimate, warnings}} of the upcoming races
@@ -35,6 +36,46 @@ async function loadEstimates() {
   if (!res.ok) return;
   raceEstimates = (await res.json()).estimates;
   renderEvents();
+}
+
+let raceMoves = {}; // {race id: plans to update since the race was changed} (app/plan/race_move.py)
+
+async function loadMoves() {
+  const res = await fetch("/api/goals/moves");
+  if (!res.ok) return;
+  raceMoves = (await res.json()).moves;
+  renderEvents();
+}
+
+// Form: what a new date does to a plan, then the warning of a long delay decided late
+function raceMoveRows(plan) {
+  return [adviceRow({ title: plan.title, text: plan.text, level: "info" }), ...(plan.warning ? [adviceRow({ text: plan.warning })] : [])];
+}
+
+const raceMovesOpen = new Set(); // plans whose detail is open: kept when the list is drawn again
+
+// Race row: one line, its detail on a click
+function raceMoveFold(plan) {
+  const fold = el("details", `race-move${plan.warning ? " warn" : ""}`);
+  fold.open = raceMovesOpen.has(plan.plan_id);
+  fold.addEventListener("toggle", () => raceMovesOpen[fold.open ? "add" : "delete"](plan.plan_id));
+  fold.addEventListener("click", (ev) => ev.stopPropagation()); // the row opens the page of the race
+  const body = el("div", "race-move-body");
+  body.append(el("p", null, plan.text), ...(plan.warning ? [el("p", "race-move-warning", plan.warning)] : []), racePlanButton(plan.plan_id));
+  fold.append(el("summary", null, plan.title), body);
+  return fold;
+}
+
+function racePlanButton(id) {
+  const b = el("button", "wk-secondary", "Open the plan");
+  b.type = "button";
+  b.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    planSetSavedId(String(id)); // plan.js
+    planSavedListLoaded = false;
+    openTab("plan");
+  });
+  return b;
 }
 
 // Kind of a race: runner on a flat line (road), on a ridge (trail), stopwatch (other)
@@ -64,6 +105,14 @@ function racePriority(e) {
   return badge;
 }
 
+// race added by saving a plan whose race was entered by hand
+function raceOrigin(e) {
+  const tag = el("span", "event-badge", "from plan");
+  tag.title = "Added when a plan with a custom date was saved. Edit it here: the plan follows at its next update";
+  tag.hidden = !e.from_plan;
+  return tag;
+}
+
 function raceDate(e) {
   return fmtDate(new Date(`${e.event_date}T00:00`)); // dd/mm/yyyy
 }
@@ -82,11 +131,11 @@ function raceEstimate(e) {
   if (!est || e.days_left < 0) return null;
   const box = el("div", "race-est");
   if (est.finish_only) {
-    box.append(el("strong", null, "Finish"), el("span", "race-line", "no trail result to time it"));
+    box.append(el("strong", null, "Finish"), el("span", "race-line", "no trail result nor MAS to time it"));
     return box;
   }
   const fmt = est.kind === "trail" ? fmtDuration : fmtClock;
-  box.title = est.kind === "trail" ? "Estimated time, from your trail results (km-effort per hour)"
+  box.title = est.kind === "trail" ? `Estimated time, from your ${est.method === "level" ? "MAS: no trail result yet, wide range" : "trail results (km-effort per hour)"}`
     : "Estimated time: today's level over this distance, as the prediction of the Analysis tab";
   box.title += `. Range: ${fmt(est.low_s)} – ${fmt(est.high_s)}`;
   const cutoff = { comfortable: "cut-off comfortable", tight: "cut-off tight", at_risk: "cut-off at risk" }[est.cutoff_level];
@@ -176,7 +225,7 @@ function eventItem(e) {
   const name = el("button", "race-name", e.name);
   name.type = "button";
   name.title = "Open the page of the race";
-  line.append(name, racePriority(e));
+  line.append(name, racePriority(e), raceOrigin(e));
   main.append(line, el("div", "race-line", `${raceDate(e)} · ${raceWhen(e)}`), el("div", "race-figures", figures.join(" · ")));
 
   const actions = el("div", "race-actions");
@@ -193,10 +242,16 @@ function eventItem(e) {
   const est = raceEstimate(e);
   li.append(raceIcon(e), main, ...(est ? [est] : []), actions);
   const warnings = e.days_left >= 0 ? (raceEstimates[e.id] || {}).warnings || [] : [];
-  if (warnings.length) { // rows as the Plan warnings (ui_states.js)
-    const box = el("div", "advice-list event-warnings");
-    warnings.forEach((w) => box.appendChild(adviceRow({ text: w })));
-    li.append(box);
+  const moves = raceMoves[e.id] || [];
+  if (warnings.length || moves.length) {
+    const notes = el("div", "event-warnings");
+    notes.append(...moves.map(raceMoveFold));
+    if (warnings.length) { // rows as the Plan warnings (ui_states.js)
+      const box = el("div", "advice-list");
+      warnings.forEach((w) => box.appendChild(adviceRow({ text: w })));
+      notes.append(box);
+    }
+    li.append(notes);
   }
   li.addEventListener("click", () => racePageOpen(e));
   return li;
@@ -226,6 +281,7 @@ function eventFormFill(e) {
   eventField("fold-title").textContent = `Edit ${e.name}`;
   eventField("cancel").hidden = false;
   eventCourseNote("");
+  eventField("move-note").hidden = true;
   eventField("fold").open = true;
   eventField("form").scrollIntoView({ block: "nearest" });
   eventField("error").hidden = true;
@@ -238,11 +294,27 @@ function eventFormReset() {
   eventField("submit").textContent = "Add the race";
   eventField("fold-title").textContent = "Add a race";
   eventField("fold").open = false;
+  eventField("move-note").hidden = true;
   eventCourseNote("");
   eventField("cancel").hidden = true;
   eventField("error").hidden = true;
   eventField("status-box").hidden = true;
 }
+
+// Date changed in the form: what it does to the plans of the race, before it is saved
+async function eventMoveNote() {
+  const box = eventField("move-note");
+  const [id, day] = [eventEditId, eventField("date").value];
+  const race = id != null && goalsState.events.find((x) => x.id === id);
+  box.hidden = true;
+  if (!race || !day || day === race.event_date) return;
+  const res = await fetch(`/api/goals/events/${id}/move?day=${day}`);
+  if (!res.ok || eventEditId !== id || eventField("date").value !== day) return; // changed again meanwhile
+  const { plans } = await res.json();
+  box.replaceChildren(...plans.flatMap((p) => raceMoveRows(p)));
+  box.hidden = !plans.length;
+}
+eventField("date").addEventListener("change", eventMoveNote);
 
 function eventCourseNote(text) {
   eventField("course-note").textContent = text;
@@ -276,7 +348,7 @@ function eventNumber(id) {
 // Calendar view: "month" (month grid) or "year" (zoomed out: 12 mini-months, click = zoom)
 let calView = "month";
 
-// Activity types hidden in the calendar (legend click, as on the chart legends): run, ride, hike, event
+// Activity types hidden in the calendar (legend click, as on the chart legends): run, ride, hike, event, trip
 const CAL_HIDDEN_KEY = "cal-hidden-kinds";
 let calHidden = new Set();
 try {
@@ -310,6 +382,28 @@ document.querySelectorAll("#cal-legend [data-cal-kind]").forEach((b) => {
 });
 calRefreshLegend();
 let calRequestId = 0;
+let calData = null; // last answer drawn
+let calTripDays = {}; // iso date -> { label, title }: shock weekends and mountain trips
+
+// Trips of the terrain profile, day by day; called by terrain.js when they are read or changed
+function calSetTrips(trips) {
+  calTripDays = {};
+  trips.forEach((t) => {
+    const [y, m, d] = t.start.split("-").map(Number);
+    const label = t.place || "Mountain trip";
+    const gain = t.gain_m ? `, D+ ${fmtElevation(t.gain_m)}` : "";
+    for (let i = 0; i < t.days; i++) {
+      const day = new Date(y, m - 1, d + i);
+      calTripDays[isoDate(day.getFullYear(), day.getMonth() + 1, day.getDate())] = { label, title: `Mountain trip${t.place ? `: ${label}` : ""} (${t.days > 1 ? `day ${i + 1} of ${t.days}` : "1 day"}${gain})` };
+    }
+  });
+  if (calData) calDraw();
+}
+
+function calDraw() {
+  if (calData.view === "year") renderCalendarYear(calData);
+  else renderCalendar(calData);
+}
 
 async function loadCalendar() {
   const myId = ++calRequestId; // fast navigation: only the latest response is displayed
@@ -318,8 +412,8 @@ async function loadCalendar() {
     : `/api/goals/calendar?year=${calYear}&month=${calMonth}`;
   const data = await (await fetch(url)).json();
   if (myId !== calRequestId) return;
-  if (calView === "year") renderCalendarYear(data);
-  else renderCalendar(data);
+  calData = { ...data, view: calView };
+  calDraw();
 }
 
 function setCalView(view) {
@@ -371,6 +465,10 @@ function renderCalendarYear(data) {
           info.events.forEach((e) => tip.push(`Race: ${e}`));
         }
       }
+      if (calTripDays[iso] && calShown("trip")) {
+        cell.classList.add("has-trip");
+        tip.push(calTripDays[iso].title);
+      }
       cell.title = tip.join("\n");
       days.appendChild(cell);
     }
@@ -393,6 +491,8 @@ function renderCalendar(data) {
   const add = (date, item) => (byDay[date] = byDay[date] || []).push(item);
   data.activities.filter((a) => calShown(a.sport)).forEach((a) => add(a.date, { kind: a.sport, label: String(a.distance_km), unit: " km", title: `${CAL_SPORT_LABEL[a.sport]} — ${a.name} (${fmtKm(a.distance_km)}, ${fmtDuration(a.moving_time_min * 60)})` }));
   data.events.filter(() => calShown("event")).forEach((e) => add(e.event_date, { kind: e.status === "dns" ? "event cal-event-off" : "event", label: e.name, title: `Race — ${e.name}${e.status === "dns" || e.status === "dnf" ? ` (${raceWhen(e)})` : ""}` }));
+
+  if (calShown("trip")) Object.entries(calTripDays).forEach(([iso, trip]) => add(iso, { kind: "trip", ...trip }));
 
   const grid = document.getElementById("cal-grid");
   grid.className = "cal-grid";

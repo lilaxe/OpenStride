@@ -4,14 +4,16 @@
 // (markCoachStale / loadCoach, coach.js); a calibration only refreshes the VO2max tile and
 // today's prediction (the rest of the analysis will pick it up at the next load).
 
-let physioSettings = { hr_max: null, zones: null, vo2max_pct: null, weight_kg: null };
-let physioOriginal = null; // { hr_max, zones } of the watch and of the runs, once the analysis is read
+let physioSettings = { hr_max: null, hr_rest: null, zones: null, vo2max_pct: null, weight_kg: null };
+let physioAuto = null; // automatic values and their sources (app/fitness/physio_auto.py), once read
 
 // Fields kept by reference: Tuning takes its cards out of the page while a filter hides them
 const physioForm = (prefix) => ({
   hr: document.getElementById(`${prefix}-hrmax`),
+  rest: document.getElementById(`${prefix}-hrrest`),
   zones: [1, 2, 3, 4].map((z) => document.getElementById(`${prefix}-z${z}`)),
   weight: document.getElementById(`${prefix}-weight`), // Tuning only
+  source: document.getElementById(`${prefix}-source`),
   msg: document.getElementById(`${prefix}-msg`),
   save: document.getElementById(`${prefix}-save`),
   reset: document.getElementById(`${prefix}-reset`),
@@ -23,15 +25,31 @@ const physioValue = (input) => {
   return v === "" ? null : Number(v);
 };
 
-// Values entered, in both forms; original values greyed out (placeholder)
+const PHYSIO_MAX_SOURCE = { runs: "highest of your runs", config: "configuration file" };
+const PHYSIO_REST_SOURCE = { watch: "this week on the watch (7-day median)", default: "default, too few watch readings this week" };
+const PHYSIO_ZONES_SOURCE = { garmin: "Garmin", strava: "Strava" };
+
+// Where each heart rate in use comes from
+function physioSourceText() {
+  if (!physioAuto) return "";
+  const from = (entered, source) => (entered ? "entered by hand" : source || "unknown");
+  return `Sources: max HR, ${from(physioSettings.hr_max, PHYSIO_MAX_SOURCE[physioAuto.hr_max_source])} · resting HR, ${
+    from(physioSettings.hr_rest, PHYSIO_REST_SOURCE[physioAuto.hr_rest_source])} · zones, ${
+    from(physioSettings.zones, PHYSIO_ZONES_SOURCE[physioAuto.zones_source])}.`;
+}
+
+// Values entered, in both forms; automatic values greyed out (placeholder)
 function physioFill() {
-  const { hr_max: hrMax, zones } = physioOriginal || {};
+  const { hr_max: hrMax, hr_rest: hrRest, zones } = physioAuto || {};
   PHYSIO_FORMS.forEach((form) => {
     form.hr.value = physioSettings.hr_max ?? "";
-    form.hr.placeholder = hrMax ? String(hrMax) : "auto";
+    form.rest.value = physioSettings.hr_rest ?? "";
+    form.hr.placeholder = hrMax ? `${hrMax} (auto)` : "auto";
+    form.rest.placeholder = hrRest ? `${hrRest} (auto)` : "auto";
+    form.source.textContent = physioSourceText();
     form.zones.forEach((input, i) => {
       input.value = physioSettings.zones ? physioSettings.zones[i] : "";
-      input.placeholder = zones && zones[i] && zones[i].max > 0 ? String(zones[i].max) : "auto";
+      input.placeholder = zones && zones[i] > 0 ? String(zones[i]) : "auto";
     });
     if (form.weight) form.weight.value = physioSettings.weight_kg ?? "";
   });
@@ -40,13 +58,21 @@ function physioFill() {
 function physioRender(data) {
   physioSettings = data.physio || physioSettings;
   const vo2 = data.vo2max || {};
-  physioOriginal = { hr_max: vo2.hr_max, zones: data.hr_zones };
   physioFill();
+  physioLoadAuto();
   const calib = document.getElementById("vo2-calib");
   calib.value = physioSettings.vo2max_pct ?? "";
   // without a setting: calibration coming from VO2MAX_FACTOR (private/.env), greyed out
   calib.placeholder = vo2.factor && vo2.factor !== 1 ? String(Math.round((vo2.factor - 1) * 1000) / 10) : "0";
   document.getElementById("vo2-calib-hint").textContent = "";
+}
+
+async function physioLoadAuto() {
+  const res = await fetch("/api/fitness/physio-settings/auto");
+  if (!res.ok) return;
+  physioAuto = await res.json();
+  // a value being typed is not replaced
+  if (!PHYSIO_FORMS.some((f) => [f.hr, f.rest, f.weight, ...f.zones].includes(document.activeElement))) physioFill();
 }
 
 // Tuning › Profile, at each opening of the tab (tuning.js)
@@ -55,11 +81,9 @@ async function loadProfile() {
     const res = await fetch("/api/fitness/physio-settings");
     if (res.ok) physioSettings = await res.json();
     physioFill();
-    if (physioOriginal) return;
-    const data = await (await fetch(`/api/fitness/coach?weeks=${coachWeeks}`)).json(); // original values
-    if (data.hr_zones && !physioOriginal && !document.activeElement.closest?.("#profile-card")) physioRender(data);
+    await physioLoadAuto();
   } catch (e) {
-    /* original values not shown */
+    /* automatic values not shown */
   }
 }
 
@@ -105,11 +129,11 @@ async function physioSaveCalib() {
 
 async function physioSave(changes, msg) {
   msg.textContent = "Saving…";
-  const before = JSON.stringify([physioSettings.hr_max, physioSettings.zones]);
+  const before = JSON.stringify([physioSettings.hr_max, physioSettings.hr_rest, physioSettings.zones]);
   try {
     await physioPut(changes);
     physioFill();
-    if (before === JSON.stringify([physioSettings.hr_max, physioSettings.zones])) { // weight alone: nothing to recompute
+    if (before === JSON.stringify([physioSettings.hr_max, physioSettings.hr_rest, physioSettings.zones])) {
       msg.textContent = "Saved.";
       return;
     }
@@ -124,15 +148,17 @@ async function physioSave(changes, msg) {
 
 PHYSIO_FORMS.forEach((form) => {
   form.save.addEventListener("click", () => {
+    if (!form.rest.reportValidity()) return;
     const bounds = form.zones.map(physioValue);
     const filled = bounds.filter((b) => b != null).length;
     if (filled && filled < bounds.length) {
       form.msg.textContent = "Zones: fill in the 4 bounds, or none.";
       return;
     }
-    physioSave({ hr_max: physioValue(form.hr), zones: filled ? bounds : null, ...(form.weight ? { weight_kg: physioValue(form.weight) } : {}) }, form.msg);
+    physioSave({ hr_max: physioValue(form.hr), hr_rest: physioValue(form.rest), zones: filled ? bounds : null,
+      ...(form.weight ? { weight_kg: physioValue(form.weight) } : {}) }, form.msg);
   });
-  form.reset.addEventListener("click", () => physioSave({ hr_max: null, zones: null }, form.msg));
+  form.reset.addEventListener("click", () => physioSave({ hr_max: null, hr_rest: null, zones: null }, form.msg));
 });
 
 // Text field (decimal with a point, consistent with the rest of the interface):

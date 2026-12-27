@@ -90,6 +90,16 @@ def test_one_noisy_workout_does_not_move_the_paces():
     assert state["vdot"] == 0.0 and state["runs"] == []  # waits for a third workout
 
 
+def test_missing_reps_and_shifted_ratings():
+    """Unmatched reps give no evidence of a failed workout. A rating on the next week's run still counts."""
+    plan = _week([(None, 0, None), (0, 6, 6), (0, 6, 6)])
+    state, step = qs.update(None, plan, TODAY)
+    assert step is None and state["runs"] == []
+    day = plan["weeks"][0]["days"][-1]
+    plan["weeks"].append({"days": [{"sessions": [], "done": day.pop("done")}]})
+    assert qs.new_workouts(plan, set())[-1]["rpe"] == 6
+
+
 def test_easy_needs_a_moderate_rpe():
     """Reps faster than planned at a high average RPE do not raise the paces."""
     state, _ = qs.update(None, _week([(-5, 6.0, 8), (-5, 6.0, 8), (-5, 6.0, 8)]), TODAY)

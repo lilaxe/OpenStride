@@ -25,3 +25,19 @@ def test_link_to_a_version_never_published_stops_the_publication():
     text = "[1.2.0]: https://github.com/x/y/compare/v1.1.1...v1.2.0\n[1.0.0]: https://github.com/x/y/releases/tag/v1.0.0"
     assert publish.dead_links(text, {"v1.0.0", "v1.2.0"}) == ["/compare/v1.1.1...v1.2.0"]
     assert publish.dead_links(text, {"v1.0.0", "v1.1.1", "v1.2.0"}) == []
+
+
+def test_readme_images_must_be_in_the_export(tmp_path, monkeypatch):
+    """Keep both themes of a picture and standalone screenshots when trimming the public archive."""
+    publish = pytest.importorskip("scripts.publish_public", reason="publishing script, not in the public repository")
+    monkeypatch.setattr(publish, "forbidden_terms", lambda public: [])
+    (tmp_path / "README.md").write_text(
+        '<picture><source srcset="screen/dark.png"><img src="screen/light.png"></picture>\n![Plan](screen/plan.png)',
+        encoding="utf-8",
+    )
+    names = ["dark.png", "light.png", "plan.png"]
+    assert publish.scan(tmp_path) == [f"README.md: image absent from export (screen/{name})" for name in names]
+    (tmp_path / "screen").mkdir()
+    for name in names:
+        (tmp_path / "screen" / name).touch()
+    assert publish.scan(tmp_path) == []

@@ -34,6 +34,7 @@ def run() -> dict:
                     "past": [d["sessions"] for w in plan["plan"]["weeks"] for d in w["days"] if d["date"] < TODAY.isoformat()]}
 
         out = {"created": state(), "again": state()}
+        saved.set_auto_update(db, fixed_id, False)
         db.add(_activity(901, TODAY, 18.0, 90, 150))
         db.commit()
         cache.invalidate()
@@ -42,6 +43,8 @@ def run() -> dict:
         physio_settings.save(db, {"vo2max_pct": 3.0})
         cache.invalidate()
         out["calibrated"] = state()
+        out["paused"] = state(fixed_id)
+        saved.set_auto_update(db, fixed_id, True)
         out["fixed"] = state(fixed_id)
         first = saved.list_versions(db, plan_id)[-1]
         saved.restore_version(db, plan_id, first["id"])

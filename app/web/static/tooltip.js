@@ -110,7 +110,7 @@ document.addEventListener("mouseout", (e) => {
 // Visible area around an element: the window, or the modal window it is in (it cuts what overflows)
 function tipArea(node) {
   const dialog = node.closest("dialog[open]");
-  const area = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  const area = { left: 0, top: 0, right: document.documentElement.clientWidth, bottom: window.innerHeight }; // scroll bar left out
   if (!dialog) return area;
   const r = dialog.getBoundingClientRect();
   const left = r.left + dialog.clientLeft;
@@ -119,31 +119,47 @@ function tipArea(node) {
     right: Math.min(area.right, left + dialog.clientWidth), bottom: Math.min(area.bottom, top + dialog.clientHeight) }; // scroll bars left out
 }
 
-// ⓘ bubbles (.info): opened to the left when they would overflow the right edge of the
-// visible area, upwards when they would overflow the bottom and there is more room above. Their width follows
-// the content (style.css): when neither side has room for it, the bubble opens on the wider side,
-// narrowed to it.
+// ⓘ bubbles (.info): under the icon, above it when there is more room there; shifted to stay in the content area
+// (the sidebar stays readable), and scrolling inside when neither side has room for the whole text. Fixed position: a
+// block that scrolls does not cut them, and a window does not get longer.
+const IB_GAP = 5; // between icon and bubble; the hover zone covers it (style.css .info:hover::after)
+const IB_EDGE = 8;
+
 function tipPlaceInfo(info) {
   const bubble = info.querySelector(".info-bubble");
-  if (!bubble || info.classList.contains("psd-ib-wide")) return; // placed by its own code (plan_session.js)
-  info.classList.remove("info-flip", "info-up");
-  bubble.style.maxWidth = "";
+  if (!bubble) return;
+  const scrolled = bubble.scrollTop;
+  Object.assign(bubble.style, { position: "fixed", left: "0px", right: "auto", top: "0px", bottom: "auto", maxWidth: "", maxHeight: "" });
   const area = tipArea(info);
-  const anchor = info.getBoundingClientRect();
-  let r = bubble.getBoundingClientRect();
-  if (r.right > area.right - 8) {
-    info.classList.add("info-flip");
-    r = bubble.getBoundingClientRect();
-    if (r.left < area.left + 8) {
-      const right = area.right - 8 - anchor.left;
-      const left = anchor.right - area.left - 8;
-      if (right >= left) info.classList.remove("info-flip");
-      bubble.style.maxWidth = `${Math.max(right, left)}px`;
-      r = bubble.getBoundingClientRect();
-    }
+  const main = info.closest("dialog") ? null : info.closest("main");
+  if (main) area.left = Math.max(area.left, main.getBoundingClientRect().left);
+  for (let p = info.parentElement; p && p !== main; p = p.parentElement) { // scroll cue (mask): cuts even a fixed bubble
+    if (getComputedStyle(p).maskImage !== "none") area.right = Math.min(area.right, p.getBoundingClientRect().right);
   }
-  if (r.bottom > area.bottom - 8 && anchor.top - area.top > area.bottom - anchor.bottom) info.classList.add("info-up");
+  const wide = area.right - area.left - 2 * IB_EDGE;
+  if (bubble.getBoundingClientRect().width > wide) bubble.style.maxWidth = `${wide}px`;
+  const anchor = info.getBoundingClientRect();
+  const { width, height } = bubble.getBoundingClientRect();
+  if (!width) return; // not displayed
+  const below = area.bottom - anchor.bottom - IB_GAP - IB_EDGE;
+  const above = anchor.top - area.top - IB_GAP - IB_EDGE;
+  const up = height > below && above > below;
+  if (height > Math.max(below, above)) bubble.style.maxHeight = `${Math.max(below, above)}px`;
+  if (up) Object.assign(bubble.style, { top: "auto", bottom: "0px" });
+  // a filtered ancestor (card, window) holds fixed elements: offsets from where 0 is
+  const zero = bubble.getBoundingClientRect();
+  bubble.style.left = `${Math.max(area.left + IB_EDGE, Math.min(anchor.left, area.right - IB_EDGE - width)) - zero.left}px`;
+  if (up) bubble.style.bottom = `${zero.bottom - (anchor.top - IB_GAP)}px`;
+  else bubble.style.top = `${anchor.bottom + IB_GAP - zero.top}px`;
+  bubble.scrollTop = scrolled;
 }
+
+// Open bubble, if any: it follows its icon when the page or a block scrolls
+const ibOpen = () => ibPinned || document.querySelector(".info:hover") || document.activeElement?.closest?.(".info");
+["scroll", "resize"].forEach((type) => window.addEventListener(type, (e) => {
+  const info = ibOpen();
+  if (info && !(e.target.closest && e.target.closest(".info-bubble"))) tipPlaceInfo(info);
+}, true));
 
 // ⓘ bubbles in two levels. Hover shows the essentials: title, lead and the first rows. A click on the ⓘ
 // (or on "Details") pins the bubble open with everything: sections, formulas, notes. The personal
@@ -205,8 +221,10 @@ function ibPin(info) {
 
 function ibUnpin() {
   if (!ibPinned) return;
-  ibPinned.classList.remove("ib-pinned");
+  const info = ibPinned;
+  info.classList.remove("ib-pinned");
   ibPinned = null;
+  tipPlaceInfo(info); // still under the mouse: smaller
 }
 
 document.documentElement.dataset.ib = ibLevel();
@@ -214,12 +232,13 @@ document.documentElement.dataset.ib = ibLevel();
 ["mouseover", "focusin"].forEach((type) => document.addEventListener(type, (e) => {
   const info = e.target.closest && e.target.closest(".info");
   if (!info || (e.relatedTarget && info.contains(e.relatedTarget))) return;
+  info.classList.remove("ib-closed");
   const bubble = info.querySelector(".info-bubble");
   if (bubble && !info.classList.contains("ib-pinned")) ibSplit(bubble);
   tipPlaceInfo(info);
 }));
 
-// click on the ⓘ or its "Details" line: pinned / unpinned; click elsewhere: unpinned. Inside the
+// click on the ⓘ or its "Details" line: pinned / unpinned; click elsewhere, Escape: closed. Inside the
 // bubble the click does nothing else (text can be selected). The ⓘ click does not reach its parent
 // (a <summary> would open or close its section).
 document.addEventListener("click", (e) => {
@@ -231,13 +250,15 @@ document.addEventListener("click", (e) => {
   const inBubble = e.target.closest(".info-bubble");
   if (inBubble && !e.target.closest(".ib-foot")) return;
   e.preventDefault();
+  info.classList.remove("ib-closed");
   if (info.classList.contains("ib-pinned")) ibUnpin();
   else if (info.querySelector(".ib-foot")) ibPin(info);
   else ibUnpin();
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
+  if (e.key === "Escape") { // closed until the mouse or the focus comes back
+    ibOpen()?.classList.add("ib-closed");
     ibUnpin();
     return;
   }

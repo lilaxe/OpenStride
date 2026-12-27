@@ -21,9 +21,10 @@ the current week: volume per week (km, km-effort of a trail week), changed worko
 """
 
 import json
+from collections import Counter
 from datetime import date, datetime, timedelta
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.db.models import SavedPlan, SavedPlanVersion
 from app.plan import effort as ef
@@ -49,7 +50,7 @@ def version_dict(v: SavedPlanVersion, head_number: int | None = None) -> dict:
 
 def head(db: Session, row: SavedPlan) -> SavedPlanVersion:
     """Current version of the plan; a plan saved before versions becomes its v1."""
-    v = (db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id)
+    v = (db.query(SavedPlanVersion).options(defer(SavedPlanVersion.payload_json)).filter(SavedPlanVersion.plan_id == row.id)
          .order_by(SavedPlanVersion.number.desc()).first())
     if v:
         return v
@@ -70,7 +71,8 @@ def add(db: Session, row: SavedPlan, kind: str, summary: str, payload_json: str,
     db.add(v)
     row.payload_json, row.overrides_json, row.updated_at = payload_json, overrides_json, now
     db.flush()
-    kept = db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id).order_by(SavedPlanVersion.number.desc())
+    kept = (db.query(SavedPlanVersion).options(defer(SavedPlanVersion.payload_json))
+            .filter(SavedPlanVersion.plan_id == row.id).order_by(SavedPlanVersion.number.desc()))
     for o in kept.filter(SavedPlanVersion.kind == KIND_AUTOMATIC).offset(MAX_AUTOMATIC).all():
         db.delete(o)
     db.flush()
@@ -81,10 +83,11 @@ def add(db: Session, row: SavedPlan, kind: str, summary: str, payload_json: str,
 
 
 def list_versions(db: Session, row: SavedPlan) -> list[dict]:
-    current = head(db, row)
-    rows = (db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id)
+    rows = (db.query(SavedPlanVersion).options(defer(SavedPlanVersion.payload_json)).filter(SavedPlanVersion.plan_id == row.id)
             .order_by(SavedPlanVersion.number.desc()).all())
-    return [version_dict(v, current.number) for v in rows]
+    if not rows:
+        rows = [head(db, row)]  # migrate a legacy plan with no version yet
+    return [version_dict(v, rows[0].number) for v in rows]
 
 
 def delete_version(db: Session, row: SavedPlan, v: SavedPlanVersion) -> bool:
@@ -110,7 +113,7 @@ def renumber(db: Session, row: SavedPlan) -> int:
     """Number the kept versions again from 1 (oldest = v1, current = vN); nothing is deleted.
     Returns the number of the current version. Two passes: the (plan_id, number) pair stays unique."""
     head(db, row)
-    rows = (db.query(SavedPlanVersion).filter(SavedPlanVersion.plan_id == row.id)
+    rows = (db.query(SavedPlanVersion).options(defer(SavedPlanVersion.payload_json)).filter(SavedPlanVersion.plan_id == row.id)
             .order_by(SavedPlanVersion.number.asc()).all())
     for v in rows:
         v.number = -v.number
@@ -182,7 +185,7 @@ def _num(x: float) -> str:
 
 
 def _km_groups(weeks: list[dict]) -> list[str]:
-    """Consecutive weeks changed in the same direction: "W8-W10 reduced (−20 %)"; the
+    """Consecutive weeks changed in the same direction: "W8-W10 volume −20 %"; the
     MAX_KM_GROUPS largest gaps, in plan order."""
     groups: list[list[dict]] = []
     for w in weeks:
@@ -201,11 +204,10 @@ def _km_groups(weeks: list[dict]) -> list[str]:
             continue
         before, after = sum(w["before_km"] for w in g), sum(w["after_km"] for w in g)
         pct = round((after - before) / before * 100)
-        word = "increased" if after > before else "reduced"
-        out.append(f"{_ranges([w['index'] for w in g])} {word} ({'+' if pct >= 0 else '−'}{abs(pct)} %)")
+        out.append(f"{_ranges([w['index'] for w in g])} volume {'+' if pct >= 0 else '−'}{abs(pct)} %")
     others = sum(len(g) for g in groups if g not in biggest)
     if others:
-        out.append(f"{others} other week(s) adjusted")
+        out.append(f"{others} other week{'s' if others > 1 else ''} adjusted")
     return out
 
 
@@ -229,7 +231,15 @@ def _weeks_diff(old: dict, new: dict, today: date) -> list[dict]:
     return weeks
 
 
-def _trajectory_texts(old: dict, new: dict) -> list[str]:
+def phase_changes(old: dict, new: dict, today: date) -> str:
+    """Weeks to come gained or lost by each phase ("+1 base, +3 build"), empty when none."""
+    now = _monday_of(today)
+    before, after = (Counter(w["phase"] for w in p["plan"]["weeks"] if w["monday"] >= now) for p in (old, new))
+    gaps = [(after[k] - before[k], k) for k in dict.fromkeys([*after, *before]) if after[k] != before[k]]
+    return ", ".join(f"{'+' if n > 0 else '−'}{abs(n)} {k}" for n, k in gaps)
+
+
+def _trajectory_texts(old: dict, new: dict, today: date) -> list[str]:
     """Adaptations of the progression made since the old plan."""
     before, after = old["plan"].get("trajectory") or {}, new["plan"].get("trajectory") or {}
     parts = []
@@ -238,7 +248,7 @@ def _trajectory_texts(old: dict, new: dict) -> list[str]:
             parts.append(f"volume adapted downwards from W{adj['from_week']} "
                          f"(done {round(adj['done_ratio'] * 100)} % of planned)")
         elif adj.get("kind") == "date":
-            parts.append("race date changed: progression realigned")
+            parts.append(f"race date changed: {phase_changes(old, new, today) or 'same number of weeks'}")
     if after and not before:
         parts.append("plan recomputed with the current generator (progression frozen from now on)")
     return parts
@@ -250,13 +260,13 @@ def _summary_texts(weeks: list[dict], sessions: int, vdot_before: float | None, 
     added = sum(1 for w in weeks if w["before_km"] is None)
     removed = sum(1 for w in weeks if w["after_km"] is None)
     if added:
-        parts.append(f"{added} week(s) added")
+        parts.append(f"{added} week{'s' if added > 1 else ''} added")
     if removed:
-        parts.append(f"{removed} week(s) removed")
+        parts.append(f"{removed} week{'s' if removed > 1 else ''} removed")
     if vdot_before and vdot_after and round(vdot_before, 1) != round(vdot_after, 1):
-        parts.append(f"paces realigned VDOT {_num(round(vdot_before, 1))}→{_num(round(vdot_after, 1))}")
+        parts.append(f"VDOT {_num(round(vdot_before, 1))} → {_num(round(vdot_after, 1))}")
     if sessions:
-        parts.append(f"{sessions} workout{'s' if sessions > 1 else ''} modified")
+        parts.append(f"{sessions} workout{'s' if sessions > 1 else ''} changed")
     return parts
 
 
@@ -270,7 +280,7 @@ def plan_diff(old: dict, new: dict, today: date) -> dict:
     weeks = _weeks_diff(old, new, today)
     sessions = sum(w["sessions_changed"] for w in weeks)
     vdot_before, vdot_after = old["plan"].get("vdot"), new["plan"].get("vdot")
-    parts = _trajectory_texts(old, new) + _summary_texts(weeks, sessions, vdot_before, vdot_after)
+    parts = _trajectory_texts(old, new, today) + _summary_texts(weeks, sessions, vdot_before, vdot_after)
     old_meta, new_meta = old["plan"].get("meta") or {}, new["plan"].get("meta") or {}
     diff = {
         "changed": bool(weeks) or bool(parts),

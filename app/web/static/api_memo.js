@@ -15,7 +15,8 @@ globalThis.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : String(input.url || input);
   if (!url.startsWith("/api/")) return apiNetwork(input, init);
   if ((init?.method || input.method || "GET").toUpperCase() !== "GET") {
-    if (apiReplays) return apiNetwork(input, init); // plan preview of the redraw: writes nothing
+    // previews store nothing: the answers kept stay right (plan preview of a redraw, workout being edited)
+    if (apiReplays || /\/preview(\?|$)/.test(url)) return apiNetwork(input, init);
     apiForget();
     try {
       return await apiNetwork(input, init);

@@ -81,6 +81,22 @@ def vdot_from_mas(mas: float) -> float:
     return _VO2_C + _VO2_B * v + _VO2_A * v**2
 
 
+# Submaximal running only. Keep the oxygen cost per km at its 5:00/km value for slower
+# paces. The VDOT scale used for plans and races stays the same at every speed.
+COST_FLOOR_KMH = 12.0
+COST_AT_FLOOR = vdot_from_mas(COST_FLOOR_KMH)
+
+
+def running_cost(kmh: float) -> float:
+    """Oxygen cost of steady running in ml/kg/min."""
+    return vdot_from_mas(kmh) if kmh >= COST_FLOOR_KMH else COST_AT_FLOOR * kmh / COST_FLOOR_KMH
+
+
+def speed_for_cost(cost: float) -> float:
+    """Inverse of running_cost, including when the estimated maximum itself is below 12 km/h."""
+    return mas_kmh(cost) if cost >= COST_AT_FLOOR else COST_FLOOR_KMH * cost / COST_AT_FLOOR
+
+
 def compute_vdot(distance_km: float, time_s: float) -> float:
     """Level from a performance (distance + time), via the MAS it implies."""
     speed_kmh = distance_km / (time_s / 3600)

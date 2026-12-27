@@ -87,8 +87,8 @@ def advise(races: list[dict], *, merged: list[dict], warnings: list[str], profil
                          f"{len(a_races)} A races within 12 months: {A_RACES_ADVISED} advised, "
                          "3 at most. Each A race asks for a full peak, taper and recovery."))
     out += [_item("info", "season", "Double peak",
-                  f"{m['name']} ({_day(m['date'])}) is less than a macrocycle before the next "
-                  "A race: run inside its preparation as a double peak, no full block of its own.") for m in merged]
+                  f"{m['name']} ({_day(m['date'])}) falls inside the preparation of your next A race. "
+                  "It gets a short taper and a recovery week, not a full preparation of its own.") for m in merged]
     for r in prepared:
         out += _race_advice(r, _who(r, races), profile, strength, today, long_run, runs)
     return sorted(out, key=lambda a: LEVEL_RANK[a["level"]])  # stable: order kept within a level

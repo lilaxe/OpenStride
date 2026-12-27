@@ -5,11 +5,11 @@
 // Uses el() (performance.js), planSend() (plan_edit.js), loadPlan() (plan.js).
 
 const PLAN_ADJUST_LEVELS = [
-  [-2, "Unload", "Volume −15 %, paces −1, 2nd quality workout replaced by an easy run, shortened long run"],
-  [-1, "Lighter", "Volume −8 %, paces −0.5, shortened long run"],
-  [0, "Normal", "The plan as computed"],
-  [1, "More", "Volume +5 %, paces +0.5"],
-  [2, "Ambitious", "Volume +8 %, paces +1 (never during the taper)"],
+  [-2, "Unload", "volume −15 %, paces −1 VDOT, one quality workout less, shorter long run"],
+  [-1, "Lighter", "volume −8 %, paces −0.5 VDOT, shorter long run"],
+  [0, "Normal", "the plan as computed"],
+  [1, "More", "volume +5 %, paces +0.5 VDOT"],
+  [2, "Ambitious", "volume +8 %, paces +1 VDOT (not in the taper)"],
 ];
 const PLAN_RPE_HINT = "RPE: perceived effort of the workout, from 1 (very easy) to 10 (maximal). " +
   "Guides: easy run 2-3, long run 4-5, threshold 6-7, MAS 8-9, race 9-10.";
@@ -119,8 +119,8 @@ function planRpeBox(run) {
 // Adherence of a week (plan/tracking.py): workouts done, partial, missed, and km (trail: km-effort) done within the plan;
 // tooltip of the week's adherence tag (plan.js).
 function planAdherenceTitle(a) {
-  return `${a.done} done, ${a.partial} partial, ${a.missed} missed (of ${a.count}). ` +
-    `${a.done_km} / ${a.planned_km} ${a.unit || "km"} within the plan. Quality: km at pace only (watch laps).`;
+  const parts = [[a.done, "done"], [a.partial, "partial"], [a.missed, "missed"]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`);
+  return `Workouts of the plan: ${parts.join(", ") || "none done"}. ${a.done_km} / ${a.planned_km} ${a.unit || "km"} (${a.km_pct} %).`;
 }
 
 // Strength on a past day or today: "done" box, stored in the strength log
@@ -149,7 +149,7 @@ function planMarkStrength(d, sessionEls, today) {
     if (entry?.activity_id != null) {
       const note = el("span", "plan-strength-done", entry.done_pct === 0 ? "0 % done" : `✓ ${planStrengthWord(entry)}`);
       note.title = `Activity tagged as strength in the Overview tab: ${entry.name}. Part done: open the workout.`;
-      sessionEls[i].querySelector(".plan-session-kind-row").appendChild(note);
+      sessionEls[i].querySelector(".plan-session-head").appendChild(note);
       if (entry.done_pct !== 0) sessionEls[i].classList.add("plan-session-done");
       return;
     }
@@ -174,7 +174,7 @@ function planMarkStrength(d, sessionEls, today) {
       if (res.ok) loadPlan();
       else box.disabled = false;
     });
-    sessionEls[i].querySelector(".plan-session-kind-row").appendChild(label);
+    sessionEls[i].querySelector(".plan-session-head").appendChild(label);
     if (box.checked) sessionEls[i].classList.add("plan-session-done");
     else if (d.date < today && !d.before_plan) sessionEls[i].classList.add("plan-session-missed");
   });
@@ -223,18 +223,18 @@ function planFeedbackInfo(r) {
   );
   if (r) {
     frag.append(
-      el("span", "ib-lead", `When to change it: average RPE of the week, ~${r.expected} expected${r.typical ? " in a usual week" : ""}.`),
-      el("span", "ib-row", `RPE ≥ ${r.very_hard}, or pain: down 2 levels`),
-      el("span", "ib-row", `RPE ${r.hard} to ${r.very_hard}, less than ${r.min_completion_pct} % of the workouts done, or recovery under ${r.readiness_low}: down 1 level`),
-      el("span", "ib-row", `RPE ${r.easy} to ${r.hard}: keep the level (from −1 or −2: back up 1 level when well absorbed)`),
-      el("span", "ib-row", `RPE ≤ ${r.easy} two weeks in a row, ${r.easy_completion_pct} % of the workouts done: up 1 level, up to +2`),
+      el("span", "ib-lead", `Suggested from the average RPE of the week, ~${r.expected} expected${r.typical ? " in a usual week" : ""}.`),
+      el("span", "ib-row", `RPE ≥ ${r.very_hard}, or pain: 2 levels down`),
+      el("span", "ib-row", `RPE ${r.hard} to ${r.very_hard}, less than ${r.min_completion_pct} % of the workouts done, or recovery under ${r.readiness_low}: 1 level down`),
+      el("span", "ib-row", `RPE ${r.easy} to ${r.hard}: same level (from −1 or −2: 1 level up if well absorbed)`),
+      el("span", "ib-row", `RPE ≤ ${r.easy} two weeks in a row, ${r.easy_completion_pct} % of the workouts done: 1 level up`),
     );
   }
   frag.append(
-    el("span", "ib-sec", "What each level does, on the upcoming weeks only"),
+    el("span", "ib-sec", "Effect on the upcoming weeks"),
     ...PLAN_ADJUST_LEVELS.map(([lvl, name, what]) => el("span", "ib-row", `${lvl > 0 ? "+" : ""}${lvl} ${name}: ${what}`)),
   );
-  frag.append(el("span", "ib-note", "The suggestion is always shown under the levels; nothing changes until you select one."));
+  frag.append(el("span", "ib-note", "Nothing changes until you pick a level."));
   return frag;
 }
 
@@ -245,7 +245,7 @@ function planSuggestionLine(fb) {
   const sign = `${sugg.level > 0 ? "+" : sugg.level < 0 ? "−" : ""}${Math.abs(sugg.level)}`;
   const line = el("p", "plan-adjust-suggestion" + (sugg.delta ? " is-change" : ""));
   const reasons = (sugg.reasons || []).map((r) => r.replace(/\.+$/, "")).join(" · ");
-  line.append(el("strong", null, `Suggested: ${sugg.delta ? "" : "keep "}${sign} ${name}`), reasons ? ` · ${reasons}` : "");
+  line.append(el("strong", null, `Suggested: ${sugg.delta ? "" : "stay at "}${sign} (${name})`), reasons ? ` · ${reasons}` : "");
   return line;
 }
 

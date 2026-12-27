@@ -31,11 +31,41 @@ def season_note(before: dict, after: dict, today: date) -> str | None:
 # race fields a plan is built on, with their name in the summary of a change
 RACE_FIELDS = (("event_date", "date"), ("distance_km", "distance"), ("elevation_gain_m", "D+"), ("elevation_loss_m", "D−"),
                ("kind", "kind"), ("priority", "priority"), ("cutoff_h", "cut-off"), ("name", "name"))
+RACE_UNITS = {"distance_km": " km", "elevation_gain_m": " m", "elevation_loss_m": " m", "cutoff_h": " h"}
 
 
-def race_change(db: Session, stored: dict, params: dict) -> dict | None:
+def _race_text(name: str, before: dict, now: dict, changed: list[tuple[str, str]]) -> str:
+    """"City race moved from 04/05/2027 to 01/06/2027", "City race: distance changed from 21.1 to 10 km"."""
+    parts = []
+    for key, label in changed:
+        old, new = before.get(key), now[key]
+        if key == "event_date":
+            old, new = (f"{date.fromisoformat(d):%d/%m/%Y}" for d in (old, new))
+        parts.append((f"moved from {old} to {new}" if key == "event_date" else
+                      f"{label} changed from {old or 'none'} to {new or 'none'}{RACE_UNITS.get(key, '') if new else ''}"))
+    return f"{name}{' ' if changed[0][0] == 'event_date' else ': '}{', '.join(parts)}"
+
+
+LATE_DAYS = 21  # race closer than this when it is moved: the specific block is mostly done
+LONG_DELAY_WEEKS = 4  # postponement from which that block becomes long
+
+
+def weeks_moved(old: str, new: str) -> int:
+    """Plan weeks between two race dates (ISO), negative when the race comes sooner."""
+    monday = [d - timedelta(days=d.weekday()) for d in (date.fromisoformat(old), date.fromisoformat(new))]
+    return (monday[1] - monday[0]).days // 7
+
+
+def late_delay(old: str, new: str, today: date) -> str | None:
+    """Warning for a long postponement decided in the last weeks before the race; None otherwise."""
+    if (date.fromisoformat(old) - today).days > LATE_DAYS or weeks_moved(old, new) < LONG_DELAY_WEEKS:
+        return None
+    return "Late change: the specific block may be too long. Compare with a new plan."
+
+
+def race_change(db: Session, stored: dict, params: dict, today: date | None = None) -> dict | None:
     """The race of the plan was changed in Calendar since the stored plan was computed: {"summary"}, with "problem"
-    when no plan can follow it (trail race beyond the planned range); None in step, without a race, or once the race
+    when no plan can follow it (trail race beyond the planned range), "warning" for a long delay decided late; None in step, without a race, or once the race
     is deleted (the plan keeps its own date and distance)."""
     race, event = stored.get("race"), db.get(RaceEvent, params["event_id"]) if params.get("event_id") else None
     if not race or event is None:
@@ -44,9 +74,10 @@ def race_change(db: Session, stored: dict, params: dict) -> dict | None:
     changed = [(k, label) for k, label in RACE_FIELDS if (race.get(k) or None) != (now[k] or None)]
     if not changed:
         return None
-    summary = f"{race['name']}: " + ", ".join(f"{label} {race.get(k) or '—'} → {now[k] or '—'}" for k, label in changed)
+    summary = _race_text(race["name"], race, now, changed)
     problem = limit_problem(now["distance_km"], now["elevation_gain_m"]) if is_trail_goal(race_goal(now)) else None
-    return {"summary": summary, **({"problem": problem} if problem else {})}
+    warning = late_delay(race["event_date"], now["event_date"], today or date.today())
+    return {"summary": summary, **({"problem": problem} if problem else {}), **({"warning": warning} if warning else {})}
 
 
 def _prepared_races(stored: dict, anchors: list[dict], today: date) -> tuple[set, set]:

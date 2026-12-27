@@ -206,7 +206,7 @@ function psdVerdict(s, t) {
   const line = el("p", `psd-verdict plan-track-${t.status}`, t.status === "done" ? "✓ Done as planned" : "½ Partly done");
   const frag = document.createDocumentFragment();
   frag.append(el("span", "ib-row", why), ...more.map((m) => el("span", "ib-note", m)));
-  line.appendChild(planInfoBubble(frag)); // plan_status.js
+  line.appendChild(helpOn(planInfoBubble(frag), "pp-updates")); // plan_status.js, help_links.js
   return line;
 }
 
@@ -344,22 +344,6 @@ function psdMetric(sel, date = null, sep = " · ") {
   const span = el("span", "psd-metric", `${sep}${short} ${sel.value} ${psdMetricUnit(sel)}${target}`);
   const info = helpOn(planInfoBubble(psdSelectionInfo(sel, date)), "pp-stage-4"); // plan_status.js
   info.classList.add("psd-ib-wide");
-  // wide bubble placed on the screen (position: fixed) next to its icon: it never makes the dialog
-  // scroll; above the icon when the room below is short, shifted left at the right edge
-  const fit = () => {
-    const bubble = info.querySelector(".info-bubble");
-    if (!bubble) return;
-    const icon = info.getBoundingClientRect();
-    Object.assign(bubble.style, { position: "fixed", left: "0px", top: "0px", bottom: "auto", right: "auto" });
-    const b = bubble.getBoundingClientRect();
-    const left = Math.max(8, Math.min(icon.left, window.innerWidth - b.width - 16));
-    const below = window.innerHeight - icon.bottom - 8;
-    const top = below >= b.height + 6 ? icon.bottom + 6 : Math.max(8, icon.top - b.height - 6);
-    // a filtered / transformed ancestor (the dialog) holds fixed elements: its origin is b.left / b.top
-    Object.assign(bubble.style, { left: `${left - b.left}px`, top: `${top - b.top}px` });
-  };
-  info.addEventListener("mouseenter", fit);
-  info.addEventListener("focus", fit);
   span.appendChild(info);
   return span;
 }
@@ -1038,8 +1022,7 @@ function psdBanner(s, t, sum, ph) {
   const banner = el("div", `psd-banner psd-banner-${t.status}`);
   const head = el("div", "psd-banner-title", t.status === "done" ? "✓ Done as planned" : "½ Partly done");
   const { why } = planTrackingParts(s, t); // plan.js
-  const info = planInfoBubble(el("span", "ib-row", why)); // plan_status.js
-  info.classList.add("info-up"); // the banner is near the bottom of the window: the bubble opens above
+  const info = helpOn(planInfoBubble(el("span", "ib-row", why)), "pp-updates"); // plan_status.js, help_links.js
   head.appendChild(info);
   const parts = [];
   if (sum && sum.planned && sum.done) {

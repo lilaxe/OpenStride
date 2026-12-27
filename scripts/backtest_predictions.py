@@ -8,7 +8,8 @@ whole distance (same rule as "Identified reference races"; those removed there o
 application (app.fitness.race_prediction), the reference race it used before 2.1 ("race"), Riegel (T2 = T1 x (D2 / D1)^1.06) from the best earlier race of the last
 26 weeks, and Vickers & Vertosick 2016, model 1 (marathon: Riegel 1.07 and weekly distance). Error: predicted / done - 1,
 positive when the prediction is too slow. Nothing is sent anywhere; no run name is printed.
-Limits: moving time as run (no correction of relief nor heat); max HR and calibration are those of today.
+Limits: times use moving time without terrain or heat adjustments. Predictions cut off automatic max HR at the eve
+of each race. Profile settings and calibration are today's. Race selection uses today's max HR.
 """
 
 import argparse

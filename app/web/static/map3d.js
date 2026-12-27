@@ -2,8 +2,8 @@
 // Overview. MapLibre GL (WebGL, vendor/maplibre) is loaded at the first map that needs it.
 // - Relief: Terrarium elevation tiles (layer "dem"), terrain + hill shading; tiles of every layer come through
 //   the local proxy (/api/tiles/layer/<layer>/z/x/y, app/maps/tiles.py LAYERS: disk cache, offline reuse).
-// - Backgrounds (MAP3D_BASES): IGN plan (default), topographic (summer), winter (same map, snowy tint + ski pistes),
-//   IGN aerial photos (France), OpenStreetMap. Background: one choice for every map, kept (localStorage).
+// - Backgrounds (MAP3D_BASES): OpenStreetMap (default), IGN plan (France), topographic (summer), winter (same map, snowy
+//   tint + ski pistes), IGN aerial photos (France). Background: one choice for every map, kept (localStorage).
 // - Controls: drag = move, wheel = zoom, Shift + drag = rotate (horizontal) and tilt (vertical), right-drag
 //   too (MapLibre), compass = back to north; pad at the bottom right (Map3dPadControl) = turn, tilt, height; fullscreen button.
 // Hooks called by dashboard.js: map3dSetActivities (tracks of the period), map3dFocus (selected activity).
@@ -15,6 +15,7 @@ const MAP3D_PITCH = 60;
 const OSM_CREDIT = "© OpenStreetMap contributors";
 const MAP3D_SOFT = { "raster-saturation": -0.35, "raster-brightness-min": 0.08 }; // main roads quieter than the tracks
 const MAP3D_BASES = {
+  osm: { label: "Standard (OpenStreetMap)", layer: "osm", maxzoom: 19, paint: MAP3D_SOFT, credit: OSM_CREDIT },
   "ign-plan": { label: "IGN plan (France)", layer: "ign-plan", maxzoom: 19, paint: MAP3D_SOFT, credit: "© IGN Géoplateforme" },
   topo: { label: "Topographic (summer)", layer: "topo", maxzoom: 17, paint: MAP3D_SOFT, credit: `${OSM_CREDIT} · OpenTopoMap (CC-BY-SA)` },
   // no keyless winter map exists: the topographic one, desaturated and lifted towards white, with the pistes
@@ -24,9 +25,8 @@ const MAP3D_BASES = {
     credit: `${OSM_CREDIT} · OpenTopoMap (CC-BY-SA) · OpenSnowMap`,
   },
   "ign-ortho": { label: "Aerial photos (IGN, France)", layer: "ign-ortho", maxzoom: 19, credit: "© IGN Géoplateforme" },
-  osm: { label: "Standard (OpenStreetMap)", layer: "osm", maxzoom: 19, paint: MAP3D_SOFT, credit: OSM_CREDIT },
 };
-const MAP3D_DEFAULT_BASE = "ign-plan"; // outside France: OSM tiles (app/maps/tiles.py LAYER_FALLBACK)
+const MAP3D_DEFAULT_BASE = "osm";
 
 const MAP3D_OVERLAYS = [
   { key: "hiking", label: "Marked trails", layer: "hiking", bike: true, thin: true, maxzoom: 18, opacity: 0.75, credit: "Trails: Waymarked Trails (CC BY-SA)" },
@@ -109,6 +109,9 @@ function map3dAddOverlays(style, kept, layerOf = (o) => o.layer) {
 function map3dFlatten(style) {
   delete style.terrain;
   style.layers = style.layers.filter((l) => l.id !== "shade");
+  // finer tracks than on the relief, where a thin line is lost: the streets stay readable
+  const fine = { "tracks-shadow": map3dWidth(4, 6, 8), "tracks-casing": map3dWidth(2.6, 3.8, 5), tracks: map3dWidth(1.6, 2.4, 3.2) };
+  style.layers.forEach((l) => { if (fine[l.id]) l.paint["line-width"] = fine[l.id]; });
 }
 
 // Track lines (shadow, casing, colour): round joins, width growing with the zoom (at zooms 6, 11, 15)
@@ -139,13 +142,13 @@ function map3dStyle(key, tracks = map3dTracks) {
     layers.push({ id: "pistes", type: "raster", source: "pistes" });
   }
   layers.push(
-    // soft shadow, white casing, colour: the track stays readable on photos, snow and dark backgrounds
+    // soft shadow, thin white casing, colour: the track stays readable on photos, snow and dark backgrounds
     { id: "tracks-shadow", type: "line", source: "tracks", layout: MAP3D_LINE,
-      paint: { "line-color": "#000000", "line-opacity": 0.35, "line-blur": 3, "line-width": map3dWidth(6, 9, 14) } },
+      paint: { "line-color": "#000000", "line-opacity": 0.35, "line-blur": 2, "line-width": map3dWidth(5, 8, 10) } },
     { id: "tracks-casing", type: "line", source: "tracks", layout: MAP3D_LINE,
-      paint: { "line-color": "#ffffff", "line-opacity": 0.9, "line-width": map3dWidth(4, 6.5, 10) } },
+      paint: { "line-color": "#ffffff", "line-opacity": 0.9, "line-width": map3dWidth(3.8, 5, 6) } },
     { id: "tracks", type: "line", source: "tracks", layout: MAP3D_LINE,
-      paint: { "line-color": ["get", "color"], "line-width": map3dWidth(2.5, 4, 6.5) } },
+      paint: { "line-color": ["get", "color"], "line-width": map3dWidth(2.4, 3.2, 4) } },
   );
   return {
     version: 8, sources, layers,
@@ -239,6 +242,42 @@ function map3dSteer(m, camera) {
 
 const map3dTilt = (pitch) => Math.max(0, Math.min(85, pitch));
 
+// Relief: the camera stays above the ground, under which nothing is drawn (the map vanished on zooming in towards a hillside).
+const MAP3D_CLEAR = 100; // m between the camera and the ground below it
+
+// Camera asked for (`tr`) and too low: same place, higher, still looking at the centre. Called by MapLibre at each step of a move.
+function map3dAbove(m, tr) {
+  if (!m.getTerrain()) return {};
+  const place = tr.getCameraLngLat();
+  const lowest = (m.queryTerrainElevation(place) ?? 0) + MAP3D_CLEAR;
+  if (tr.getCameraAltitude() > lowest - 1) return {};
+  const { zoom, pitch } = m.calculateCameraOptionsFromTo(place, lowest, tr.center, tr.elevation);
+  return { zoom, pitch };
+}
+
+// Map still: a centre left above or under the ground is put on the ground seen in the middle of the view, without moving the
+// camera; the next zoom or turn goes by it. Not during a fit, which sets its own height.
+function map3dSettle(m) {
+  if (!m.getTerrain() || m.isMoving() || m.transformCameraUpdate !== m.above) return;
+  const camera = map3dAbove(m, m.transform);
+  if (camera.zoom != null) return void m.jumpTo(camera); // its end calls this again
+  const ground = m.queryTerrainElevation(m.getCenter());
+  if (ground != null && Math.abs(ground - m.getCenterElevation()) > 60) m.transform.recalculateZoomAndCenter(m.terrain);
+}
+
+// Which tiles are in view: MapLibre takes the ones whose relief is not loaded yet as no higher than the centre. A hillside above
+// it, near the camera, was then never asked for and left a hole. Until its relief is known, it may be as high as the camera.
+function map3dUnknownRelief(m) {
+  const terrain = m.terrain;
+  if (!terrain || terrain.withUnknown) return;
+  terrain.withUnknown = true;
+  const known = terrain.getMinMaxElevation.bind(terrain);
+  terrain.getMinMaxElevation = (tile) => {
+    const range = known(tile);
+    return range.maxElevation == null ? { minElevation: 0, maxElevation: Math.max(0, m.transform.getCameraAltitude()) } : range;
+  };
+}
+
 // Camera straight up or down, looking the same way: its distance to the centre and to the ground change alike. Answer: the
 // camera for `times` its present height, never under the ground below it.
 function map3dRise(m) {
@@ -247,7 +286,7 @@ function map3dRise(m) {
   const [eye, centre] = [place, m.getCenter()].map((p) => MercatorCoordinate.fromLngLat(p));
   const zoom = m.getZoom();
   const height = m.transform.getCameraAltitude() - m.getCenterElevation(); // above the ground at the centre
-  const floor = (m.queryTerrainElevation(place) ?? 0) + 100 - m.getCenterElevation(); // 100 m above the ground below the camera
+  const floor = (m.queryTerrainElevation(place) ?? 0) + MAP3D_CLEAR - m.getCenterElevation();
   const lowest = Math.min(1, Math.max(floor / height, 2 ** (zoom - m.getMaxZoom())));
   const highest = Math.max(1, 2 ** (zoom - Math.max(m.getMinZoom(), 5)));
   return (times) => {
@@ -379,6 +418,11 @@ function map3dCreate(container, tracks, onBase, { hint, tools, overlays, ...opti
     centerClampedToGround: false, // the centre keeps the height given by map3dFit (no slide after the move)
     ...options,
   });
+  m.above = (tr) => map3dAbove(m, tr);
+  m.transformCameraUpdate = m.above;
+  m.on("terrain", () => map3dUnknownRelief(m));
+  m.on("moveend", () => map3dSettle(m));
+  m.on("idle", () => map3dSettle(m)); // relief loaded after the move
   if (tools) m.addControl(tools, "top-right");
   m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
   m.addControl(new Map3dBaseControl(), "top-left");
@@ -477,10 +521,15 @@ async function map3dFit(duration = 900, m = map3d, b = map3dBounds(), lift = -0.
   const top = m.cameraForBounds(b, { padding: 40, bearing: m.getBearing() });
   if (!top) return;
   const [from, t0] = [m.getCenterElevation(), performance.now()];
-  m.transformCameraUpdate = () => ({ elevation: from + (height - from) * Math.min(1, (performance.now() - t0) / Math.max(duration, 1)) });
+  m.transformCameraUpdate = (tr) => {
+    const elevation = from + (height - from) * Math.min(1, (performance.now() - t0) / Math.max(duration, 1));
+    tr?.setElevation(elevation);
+    return { elevation, ...m.above?.(tr) };
+  };
   m.once("moveend", () => {
-    m.transformCameraUpdate = null;
+    m.transformCameraUpdate = m.above ?? null;
     if (m.getCenterElevation() !== height) m.setCenterElevation(height);
+    if (m.above) map3dSettle(m);
   });
   m.easeTo({ center, zoom: Math.min(top.zoom + lift, 15.5), pitch: m.getPitch() < 20 ? MAP3D_PITCH : m.getPitch(),
     bearing: m.getBearing(), duration, freezeElevation: true }); // the height above, not the one of the relief loaded so far

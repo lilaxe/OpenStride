@@ -639,8 +639,8 @@ function tnZones(zones) {
 
 // --- page ------------------------------------------------------------------------------------------
 
-// info: { definition, tips } of the section, given in an ⓘ bubble next to its title (not on the page)
-function tnGroup(title, content, info = null) {
+// info: { definition, tips } of the section, given in an ⓘ bubble next to its title; help: its passage of the Help
+function tnGroup(title, content, info = null, help = "help-tuning-how") {
   const wrap = el("section", "card tn-card tn-group");
   wrap.dataset.title = title;
   const h = el("h4", "help-sub tn-title");
@@ -649,7 +649,7 @@ function tnGroup(title, content, info = null) {
     const frag = document.createDocumentFragment();
     frag.append(el("span", "ib-title", title), el("span", "ib-lead", info.definition),
       ...info.tips.map((t) => el("span", "ib-row", t)));
-    h.appendChild(planInfoBubble(frag)); // plan_status.js
+    h.appendChild(helpOn(planInfoBubble(frag), help)); // plan_status.js, help_links.js
   }
   wrap.append(h, content);
   return wrap;
@@ -667,7 +667,7 @@ const TN_TERRAIN = document.getElementById("terrain-card"); // static card (terr
 TN_TERRAIN.querySelector(".tn-title").prepend(textIcon(TN_ICONS.Terrain));
 const TN_PROFILE = document.getElementById("profile-card"); // static card (physio.js)
 TN_PROFILE.querySelector(".tn-title").prepend(textIcon("heart"));
-const TN_PROFILE_WORDS = "profile heart rate max hr zones weight kg";
+const TN_PROFILE_WORDS = "profile heart rate max resting rest hr zones weight kg";
 
 function tnFamily(param) {
   const goals = param.applies || [];
@@ -694,12 +694,12 @@ function tnParamSections(sections, { matches, filter }) {
 function tnOwnSections(sections, { matches, filter, search }) {
   const showMatrix = matches(`${TN_CATEGORIES_TITLE} ${TN_CATEGORIES_WORDS}`) && filter !== "outside"
     && (filter !== "modified" || tnMatrixModified() || tnTypesModified());
-  if (showMatrix) sections.road.push(tnGroup(TN_CATEGORIES_TITLE, tnMatrix(), tnState.matrix));
+  if (showMatrix) sections.road.push(tnGroup(TN_CATEGORIES_TITLE, tnMatrix(), tnState.matrix, "pp-stage-3"));
   if ((!search || TN_DOUBLE_TITLE.toLowerCase().includes(search) || "norwegian".includes(search))
-      && (filter === "all" || (filter === "modified" && tnDouble.enabled))) sections.road.push(tnGroup(TN_DOUBLE_TITLE, tnDoubleBody(), TN_DOUBLE_INFO));
+      && (filter === "all" || (filter === "modified" && tnDouble.enabled))) sections.road.push(tnGroup(TN_DOUBLE_TITLE, tnDoubleBody(), TN_DOUBLE_INFO, "help-double-threshold"));
   const zones = tnState.zones.zones.filter((z) => matches(`${TN_ZONES_TITLE} ${z.label}`)
     && (filter !== "modified" || tnZoneModified(z)) && (filter !== "outside" || tnZoneOutside(z)));
-  if (zones.length) sections.general.push(tnGroup(TN_ZONES_TITLE, tnZones(zones), tnState.zones));
+  if (zones.length) sections.general.push(tnGroup(TN_ZONES_TITLE, tnZones(zones), tnState.zones, "help-workouts-basis"));
   if (matches(`${TN_BIKE_TITLE} cycling`) && (filter === "all" || (filter === "modified" && !tnBike.enabled))) {
     sections.general.push(tnGroup(TN_BIKE_TITLE, tnBikeBody(), TN_BIKE_INFO));
   }
@@ -732,7 +732,7 @@ function tnRender() {
     if ((only && only !== family) || !sections[family].length) return;
     const head = el("div", `tn-family tn-family-${family}`);
     head.dataset.family = family;
-    head.append(el("h3", "section-label tn-family-title", title), el("span", "tn-family-lead", lead));
+    head.append(el("h2", "section-label tn-family-title", title), el("span", "tn-family-lead", lead));
     host.append(head, ...sections[family].map((s) => {
       s.dataset.family = family;
       if (!s.id) s.id = `tn-${family}-${tnSlug(s.dataset.title)}`;

@@ -15,6 +15,7 @@ from app.goals import courses, races, service
 from app.goals.modes import MODES, SELECTABLE_MODE_KEYS
 from app.imports import course_file
 from app.imports.parse import ImportFileError
+from app.plan import race_move
 from app.season import spacing
 from app.season.model import Season
 from app.season.race_links import backfill_races
@@ -80,6 +81,18 @@ def get_season(db: DbSession):
 def get_estimates(db: DbSession):
     """Time estimate and experience warnings of each upcoming race (app.fitness.race_estimates)."""
     return {"estimates": race_estimates(db, service.list_events(db))}
+
+
+@router.get("/moves")
+def get_moves(db: DbSession):
+    """Saved plans not yet in step with a race changed in Calendar, by race, with the effect of their update."""
+    return {"moves": race_move.pending(db, date.today())}
+
+
+@router.get("/events/{event_id}/move")
+def get_move(event_id: int, day: date, db: DbSession):
+    """Effect of a new race date (`day`) on the saved plans that prepare the race; nothing is changed."""
+    return {"plans": race_move.forecast(db, event_id, day, date.today())}
 
 
 @router.put("/mode")

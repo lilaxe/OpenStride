@@ -21,6 +21,7 @@ import math
 
 from app.fitness.vdot import vdot_from_mas, mas_kmh
 from app.fitness import endurance as en
+from app.plan.meta import race_weeks
 from app.plan.trail_goals import is_trail_goal
 from app.plan.pace_ramp import MAX_GAIN_SHARE, gain_per_week
 
@@ -60,8 +61,7 @@ def week_profile(plan: dict, first_monday: str | None = None) -> list[dict]:
         "quality": sum(1 for d in w["days"] for s in d["sessions"] if s["kind"] in QUALITY_KINDS),
         "adjust": int(per_week.get(w["monday"], level)),
         "recovery": bool(w.get("recovery_week")),
-    } for w in plan["weeks"] if (first_monday is None or w["monday"] >= first_monday)
-        and (not plan.get("season_plan") or w.get("part") == plan["season_plan"]["main"])]
+    } for w in race_weeks(plan) if first_monday is None or w["monday"] >= first_monday]
 
 
 def _training_factors(profile: list[dict] | None, training_weeks: int, adjust: int) -> tuple[float, float, float]:
@@ -120,19 +120,19 @@ def success_estimate(
     quality_factor, slider_factor, quality_per_week = _training_factors(profile, training_weeks, adjust)
     gain = min(per_week * training_weeks, current_vdot * MAX_GAIN_SHARE) * quality_factor * slider_factor
     current_mas, expected_mas = mas_kmh(current_vdot), mas_kmh(current_vdot + gain)
-    factors.append(f"MAS: {training_weeks} useful wk, +{expected_mas - current_mas:.1f} km/h expected "
-                   f"(fixed rule {per_week:g} VDOT/wk, cap {MAX_GAIN_SHARE:.0%})")
-    factors.append(f"Quality workouts: {quality_per_week:.1f}/wk planned (reference {REFERENCE_QUALITY}), "
+    factors.append(f"MAS: {training_weeks} weeks of training left, +{expected_mas - current_mas:.1f} km/h expected "
+                   f"({per_week:g} VDOT a week, {MAX_GAIN_SHARE:.0%} at most)")
+    factors.append(f"Quality workouts: {quality_per_week:.1f} a week (reference {REFERENCE_QUALITY}), "
                    f"progression × {quality_factor:.2f}"
                    + (f"; intensity sliders × {slider_factor:.2f}" if slider_factor != 1 else ""))
 
     need_km = en.VOLUME_NEED_KM.get(goal, 55)
-    volume, volume_label = (planned_km, "core prep") if planned_km else (weekly_km, "current volume")
+    volume, volume_label = (planned_km, "plan") if planned_km else (weekly_km, "current volume")
     if planned_km and planned_done_weeks:
         volume_label += f", {planned_done_weeks} wk run"
     fraction = en.expected_fraction(goal, fraction_now, training_weeks, volume, fraction_end)
-    factors.append(f"Endurance: {_pct(fraction_now)} of MAS sustainable today, {_pct(fraction)} expected "
-                   f"(target {_pct(end)}; {volume_label} {volume:.0f} km/wk, guide {need_km})")
+    factors.append(f"Endurance: {_pct(fraction_now)} of MAS held today, {_pct(fraction)} expected "
+                   f"(target {_pct(end)}; {volume_label} {volume:.0f} km a week, reference {need_km})")
 
     no_long_run = goal == "marathon" and longest_road_run_km is not None and longest_road_run_km < MARATHON_HISTORY_KM
     if no_long_run and (planned_longest_km or 0) < MARATHON_HISTORY_KM:

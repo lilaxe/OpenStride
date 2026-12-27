@@ -209,6 +209,7 @@ const WK_TYPE_PURPOSE = {
   Hills: "strength, climbs",
   "Race pace": "rehearse the race",
   Mixed: "several paces in one",
+  "MAS test": "measure your MAS",
 };
 
 function wkRefreshFilter(boxId, selected) {
@@ -337,14 +338,14 @@ function wkShape(w) {
 // Pace of the main effort only (the fastest block that carries a pace); every pace is in the steps
 function wkMainPace(w) {
   const box = el("span", "wk-main-pace");
-  const paced = w.blocks.filter((b) => b.pace_fast_s != null);
-  const works = paced.filter((b) => !["easy", "recovery"].includes(b.intensity));
-  const main = (works.length ? works : paced).reduce((a, b) => (!a || b.pace_fast_s < a.pace_fast_s ? b : a), null);
+  const works = w.blocks.filter((b) => !["easy", "recovery"].includes(b.intensity));
+  // an effort without a pace (hills, VAMEVAL) is not described by the pace of its warm-up
+  const main = (works.length ? works : w.blocks).filter((b) => b.pace_fast_s != null).reduce((a, b) => (!a || b.pace_fast_s < a.pace_fast_s ? b : a), null);
   if (!main) {
     box.appendChild(el("span", "wk-cell-sub", "by effort"));
     return box;
   }
-  const label = (wkState.intensities.find((i) => i.key === main.intensity) || {}).label || main.intensity;
+  const label = main.intensity === "mas" ? main.intensity_label : (wkState.intensities.find((i) => i.key === main.intensity) || {}).label || main.intensity;
   box.append(el("span", "wk-cell-main", `${wkPace(main.pace_fast_s)}-${wkPace(main.pace_slow_s)} /km`), el("span", "wk-cell-sub", label));
   return box;
 }

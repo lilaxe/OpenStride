@@ -2,8 +2,8 @@
 
 - Road (up to ROAD_MAX_KM): the prediction of the Analysis tab (app.fitness.race_prediction) on the race's
   own distance: today's MAS and the share of it sustainable over the distance, from the last weeks.
-- Trail: the range of the trail estimate (app.fitness.trail_estimate) from the trail results, with the cut-off
-  margin, and the experience warnings (app.season.safety).
+- Trail: the range of the trail estimate (app.fitness.trail_estimate) from the trail results, else from the MAS, with the
+  cut-off margin, and the experience warnings (app.season.safety).
 - Other sports and road ultras: none.
 """
 
@@ -12,7 +12,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from app.fitness.level import current_level
-from app.fitness.race_prediction import predict_distance
+from app.fitness.race_prediction import flat_time, predict_distance
 from app.fitness.trail_estimate import estimate as trail_estimate
 from app.fitness.trail_history import trail_history
 from app.goals import races
@@ -22,12 +22,12 @@ from app.season.safety import experience_gate, xl_a_race_gate
 ROAD_MAX_KM = 45.0  # beyond, a road race is planned as an ultra: no road time equivalence
 
 
-def _trail_race(e: dict, outings: list, xl: dict | None, today: date) -> tuple[dict | None, list[str]]:
+def _trail_race(e: dict, outings: list, xl: dict | None, road: dict | None, today: date) -> tuple[dict | None, list[str]]:
     """Estimate of a trail race, and the warnings about the experience it asks for."""
-    estimate, result = None, trail_estimate(outings, e.get("km_effort"), today, e.get("cutoff_h"))
+    estimate, result = None, trail_estimate(outings, e.get("km_effort"), today, e.get("cutoff_h"), road=road)
     if result["available"]:
         estimate = {"kind": "trail", **{k: result[k] for k in ("low_s", "mid_s", "high_s") if k in result},
-                    "finish_only": result["kind"] == "finish",
+                    "finish_only": result["kind"] == "finish", "method": result["method"],
                     "cutoff_level": (result.get("cutoff") or {}).get("level")}
     gate = experience_gate(races.itra_category(e.get("km_effort")), outings, today)
     return estimate, [g["message"] for g in (gate, xl if xl and e["id"] in xl["race_ids"] else None) if g]
@@ -54,7 +54,7 @@ def race_estimates(db: Session, events: list[dict], today: date | None = None) -
     xl = xl_a_race_gate([SeasonRace.from_event(e) for e in trails])
     out = {}
     for e in upcoming:
-        estimate, warnings = (_trail_race(e, outings, xl, today) if e.get("kind") == "trail"
+        estimate, warnings = (_trail_race(e, outings, xl, flat_time(db, e.get("km_effort"), level, today), today) if e.get("kind") == "trail"
                               else (_road_race(db, e.get("distance_km"), level, today), []))
         out[e["id"]] = {"estimate": estimate, "warnings": warnings}
     return out

@@ -1,0 +1,133 @@
+/* One wash of the selected accent under the drawing and the glass. */
+:root[data-theme^="liquid-"] {
+  --liquid-rim: color-mix(in srgb, var(--glass-highlight) 52%, transparent);
+  --liquid-shadow:
+    inset 0 1px 1px var(--liquid-rim),
+    0 1px 3px rgba(var(--shadow-rgb), calc(0.12 * var(--shadow-k))),
+    0 5px 16px rgba(var(--shadow-rgb), calc(0.21 * var(--shadow-k)));
+}
+
+:root[data-theme^="liquid-"] body {
+  background-image: linear-gradient(125deg, var(--liquid-tint), transparent 78%);
+}
+
+/* These labels sit directly over the coloured background. */
+:root[data-theme^="liquid-"] .period-range,
+:root[data-theme^="liquid-"] .page-subtitle,
+:root[data-theme^="liquid-"] .header-note {
+  color: var(--text);
+}
+
+/* One lens per outer tile. The tint covers the drawing, leaving text and charts opaque. */
+:root[data-theme^="liquid-"] :is(.card, .kpi-card, .device-card, .tn-toolbar, #tab-coach .status-tile):not(.is-enlarged) {
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--glass-strong) 55%, var(--surface-solid-2)),
+    color-mix(in srgb, var(--glass) 65%, var(--surface-solid)) 60%);
+  backdrop-filter: var(--lens, blur(1px));
+}
+
+:root[data-theme^="liquid-"] :is(.card, .kpi-card, .device-card, .tn-toolbar, #tab-coach .status-tile):not(.is-enlarged),
+:root[data-theme^="liquid-"] :is(.sport-filter, .period-pill, .accent-pop, .accent-btn) {
+  border-color: var(--liquid-rim);
+  border-top-color: var(--glass-highlight);
+  box-shadow: var(--liquid-shadow);
+}
+
+/* Fade the drawing over the last 14px of a large panel without filtering its contents. */
+:root[data-theme^="liquid-"] :is(.card, .tn-toolbar, #tab-coach .status-tile):not(.is-enlarged) {
+  backdrop-filter: blur(0.5px) var(--lens,);
+  box-shadow: var(--liquid-shadow), inset 0 0 12px 2px color-mix(in srgb, var(--surface-solid) 72%, transparent);
+}
+
+/* The translucent tiles are darker behind the workout types: more ink in their colour. */
+:root[data-theme="liquid-light"] .plan-session-kind {
+  color: color-mix(in srgb, var(--k) 40%, var(--text));
+}
+
+/* Inset figures share the parent glass. Keep their colour-coded fills and borders. */
+:root[data-theme^="liquid-"] .card :is(.stat-card:not(.plan-skeleton), .status-tile, .plan-intensity) {
+  background-image: linear-gradient(155deg, color-mix(in srgb, var(--liquid-rim) 20%, transparent), transparent 70%);
+  box-shadow: inset 0 1px var(--liquid-rim);
+}
+
+:root[data-theme^="liquid-"] .sport-filter,
+:root[data-theme^="liquid-"] .period-pill,
+:root[data-theme^="liquid-"] .accent-btn {
+  background: linear-gradient(155deg, var(--glass-strong), var(--glass) 50%, color-mix(in srgb, var(--glass) 80%, transparent));
+  backdrop-filter: var(--lens, blur(10px));
+}
+
+/* Diffuse any text scrolling behind a menu before refracting it. */
+:root[data-theme^="liquid-"] .accent-pop {
+  backdrop-filter: blur(9px) var(--lens,);
+}
+
+:root[data-theme^="liquid-"] .sidebar .tab-btn.active,
+:root[data-theme^="liquid-"] .accent-swatch[aria-checked="true"] {
+  background: linear-gradient(150deg, var(--glass), var(--accent-soft));
+  border-color: var(--liquid-rim);
+  color: var(--accent-text);
+  box-shadow: inset 0 1px var(--liquid-rim);
+}
+
+/* The sidebar stays still. Leave the drawing sharp until it reaches the individual lenses. */
+@media (min-width: 1000px) {
+  :root[data-theme^="liquid-"] .sidebar .tab-btn.active {
+    backdrop-filter: var(--lens, blur(2px));
+  }
+}
+
+:root[data-theme^="liquid-"] .accent-btn:is(:hover, [aria-expanded="true"]) {
+  background: var(--glass-strong);
+  border-color: var(--accent);
+}
+
+@media (max-width: 999px) {
+  :root[data-theme^="liquid-"] .sidebar .tab-nav {
+    background: color-mix(in srgb, var(--popover-bg) 85%, transparent);
+    backdrop-filter: blur(7px) var(--lens,);
+    box-shadow: var(--liquid-shadow);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-theme^="liquid-"] {
+    --glass: var(--surface-solid);
+    --glass-strong: var(--surface-solid-2);
+    --sidebar-bg: var(--sidebar-bg-narrow);
+    --popover-bg: var(--popover-solid);
+    --glass-blur: none;
+    --liquid-shadow: none;
+  }
+
+  :root[data-theme^="liquid-"] body {
+    background-image: none;
+  }
+
+  :root[data-theme^="liquid-"] body::after {
+    display: none;
+  }
+
+  :root[data-theme^="liquid-"] :is(.card, .kpi-card, .device-card, .tn-toolbar, #tab-coach .status-tile):not(.is-enlarged),
+  :root[data-theme^="liquid-"] .sport-filter,
+  :root[data-theme^="liquid-"] .period-pill,
+  :root[data-theme^="liquid-"] .accent-btn,
+  :root[data-theme^="liquid-"] .accent-pop {
+    background: var(--surface-solid);
+    backdrop-filter: none;
+  }
+
+  @media (max-width: 999px) {
+    :root[data-theme^="liquid-"] .sidebar .tab-nav {
+      background: var(--sidebar-bg-narrow);
+      backdrop-filter: none;
+    }
+  }
+
+  :root[data-theme^="liquid-"] .sidebar .tab-btn.active,
+  :root[data-theme^="liquid-"] .accent-swatch[aria-checked="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+    backdrop-filter: none;
+  }
+}

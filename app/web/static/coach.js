@@ -10,7 +10,8 @@ let envScatterChart = null;
 function renderDistribution(distribution) {
   const box = document.getElementById("coach-distribution");
   if (!distribution.available) {
-    box.innerHTML = `<p class="load-note">Distribution unavailable (${distribution.reason || "not enough HR data"}).</p>`;
+    box.replaceChildren(el("p", "load-note", distribution.reason === "hr_zones_unavailable"
+      ? "Set HR zones to see your intensity distribution." : "Too little HR data for an intensity distribution."));
     return;
   }
   const bar = distribution.by_zone
@@ -74,11 +75,11 @@ function renderTrainingLoad(history, explainerText) {
           yAxisID: "yRatio",
           spanGaps: true,
         },
-        // optimal ACWR zone 0.8-1.3: shaded band on the ACWR axis (right), drawn behind the bars, so it
+        // usual ACWR range 0.8-1.3: shaded band on the ACWR axis (right), drawn behind the bars, so it
         // does not read as a km threshold of the left axis
         {
           type: "line",
-          label: "ACWR optimal zone (0.8-1.3)",
+          label: "ACWR usual range (0.8-1.3)",
           data: history.map(() => 0.8),
           borderColor: chartAlpha(THEME.green, 0.35),
           backgroundColor: chartAlpha(THEME.green, 0.4), // not filled: colour of the legend swatch only
@@ -91,7 +92,7 @@ function renderTrainingLoad(history, explainerText) {
         {
           type: "line",
           label: "_zone_haut",
-          partOf: 2, // upper limit of the optimal zone: follows its legend item (theme.js)
+          partOf: 2, // upper limit of the usual range: follows its legend item (theme.js)
           data: history.map(() => 1.3),
           borderColor: chartAlpha(THEME.green, 0.35),
           backgroundColor: chartAlpha(THEME.green, 0.14),
@@ -190,7 +191,7 @@ async function loadFormCurve(vo2) {
   if (formChart) formChart.destroy();
   formChart = null;
   if (!data.available) {
-    today.textContent = "No activity over the period.";
+    today.textContent = "No activity in this period.";
     return;
   }
   const t = data.today;
@@ -357,22 +358,43 @@ function vo2Change(prev, now, fromRuns) {
   if (!fromRuns && (prev.race_label !== now.race_label || prev.race !== now.race)) why.push(`reference race time ${prev.race_label || "?"} → ${now.race_label || "?"}`);
   if (!fromRuns && prev.aero !== now.aero) why.push(`aerobic efficiency VDOT ${n(prev.aero)} → ${n(now.aero)}`);
   if (!fromRuns && prev.share !== now.share) why.push(`race weight ${prev.share} → ${now.share} %`);
+  if ((prev.test || "") !== now.test) why.push(now.test ? "MAS test" : "MAS test removed or too old");
   if (prev.calib !== now.calib) why.push(`calibration ${n(prev.calib)} → ${n(now.calib)} %`);
   const when = fmtDate(new Date(prev.at), { day: "2-digit", month: "2-digit" });
   return ` Since ${when}: MAS ${n(prev.mas)} → ${n(now.mas)} km/h` + (why.length ? ` (${why.join("; ")})` : "") + ".";
 }
 
-// Where the MAS comes from today: last runs, or race and efficiency
+// Resting HR of the week, the figure of Profile; each run is read with the one of its own week
+function restingHrNote(runs) {
+  const bpm = `${runs.hr_rest_week} bpm`;
+  if (runs.hr_rest_source === "profile") return `Resting HR ${bpm} (fixed in Profile)`;
+  if (runs.hr_rest_source === "config" && !runs.hr_rest_week_watch) return `Resting HR ${bpm} (default)`;
+  const missed = (runs.runs_used ?? runs.recent_samples) - runs.hr_rest_measured;
+  const fallback = missed ? ` (default ${runs.hr_rest_default} bpm for ${missed})` : "";
+  return `Resting HR this week ${bpm} (${runs.hr_rest_week_watch ? "watch, 7-day median" : "default"}). Each run uses its own week${fallback}`;
+}
+
+// Latest MAS test (app/fitness/mas_test.py) and what is left of its correction
+function masTestNote(test) {
+  const day = fmtDate(new Date(test.date), { day: "2-digit", month: "2-digit" });
+  const before = test.estimated_mas ? `, ${vo2Num(test.estimated_mas)} without it` : "";
+  return `${test.label} of ${day}: MAS ${vo2Num(test.mas)} km/h${before} (effect ${test.weight_pct} %)`;
+}
+
+// Where the MAS comes from today: MAS test, last runs, or race and efficiency
 function vo2SourceRows(src) {
   const n = vo2Num;
   const pace = (s) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}/km` : "?");
+  const test = src.mas_test ? [masTestNote(src.mas_test)] : [];
   if (src.runs) {
-    return [`Last ${src.runs.runs_used} runs, ${fmtDate(new Date(src.runs.from))} to ${fmtDate(new Date(src.runs.to))}`,
-      `MAS ${n(src.runs.mas)} km/h, range ${n(src.runs.mas_low)} to ${n(src.runs.mas_high)}`];
+    return [...test, `Last ${src.runs.runs_used} runs, ${fmtDate(new Date(src.runs.from))} to ${fmtDate(new Date(src.runs.to))}`,
+      `${src.mas_test ? "Corrected by the test" : "Before calibration"} · MAS ${n(src.runs.mas)} km/h, range ${n(src.runs.mas_low)} to ${n(src.runs.mas_high)}`,
+      `Max HR ${src.runs.hr_max} · ${restingHrNote(src.runs)}`];
   }
+  if (test.length && !src.race_label) return test;
   const raceDate = src.race_date ? fmtDate(new Date(src.race_date)) : "?";
   const share = src.race_share_pct;
-  return [`Race: ${src.race_label || "?"} of ${raceDate} (VDOT ${n(src.race_vdot)}) · weight ${share ?? "?"} %`,
+  return [...test, `Race: ${src.race_label || "?"} of ${raceDate} (VDOT ${n(src.race_vdot)}) · weight ${share ?? "?"} %`,
     src.aerobic_vdot
       ? `Efficiency: ${pace(src.pace_at_ref_hr_now_s)} at ${src.ref_hr} bpm (VDOT ${n(src.aerobic_vdot)}) · weight ${share != null ? 100 - share : "?"} %`
       : "Efficiency: not enough comparable easy runs"];
@@ -384,11 +406,15 @@ function renderVo2Sources(vo2) {
   const n = vo2Num;
   const src = vo2.level_source;
   const box = document.getElementById("vo2-sources");
+  const hr = document.getElementById("vo2-hr-source");
+  const check = document.getElementById("vo2-check");
+  hr.replaceChildren();
+  check.textContent = "";
   const daniels = document.getElementById("vo2-daniels-info");
   const masInfo = document.getElementById("vo2-vdot-info");
   daniels.textContent = "";
   masInfo.textContent = "";
-  infoRows(daniels, "Today", [`${vo2.recent_samples} runs · max HR ${vo2.hr_max} · resting HR ${vo2.hr_rest}`]);
+  if (vo2.available) infoRows(daniels, "Last 28 days", [`${vo2.recent_samples} runs · max HR ${vo2.hr_max}`, restingHrNote(vo2)]);
   if (!src) {
     box.textContent = "MAS unavailable: not enough runs with heart rate, and no race.";
     return;
@@ -396,7 +422,7 @@ function renderVo2Sources(vo2) {
   infoRows(masInfo, "Today", vo2SourceRows(src));
   // comparison with the last display (local storage, optional)
   const now = { vdot: src.vdot, raw: src.raw_vdot, race: src.race_vdot, race_label: src.race_label, aero: src.aerobic_vdot,
-    share: src.race_share_pct, calib: src.calibration_pct, vo2: vo2.current, mas: vo2.mas, at: new Date().toISOString() };
+    share: src.race_share_pct, test: src.mas_test ? `${src.mas_test.date} ${src.mas_test.mas}` : "", calib: src.calibration_pct, vo2: vo2.current, mas: vo2.mas, at: new Date().toISOString() };
   let prev = null;
   try {
     prev = JSON.parse(localStorage.getItem(VO2_SNAPSHOT_KEY));
@@ -407,8 +433,22 @@ function renderVo2Sources(vo2) {
       localStorage.setItem(VO2_SNAPSHOT_KEY, JSON.stringify(now));
     } catch (e) { /* idem */ }
   }
-  box.textContent = `MAS ${n(vo2.mas)} km/h = VDOT ${n(src.vdot)}, confidence ${src.confidence}` +
+  box.textContent = `MAS ${n(vo2.mas)} km/h = VDOT ${n(src.vdot)}, data confidence ${src.confidence}` +
     `${src.calibration_pct ? ` (calibration ${src.calibration_pct > 0 ? "+" : ""}${n(src.calibration_pct)} %)` : ""}.` + change;
+  if (src.mas_test) check.textContent = `${masTestNote(src.mas_test)}. Calibration applied at ${100 - src.mas_test.weight_pct} %.`;
+  if (src.runs) {
+    const profile = el("button", "wk-secondary", "Check HR");
+    profile.type = "button";
+    profile.addEventListener("click", () => openTab("tuning", "profile-card"));
+    const text = el("span", "vo2-hr-text");
+    text.append(el("span", null, "An inaccurate resting HR can skew your MAS estimate."), el("span", null, `${restingHrNote(src.runs)}.`));
+    hr.append(text, profile);
+    if (src.runs.previous_model) check.textContent = "Your calibration uses the older MAS estimate. Save 0 to use the current one.";
+    const effort = src.runs.faster_effort;
+    if (effort) {
+      check.textContent += ` On ${fmtDate(new Date(effort.date))} you ran ${Number(effort.km.toFixed(1))} km in ${fmtClock(effort.seconds)}, faster than ${fmtClock(effort.fast_s)} at the upper MAS estimate before calibration. Check GPS and HR. Paces unchanged.`;
+    }
+  }
 }
 
 // "Estimated VO2max" tile alone: refreshed separately after a calibration change (physio.js)
@@ -417,29 +457,20 @@ function renderVo2Tile(vo2, hrGap) {
   const meta = document.getElementById("vo2-meta");
   const details = document.getElementById("vo2-info-details");
   details.textContent = "";
-  const hasMas = !!(vo2 && vo2.available && vo2.mas);
+  const hasMas = Boolean(vo2?.level_source && vo2.mas);
   // the list of races only serves without enough heart rate data (level of a reference race, or none)
   document.getElementById("races-tile").hidden = !!(vo2 && vo2.level_source && vo2.level_source.runs);
   document.getElementById("vo2-mas-fig").hidden = !hasMas;
   document.getElementById("vo2-vdot-fig").hidden = !(hasMas && vo2.level_source);
   document.getElementById("vo2-leger-fig").hidden = !hasMas;
-  if (vo2 && vo2.available) {
-    value.innerHTML = `${vo2.current}<small> ml/kg/min</small>`;
-    if (hasMas) {
-      document.getElementById("vo2-mas").innerHTML = `${vo2.mas}<small> km/h</small>`;
-      if (vo2.level_source) document.getElementById("vo2-vdot").textContent = String(vo2.level_source.vdot);
-      document.getElementById("vo2-leger").innerHTML = `${vo2.leger}<small> ml/kg/min</small>`;
-    }
-    // 4-week trend: the curve is enough, no text under the values
-    meta.textContent = "";
-    meta.title = "";
-    renderVo2Sources(vo2);
-    // computation parameters: in the "Daniels" bubble (renderVo2Sources), not repeated here
-  } else {
-    value.textContent = "—";
-    document.getElementById("vo2-sources").textContent = "";
-    meta.textContent = vo2 && vo2.reason === "hr_max_unknown" ? "Max HR unknown: enter it in Set max HR, zones." : "Not enough usable recent endurance runs.";
+  if (hasMas) {
+    document.getElementById("vo2-mas").innerHTML = `${vo2.mas}<small> km/h</small>`;
+    document.getElementById("vo2-vdot").textContent = String(vo2.level_source.vdot);
+    document.getElementById("vo2-leger").innerHTML = `${vo2.leger}<small> ml/kg/min</small>`;
   }
+  value.innerHTML = vo2?.available ? `${vo2.current}<small> ml/kg/min</small>` : "—";
+  meta.textContent = vo2?.available ? "" : vo2?.reason === "hr_max_unknown" ? "Set max HR in Tuning › Profile." : "Too few recent easy runs for Daniels VO2max.";
+  renderVo2Sources(vo2 || {});
 
   if (hrGap !== undefined) setHrGapNote("vo2-note", hrGap); // refresh alone: note kept
   lastVo2 = vo2;
@@ -1028,7 +1059,7 @@ document.getElementById("coach-mode-select").addEventListener("change", async (e
   loadCoach();
 });
 
-// Chat pre-prompt (ⓘ bubble): loaded when the bubble is opened, again after each recomputation
+// Chat instructions (ⓘ bubble): loaded when the bubble is opened, again after each recomputation
 let chatPromptRequestId = 0;
 let chatPromptStale = true;
 
@@ -1042,7 +1073,7 @@ async function loadChatPrompt() {
     const res = await fetch(`/api/fitness/coach/prompt?weeks=${coachWeeks}`);
     text = (await res.json()).prompt;
   } catch {
-    text = "Pre-prompt unavailable.";
+    text = "Instructions unavailable.";
     chatPromptStale = true;
   }
   if (myId !== chatPromptRequestId) return;
@@ -1057,6 +1088,7 @@ async function loadChatPrompt() {
 // nothing (the AI analysis stays displayed, a generation in progress continues): only a change
 // of period or markCoachStale() (sync, mode, races) restarts the computation.
 let coachLoadedWeeks = null;
+let coachRequestId = 0;
 
 function markCoachStale() {
   coachLoadedWeeks = null;
@@ -1065,23 +1097,22 @@ function markCoachStale() {
 async function loadCoach() {
   if (coachLoadedWeeks === coachWeeks) return;
   coachLoadedWeeks = coachWeeks;
+  const id = ++coachRequestId;
   const unavailable = document.getElementById("coach-unavailable");
   const content = document.getElementById("coach-content");
   let data;
   try {
     const res = await fetch(`/api/fitness/coach?weeks=${coachWeeks}`);
+    if (!res.ok) throw new Error(`analysis unavailable (${res.status})`);
     data = await res.json();
   } catch (err) {
+    if (id !== coachRequestId) return;
     coachLoadedWeeks = null;  // retried at the next display
     throw err;
   }
+  if (id !== coachRequestId) return; // slider moved in the meantime: stale response
 
-  if (!data.hr_zones) {
-    unavailable.hidden = false;
-    content.hidden = true;
-    return;
-  }
-  unavailable.hidden = true;
+  unavailable.hidden = Boolean(data.hr_zones?.length);
   content.hidden = false;
 
   renderCoachMode(await loadCoachModes(), data.goal ? data.goal.mode : "");

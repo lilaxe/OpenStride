@@ -1,4 +1,4 @@
-"""Success estimate of a saved plan, recomputed at each display with what has been done.
+"""Success estimate of a draft or saved plan, computed on the selected race's preparation.
 
 - Past weeks of the plan: volume and runs actually run; current week: the larger
   of planned and already run; upcoming weeks: the plan.
@@ -22,7 +22,7 @@ from app.fitness.history import recent_running
 from app.fitness.level import current_level
 from app.fitness.race_prediction import share_today
 from app.plan.estimate import success_estimate, week_profile
-from app.plan.meta import CORE_WEEKS
+from app.plan.meta import CORE_WEEKS, race_weeks
 
 TAPER_PHASE = "taper"
 
@@ -47,19 +47,30 @@ def _longest(weeks: list[dict], today: date) -> float:
     return round(max(done + planned, default=0.0), 1)
 
 
+def plan_estimate(plan: dict, today: date, **inputs) -> dict:
+    """Use the same remaining weeks, completed runs and volume in a preview and after saving."""
+    weeks = race_weeks(plan)
+    if not weeks and plan.get("season_plan"):
+        return {"available": False, "reason": "Finish only. This race has no preparation of its own."}
+    loading = [w for w in weeks if w["phase"] != TAPER_PHASE and not w.get("recovery_week")][-CORE_WEEKS:]
+    core = [_week_km(w, today) for w in loading]
+    monday = today - timedelta(days=today.weekday())
+    profile = week_profile(plan, monday.isoformat())
+    inputs.update(weeks=len(profile), profile=profile,
+                  taper_weeks=sum(w["phase"] == TAPER_PHASE for w in weeks) or None,
+                  planned_km=round(sum(km for km, _ in core) / len(core)) if core else None,
+                  planned_done_weeks=sum(ended for _, ended in core),
+                  planned_longest_km=_longest(weeks, today),
+                  adjust=int(plan.get("adjust") or 0))
+    return success_estimate(**inputs)
+
+
 def live_estimate(db: Session, stored: dict, today: date) -> dict | None:
     """Estimate of the displayed plan (`stored`, completed runs already attached by attach_done)."""
     estimate = stored.get("estimate")
     inputs = (estimate or {}).get("inputs")
     if not inputs:
         return estimate
-    plan = stored["plan"]
-    weeks = plan["weeks"]
-    loading = [w for w in weeks if w["phase"] != TAPER_PHASE and not w.get("recovery_week")][-CORE_WEEKS:]
-    core = [_week_km(w, today) for w in loading]
-    monday = today - timedelta(days=today.weekday())
-    remaining = sum(1 for w in weeks if date.fromisoformat(w["monday"]) >= monday)
-
     current_vdot = inputs["current_vdot"]
     if (stored.get("level") or {}).get("source") not in ("entered MAS", "VMA saisie"):  # imposed MAS: it sets the level
         level = current_level(db, today)
@@ -73,15 +84,9 @@ def live_estimate(db: Session, stored: dict, today: date) -> dict | None:
     live = {**inputs,
             "current_vdot": current_vdot,
             "fraction_now": fraction_now,
-            "weeks": remaining,
             "weekly_km": recent_running(db, today)["weekly_km"],
-            "planned_km": round(sum(km for km, _ in core) / len(core)) if core else inputs["planned_km"],
-            "planned_done_weeks": sum(1 for _, ended in core if ended),
-            "planned_longest_km": _longest(weeks, today),
-            "longest_road_run_km": longest_road if longest_road is not None else inputs["longest_road_run_km"],
-            "adjust": int(plan.get("adjust") or 0),
-            "profile": week_profile(plan, monday.isoformat())}  # planned quality and sliders of the remaining weeks
-    out = success_estimate(**live)
+            "longest_road_run_km": longest_road if longest_road is not None else inputs["longest_road_run_km"]}
+    out = plan_estimate(stored["plan"], today, **live)
     if "vdot_source" in estimate:
         out["vdot_source"] = estimate["vdot_source"]
     return out

@@ -121,12 +121,17 @@ def week_volumes(frames: list[WeekFrame], start_km: float, peak_km: float, capac
 
 
 def reproject_volumes(old: list[float | None], frames: list[WeekFrame], offset: int, peak_km: float,
-                      capacity_km: float | None, start_km: float) -> list[float | None]:
+                      capacity_km: float | None, start_km: float, lowered: dict | None = None) -> list[float | None]:
     """Frozen trajectory realigned on a new duration (race date changed): past weeks
     kept, rest recomputed towards the same peak starting from the load level reached
-    (the highest of the last 3 planned weeks before `offset`)."""
+    (the highest of the last 3 planned weeks before `offset`). `lowered`: last downward adaptation
+    (adapt_volumes): the weeks planned before it were not run, the volume done then counts instead."""
     past = [old[g] if g < len(old) else None for g in range(offset)]
-    recent = [v for v in past[-3:] if v is not None]
+    first = max(offset - 3, 0)
+    recent = [v for v in past[first:] if v is not None]
+    if lowered and lowered["from_week"] - 1 >= first:
+        recent = [v for v in past[lowered["from_week"] - 1:] if v is not None]
+        recent.append(max(lowered["done_km_per_week"], MIN_START_KM))
     level = max(recent) if recent else start_km
     new = week_volumes(frames, level, max(peak_km, level), capacity_km, offset)
     return past + new[offset:]

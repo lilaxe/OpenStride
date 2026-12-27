@@ -48,6 +48,48 @@ def test_camera_at_the_height_of_the_ground():
     assert height == [1, 1400, 1400, None]
 
 
+GROUND = """const ground = { eye: 1500, centre: 1200 }; let height = 1300; page.answers = [];
+  Object.assign(m, { height: 640, terrain: { getMinMaxElevation: (id) => (id === "known" ? { minElevation: 5, maxElevation: 9 } : { minElevation: null, maxElevation: null }) },
+    getTerrain: () => m.terrain, isMoving: () => false, getCenter: () => "centre", queryTerrainElevation: (p) => ground[p], jumpTo: (to) => m.moves.push(to),
+    calculateCameraOptionsFromTo: (from, h, to, at) => ({ center: to, zoom: h, pitch: at }),
+    transform: { center: "centre", elevation: 640, getCameraLngLat: () => "eye", getCameraAltitude: () => height, recalculateZoomAndCenter: () => m.moves.push("on the ground") } });
+  m.above = m.transformCameraUpdate = (tr) => run("map3dAbove")(m, tr);"""
+
+
+def test_camera_stays_above_the_ground():
+    """Zoomed in towards a hillside, the camera would go under the ground, where nothing is drawn: it is kept 100 m above it,
+    looking at the same place. High enough, or on a flat map, it is left alone."""
+    low, high, flat = play(GROUND + """const low = m.above(m.transform); height = 1700; const high = m.above(m.transform);
+        height = 0; m.terrain = null; return [low, high, m.above(m.transform)];""")
+    assert low == {"zoom": 1600, "pitch": 640}
+    assert high == flat == {}
+
+
+def test_centre_put_on_the_ground_once_still():
+    """Centre left 560 m under the ground by a move: put on the ground when the map is still, so that the next zoom goes there.
+    Not when it is already on it, during a fit, nor on a flat map."""
+    moves = play(GROUND + """height = 1700; const settle = () => { m.moves.length = 0; run("map3dSettle")(m); return m.moves.length; };
+        const out = [settle()]; ground.centre = 650; out.push(settle()); ground.centre = 1200;
+        m.transformCameraUpdate = () => ({}); out.push(settle()); m.transformCameraUpdate = m.above; m.terrain = null; return [...out, settle()];""")
+    assert moves == [1, 0, 0, 0]
+
+
+def test_hillside_of_unknown_height_is_asked_for():
+    """A tile without its relief yet may be as high as the camera (MapLibre: as the centre, and the hillside in front was a hole);
+    a known one keeps its own heights."""
+    unknown, known = play(GROUND + """run("map3dUnknownRelief")(m); run("map3dUnknownRelief")(m);
+        return [m.terrain.getMinMaxElevation("new"), m.terrain.getMinMaxElevation("known")];""")
+    assert unknown == {"minElevation": 0, "maxElevation": 1300}
+    assert known == {"minElevation": 5, "maxElevation": 9}
+
+
+def test_maps_open_on_openstreetmap():
+    """Without a choice, or with one that no longer exists, the background is OpenStreetMap, first of the list; a choice is kept."""
+    seen = play("""const look = (kept) => { page.localStorage.getItem = (k) => (k === "map3d-base" ? kept : null); return run("map3dBaseKey()"); };
+        return [look(null), look("gone"), look("ign-plan"), run("Object.keys(MAP3D_BASES)[0]")];""")
+    assert seen == ["osm", "osm", "ign-plan", "osm"]
+
+
 def test_overview_map_is_dark_in_a_dark_theme():
     """Flat map of the Overview in a dark theme: the drawn backgrounds are inverted (darkest value above the lightest); not
     in relief, nor the aerial photos, nor in a light theme."""

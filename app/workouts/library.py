@@ -29,6 +29,7 @@ CATEGORIES = [
     "Hills",
     "Race pace",
     "Mixed",
+    "MAS test",
 ]
 
 GOALS = ["5k", "10k", "half", "marathon", "trail"]
@@ -370,8 +371,8 @@ LIBRARY: list[dict] = [
        "Build phase, 5-10 km runners.",
        "Daniels — R repetitions",
        [wu(20), b("repetition", reps=8, m=400, rec_m=400, label="400 m"), cd()]),
-    _w("150x10", "10 × 150 m accelerations", "Speed", ALL_GOALS, "beginner",
-       "Fast but relaxed accelerations, with a walking return.",
+    _w("150x10", "10 × 150 m strides", "Speed", ALL_GOALS, "beginner",
+       "Fast but relaxed strides, with a walking return.",
        ["Speed and coordination", "Fast-twitch fibres without metabolic fatigue"],
        "Base phase, or in addition to an easy run.",
        "Classic — long strides",
@@ -945,6 +946,33 @@ LIBRARY: list[dict] = [
        [wu()] + [blk for i, m in enumerate((400, 800, 1200, 800, 400)) for blk in (
            b("10k", m=m, label=f"{m} m"), *([b("marathon", m=400, label="Marathon pace")] if i < 4 else []))]
        + [cd()]),
+
+    # === MAS test =========================================================================
+    _w("test-half-cooper", "Half-Cooper (6 min)", "MAS test", ALL_GOALS, "beginner",
+       "The longest distance in 6 min, at an even pace. MAS (km/h) = distance in km × 10: 1.4 km gives 14 km/h.",
+       ["Measures the MAS directly", "Short: easy to repeat"],
+       "Rested, on a track or a flat course, every 6 to 8 weeks. Then tag the run as a MAS test.",
+       "Classic — half-Cooper; Billat (time to exhaustion at MAS)",
+       [wu(20), b("mas", s=6 * 60, pct=100, label="Test", note="all-out, even pace"), cd()]),
+    _w("test-cooper", "Cooper (12 min)", "MAS test", ALL_GOALS, "intermediate",
+       "The longest distance in 12 min. MAS = average speed ÷ 0.97: 2.7 km gives 13.9 km/h.",
+       ["Less sensitive to a fast start than the 6 min", "Includes some endurance"],
+       "Rested, on a track or a flat course, every 6 to 8 weeks. Then tag the run as a MAS test.",
+       "Cooper 1968",
+       [wu(20), b("mas", s=12 * 60, pct=97, label="Test", note="all-out, even pace"), cd()]),
+    _w("test-5k", "5 km all-out", "MAS test", ALL_GOALS, "intermediate",
+       "A 5 km run as a race. MAS = average speed ÷ 0.95: 25:00 gives 12.6 km/h.",
+       ["Close to racing", "Race pacing practice"],
+       "Rested, on a flat course; a 5 km race does as well. Then tag the run as a MAS test.",
+       "Classic — 5 km time trial",
+       [wu(20), b("5k", m=5000, label="Test", note="all-out, even pace"), cd()]),
+    _w("test-vameval", "VAMEVAL", "MAS test", ALL_GOALS, "intermediate",
+       "On a track with an audio track: from 8 km/h, 0.5 km/h faster every minute, until the pace is lost. "
+       "MAS = speed of the last stage completed.",
+       ["No pacing to manage", "Reference field test"],
+       "Rested, with the audio track and markers every 20 m. Then tag the run and enter the MAS.",
+       "Cazorla 1990",
+       [wu(10), b("fartlek", s=12 * 60, label="Test", note="stages of 1 min, +0.5 km/h, to exhaustion"), cd()]),
 ]
 # mix workouts offered as an alternative under the plan's quality workouts (app.plan.generator):
 # identifier -> {goal: workout categories it can replace (same dominant stimulus)}
@@ -1006,6 +1034,8 @@ PREP_PHASES: dict[str, tuple[str, ...]] = {
     "mp-40min": (),
     # Kiprun 3 × 6000 m at MP: library only, not in generated plans
     "mp-3x6000": (),
+    # MAS tests: placed by the runner, never drawn
+    **{w["id"]: () for w in LIBRARY if w["category"] == "MAS test"},
     # mix workouts: alternatives offered under the quality workouts, not drawn automatically
     **{i: () for i in MIX_SESSIONS},
 }

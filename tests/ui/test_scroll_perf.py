@@ -1,7 +1,7 @@
 """Scroll smoothness of the longest page (Help > Plan, every block open) in a headless Chrome.
 
 Guards against a repaint at every scroll step: the page background (halos) used to be a fixed body background,
-which dropped frames under the blurred cards; it now has a layer of its own (style.css, `html::before`).
+which dropped frames under the blurred cards. The drawing now moves at half speed on a CSS scroll timeline.
 The 95th percentile of the frame time must stay below the bound: ~18 ms (60 images/s) measured, ~35 ms with the
 old fixed background. Skipped without Chrome / Edge (or the CHROME_PATH variable), `websockets` or the
 application environment (requirements.txt).
@@ -69,7 +69,7 @@ def _wait(url: str, timeout: float = 30) -> bytes:
     raise TimeoutError(url)
 
 
-async def _measure(ws_url: str, app_url: str) -> list[dict]:
+async def _measure(ws_url: str, app_url: str, mode: str) -> list[dict]:
     async with websockets.connect(ws_url, max_size=None) as ws:
         counter = 0
 
@@ -100,12 +100,18 @@ async def _measure(ws_url: str, app_url: str) -> list[dict]:
 
         await until("!!document.querySelector('.tab-btn[data-tab=\"info\"]') && document.readyState === 'complete'", "page")
         await asyncio.sleep(2)  # the first requests of the page finish
+        await run(f"applyMode({json.dumps(mode)})")
         await run("document.querySelector('.tab-btn[data-tab=\"info\"]').click()")
         await until("!!document.getElementById('help-plan-pipeline')", "help page")
         await run("document.getElementById('help-plan-pipeline').closest('details').open = true;"
                   "document.querySelectorAll('.pp-stage, .pp-block').forEach(d => d.open = true)")
         await until("document.scrollingElement.scrollHeight > 5000", "Help > Plan content")
         await asyncio.sleep(1)
+        if mode == "liquid-dark":
+            # Measure the large panel with its lens active, not the opaque accessibility fallback.
+            if await run("matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)').matches"):
+                pytest.skip("transparency disabled by the system")
+            assert await run("getComputedStyle(document.querySelector('.help-page')).backdropFilter.includes('#liquid-')")
         runs = []
         for _ in range(RUNS):
             await asyncio.sleep(0.5)
@@ -113,8 +119,9 @@ async def _measure(ws_url: str, app_url: str) -> list[dict]:
         return runs
 
 
-def test_help_plan_scroll_is_smooth(tmp_path):
-    """Scrolling Help > Plan keeps the 95th percentile of the frame time under 26 ms in a headless Chrome (skipped without Chrome)."""
+@pytest.mark.parametrize("mode", ["paper", "liquid-dark"])
+def test_help_plan_scroll_is_smooth(tmp_path, mode):
+    """Scrolling Help > Plan in Light paper and Liquid Glass Dark keeps the 95th percentile of frame times under 26 ms in headless Chrome."""
     chrome = _chrome()
     if chrome is None:
         pytest.skip("no Chrome / Edge found (set CHROME_PATH)")
@@ -135,7 +142,7 @@ def test_help_plan_scroll_is_smooth(tmp_path):
                                     f"--user-data-dir={tmp_path / 'chrome'}", "about:blank"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         tabs = json.loads(_wait(f"http://127.0.0.1:{debug_port}/json"))
-        runs = asyncio.run(_measure(tabs[0]["webSocketDebuggerUrl"], f"http://127.0.0.1:{app_port}/"))
+        runs = asyncio.run(_measure(tabs[0]["webSocketDebuggerUrl"], f"http://127.0.0.1:{app_port}/", mode))
     finally:
         for process in (browser, server):
             if process is not None:

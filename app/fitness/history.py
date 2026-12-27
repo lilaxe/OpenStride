@@ -389,7 +389,7 @@ def recent_running(db: Session, today: date) -> dict:
     start = datetime.combine(monday - timedelta(weeks=RECENT_WEEKS), datetime.min.time())
     end = datetime.combine(monday, datetime.min.time())
     runs = (
-        db.query(Activity)
+        db.query(Activity.distance_m, Activity.total_elevation_gain)
         .filter(Activity.type.in_(RUN_TYPES), Activity.start_date_local >= start, Activity.start_date_local < end)
         .all()
     )

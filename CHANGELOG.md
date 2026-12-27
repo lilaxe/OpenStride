@@ -4,6 +4,59 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-27
+
+Upgrading from 2.2.1: if you calibrated your MAS, enter 0 for calibration in Analysis to use the new estimate.
+
+### Added
+
+- Liquid Glass Light and Dark in the palette menu. The selected accent tints the background, faintly visible through tiles across all tabs.
+- Set resting heart rate in Profile. Analysis shows watch coverage and flags steady efforts faster than the estimated range.
+- MAS test: new type in Workouts (half-Cooper, Cooper, 5 km, VAMEVAL). Tag the run in Overview or Database to set your MAS.
+- Pause automatic updates for a saved plan under Update. Tracking and manual updates remain available.
+- Calendar tells what a new race date does to the plan, and warns when a long delay comes late.
+- A plan saved with a custom date adds its race to Calendar, marked "from plan".
+- Calendar shows shock weekends and mountain trips, in the month and the year.
+- Trail race without any trail result: time estimated from your MAS, with a wide range.
+- Plans with Other races off flag earlier A races that fall within their dates.
+
+### Changed
+
+- Dark glass is now Carbon. Stronger contrast for selected tabs, coloured labels and pale chart series.
+- Vice colour sets removed. A theme using one returns to its default set.
+- Background patterns scroll at half speed in all themes. Liquid Glass softens the pattern along tile edges.
+- Plan: weeks in columns: D+, distance, time (done / planned once started, your terrain when it falls short). Km-effort on hover.
+- Plan: all warnings under one line, closed at first unless one is urgent. Paler D+ bars in the weeks.
+- Profile shows the automatic resting HR and the source of each heart rate. Analysis uses the same weekly figure.
+- Analysis bubbles and Help show how resting HR sets the MAS.
+- MAS now uses recent resting HR and the easy-run cost from Analysis. Reset an existing calibration to zero to switch.
+- Plan: today's workout, or the next one, on the first line of a saved plan. Missed and past workouts are readable.
+- Clearer texts: a race changed in Calendar, automatic updates of a plan, restoring a backup, Help. "Chance of success" becomes "estimated chance".
+- Info bubbles: links easier to reach, Esc closes them, never cut by the window. Shorter texts.
+- Update of a saved plan: tabs renamed "Update from your runs", "Update options", "Update tuning".
+- All tabs: one spacing between cards, tighter in a small window. On a large one, Analysis fills the height.
+- Overview: latest activities before the map in a narrow window. Analysis: MAS comes first.
+- Maps: finer tracks. Colour sets: run and endurance keep the tint of the palette button.
+- Maps open on the standard OpenStreetMap background; one already chosen is kept. Menu: only your name on the profile button.
+- Faster predictions, plan lists, version history and changes of the Analysis period.
+
+### Fixed
+
+- Plan: the delete button of a strength workout, now a bin, no longer covers "done?", moved to the bottom right.
+- Workout list: pace label of MAS workouts, and no warm-up pace shown for hills.
+- Race moved after low-volume weeks: the plan keeps its reduced volume. The update lists the weeks gained or lost by phase.
+- Preview and Save use the same calendar race. A missing race prompts a new choice.
+- Target estimates count only the remaining preparation for that race, including in previews.
+- Changing from road to trail clears distance-specific settings. Unmatched repetitions no longer lower quality paces.
+- Calibration applies once to fallback estimates. The four curves stay available after calibration.
+- Analysis stays visible without HR zones. Coach suggestions use the same pace reference as the plan.
+- Theme changed, then another tab opened: its charts no longer show the previous colours first.
+- MAS no longer jumps when a MAS test stops counting: the calibration comes back as the test fades.
+- Texts no longer cut or overlapping at some window widths: Analysis, activity names, plan workouts, Help tables.
+- Analysis and Overview always show the period of the slider, and Analysis reloads after a server error.
+- 3D maps: the ground no longer disappears when you zoom in or turn near a hillside.
+- Missed workouts: 7 days counted, not 8. A race that could not be deleted with its plan is reported.
+
 ## [2.2.1] - 2026-12-25
 
 Replaces 2.2.0, withdrawn: Save and Duplicate had no effect on the Map tab.
@@ -161,7 +214,8 @@ Season planning and trail preparation. Road plans of 1.x are unchanged.
 
 - Initial release.
 
-[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.2.2...HEAD
+[2.2.2]: https://github.com/lilaxe/OpenStride/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/lilaxe/OpenStride/compare/v2.1.0...v2.2.1
 [2.1.0]: https://github.com/lilaxe/OpenStride/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/lilaxe/OpenStride/compare/v1.1.0...v2.0.0

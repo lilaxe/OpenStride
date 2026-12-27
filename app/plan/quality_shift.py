@@ -45,14 +45,12 @@ def empty() -> dict:
     return {"vdot": 0.0, "runs": [], "history": []}
 
 
-def _done_run(day: dict, run_id: int) -> dict | None:
-    return next((r for r in day.get("done") or [] if r["id"] == run_id), None)
-
-
 def new_workouts(plan: dict, counted: set[int]) -> list[dict]:
     """Quality workouts of `plan` run and tracked (needs attach_done), not counted yet, oldest first:
     [{"run_id", "date", "gap_s", "completion", "rpe", "pain"}]."""
     out = []
+    # A Sunday workout may have been done on Monday, in another week.
+    runs = {r["id"]: r for w in plan["weeks"] for d in w["days"] for r in d.get("done") or []}
     for w in plan["weeks"]:
         for d in w["days"]:
             for s in d["sessions"]:
@@ -62,18 +60,13 @@ def new_workouts(plan: dict, counted: set[int]) -> list[dict]:
                 if t.get("run_id") in counted:
                     continue
                 at_pace = t.get("at_pace")
-                if not at_pace or not at_pace.get("planned_km"):
-                    continue  # reps not read
-                run = _done_run(d, t["run_id"]) or _done_run_anywhere(w, t["run_id"]) or {}
+                if not at_pace or not at_pace.get("planned_km") or t.get("pace_delta_s") is None:
+                    continue  # laps without a matched rep cannot tell us whether the pace was too hard
+                run = runs.get(t["run_id"], {})
                 out.append({"run_id": t["run_id"], "date": d["date"], "gap_s": t.get("pace_delta_s"),
                             "completion": round(at_pace["done_km"] / at_pace["planned_km"], 2),
                             "rpe": run.get("rpe"), "pain": bool(run.get("pain"))})
     return sorted(out, key=lambda x: x["date"])
-
-
-def _done_run_anywhere(week: dict, run_id: int) -> dict | None:
-    """Run of the week (a workout done a day early or late is paired with a run of another day)."""
-    return next((r for d in week["days"] for r in d.get("done") or [] if r["id"] == run_id), None)
 
 
 def _decision(workouts: list[dict]) -> float:

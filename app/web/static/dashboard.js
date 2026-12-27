@@ -252,7 +252,7 @@ function renderSports(cross, totals) {
   sportsDonut = null;
   const keys = cross.available ? Object.keys(cross.sports).filter((k) => cross.sports[k].count > 0) : [];
   if (!keys.length) {
-    box.innerHTML = '<p class="load-note">No activity over the period.</p>';
+    box.innerHTML = '<p class="load-note">No activity in this period.</p>';
     donutBox.hidden = true;
     barBox.hidden = true;
     return;
@@ -707,10 +707,14 @@ document.getElementById("weekly-metric").addEventListener("change", (e) => rende
 
 let currentWeeks = 24;
 
+let summaryRequestId = 0;
+
 async function loadSummary(weeks) {
   currentWeeks = weeks;
+  const id = ++summaryRequestId;
   const res = await fetch(`/api/fitness/summary?weeks=${weeks}&sport=${currentSport}${overviewRangeQuery()}`);
   const data = await res.json();
+  if (id !== summaryRequestId) return; // period or sport changed in the meantime: stale response
   renderStats(data.totals, data.consistency, data.weekly);
   renderSports(data.cross_training, data.totals);
   if (["ride", "hike", "swim", "other"].includes(currentSport)) renderSportStats(data.totals, currentSport);
@@ -799,21 +803,25 @@ document.getElementById("recent-all").addEventListener("click", () => {
   document.querySelector('.tab-btn[data-tab="activities"]').click();
 });
 
+let recentRequestId = 0;
+
 async function loadRecent(weeks) {
+  const id = ++recentRequestId;
   let data;
   try {
     const res = await fetch(`/api/fitness/recent?weeks=${weeks}&sport=${currentSport}${overviewRangeQuery()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
   } catch (e) {
-    setMapMessage(`Unable to load the map activities (${e.message}).`);
+    if (id === recentRequestId) setMapMessage(`Unable to load the map activities (${e.message}).`);
     return;
   }
+  if (id !== recentRequestId) return; // period or sport changed in the meantime: stale response
   setMapMessage("");
   clearActivityFocus();
   recentById.clear();
   data.activities.forEach((a) => recentById.set(a.id, a));
-  document.getElementById("recent-count").textContent = `${data.count} over the period`;
+  document.getElementById("recent-count").textContent = `${data.count} in this period`;
   renderRecentList(data.activities);
   map3dSetActivities(data.activities); // map3d.js
 }
@@ -1105,15 +1113,17 @@ async function loadRacePrediction() {
   const runs = data.runs; // null: level of a reference race (not enough heart rate data)
   const ago = runs && (runs.idle_days === 0 ? "today" : runs.idle_days === 1 ? "yesterday" : `${runs.idle_days} days ago`);
   document.getElementById("race-prediction-info").textContent = runs
-    ? `${runs.runs_used} runs · last ${ago} · confidence ${data.confidence}` : `from ${data.reference}`;
+    ? `${runs.runs_used} runs, last one ${ago} · confidence ${data.confidence}` : `from ${data.reference || data.method}`;
   document.getElementById("race-prediction-body").replaceChildren(...data.races.map((r) => predictionRow(r,
     runs ? [data.mas_high, data.mas, data.mas_low].map((m) => `MAS ${m.toFixed(1)} km/h`) : ["upper bound", "estimated", "lower bound"])));
   predictionBubble([
     el("span", "ib-sec", "Your numbers"),
     el("span", "ib-row", `MAS ${data.mas.toFixed(1)} km/h` + (runs ? `, range ${data.mas_low.toFixed(1)} to ${data.mas_high.toFixed(1)}` : "")
       + ` · ${data.weekly_km.toLocaleString("en-GB")} km/wk · long run ${Math.round(data.longest_km || 0)} km`),
+    ...(data.mas_test ? [el("span", "ib-row", masTestNote(data.mas_test))] : []),
     ...(runs ? [
-      el("span", "ib-row", `Max HR ${runs.hr_max} bpm · resting HR ${runs.hr_rest} bpm`),
+      el("span", "ib-row", `Max HR ${runs.hr_max} bpm · ${restingHrNote(runs)}`),
+      ...(runs.faster_effort ? [el("span", "ib-row", "A recent effort was faster than expected. See Analysis › MAS.")] : []),
       el("span", "ib-row", runs.drift_pct === null
         ? `HR drift: ${runs.long_runs} steady long run${runs.long_runs === 1 ? "" : "s"}, 3 needed`
         : `HR drift of your long runs: ${runs.drift_pct.toFixed(1)} % (${runs.long_runs} runs)`),

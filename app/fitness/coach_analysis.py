@@ -28,7 +28,7 @@ from app.fitness import heat_weather
 from app.fitness.cache import heat_env
 from app.fitness.evolution import long_term_evolution
 from app.fitness.running_tolerance import running_tolerance
-from app.fitness.level import current_level, level_history, with_level_mas
+from app.fitness.level import current_level, level_history, pace_reference, with_level_mas
 from app.fitness.period import clamp_weeks, period_start
 from app.fitness.records import best_vdot, get_records
 from app.fitness.training_status import estimate_vo2max, training_status
@@ -94,7 +94,6 @@ def get_coach_analysis(weeks: int = DEFAULT_WEEKS) -> dict:
         distribution = _zone_distribution(runs, zone_time, now, weeks)
         gaps = _intensity_gaps(runs, zone_time, now)
         cross_training = compute_cross_training(runs, rides, hikes, now, weeks)
-        paces_block = _training_paces_block(records_data)
         training_load_history = _training_load_history(db, now, weeks)
         tolerance = running_tolerance(db, now.date(), weeks)
         acwr_explainer = _acwr_explainer(training_load_history[-1] if training_load_history else None)
@@ -103,8 +102,8 @@ def get_coach_analysis(weeks: int = DEFAULT_WEEKS) -> dict:
         # Status and current VO2max: independent of the slider (7 rolling days + 28 days of history);
         # only the VO2max curve follows the selected period.
         # MAS / Léger: reference level of the app (same values as plan, prediction, Workouts)
-        vo2max = with_level_mas(estimate_vo2max(db, now, weeks), current_level(db, now.date()))
-        _add_level_series(db, now.date(), vo2max)
+        vo2max = level_tile(db, now, weeks)
+        paces_block = _training_paces_block(db, records_data, vo2max)
         status = training_status(vo2max, combined_load_history[-1] if combined_load_history else None)
         status_history = _training_status_history(db, now, weeks, combined_load_history)
         # easy runs against temperature, over 2 years (independent of the slider, see app.fitness.footing_heat)
@@ -310,15 +309,14 @@ def _zone_distribution(runs: list[Activity], zone_time: _ZoneTimer | None, now: 
     }
 
 
-def _add_level_series(db: Session, today: date, vo2: dict) -> None:
-    """Reference level (VDOT, MAS, Léger VO2max) at each point of the VO2max curve: the Analysis tile
-    can draw any of the four (app.fitness.level.level_history)."""
+def level_tile(db: Session, now: datetime, weeks: int) -> dict:
+    """Same four curves on initial load and after the runner changes calibration."""
+    vo2 = with_level_mas(estimate_vo2max(db, now, weeks), current_level(db, now.date()))
     series = vo2.get("series") or []
-    if not series:
-        return
-    levels = level_history(db, today, [date.fromisoformat(p["week_ending"]) for p in series])
+    levels = level_history(db, now.date(), [date.fromisoformat(p["week_ending"]) for p in series])
     for point, level in zip(series, levels, strict=True):
         point.update(level or {"vdot": None, "mas": None, "leger": None})
+    return vo2
 
 
 # --- Training load ----------------------------------------------------------------------
@@ -567,18 +565,20 @@ def _build_gap(kind: str, label: str, days: int | None) -> dict:
     return {"kind": kind, "label": label, "days_since": days, "severity": severity, "note": note}
 
 
-def _training_paces_block(records_data: dict) -> dict:
-    """Training paces computed from the best records level (see best_vdot)."""
-    best = best_vdot(records_data["bests"])
-    if best is None:
+def _training_paces_block(db: Session, records_data: dict, vo2: dict) -> dict:
+    """Coach paces follow the current level even when a faster record exists."""
+    level = vo2.get("level_source")
+    best = None if level else best_vdot(records_data["bests"])
+    vdot, source = pace_reference(db, level, best[0] if best else None, vo2.get("current"))
+    if vdot is None:
         return {"available": False}
-    vdot, source = best
     return {
         "available": True,
-        "vdot": round(vdot, 1),
+        "vdot": vdot,
         "mas": round(mas_kmh(vdot), 1),
-        "source_activity": source["name"],
-        "source_distance_km": source["distance_km"],
+        "source": source,
+        "source_activity": best[1]["name"] if best else None,
+        "source_distance_km": best[1]["distance_km"] if best else None,
         "paces": training_paces(vdot),
     }
 

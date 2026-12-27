@@ -71,6 +71,114 @@ function activityCategorySelect(a, onDone) {
   return select;
 }
 
+// MAS test (app/fitness/mas_test.py): a box, then the test and the MAS it gave, read on the recording or entered.
+// The level, the predictions and the paces follow it.
+const AD_TEST_LOW = 0.93; // share of the estimated MAS under which the run was probably not all-out
+const adDecimal = (text) => Number(text.trim().replace(",", "."));
+function adMasTest(a) {
+  const block = el("div", "ad-mas-test");
+  const label = el("label", "strength-tag-toggle");
+  const box = el("input");
+  box.type = "checkbox";
+  box.checked = Boolean(a.mas_test);
+  label.append(box, document.createTextNode(" MAS test"));
+  const form = el("form", "ad-mas-form");
+  form.autocomplete = "off";
+  const note = el("span", "status-meta");
+  note.setAttribute("role", "status");
+  block.append(label, helpInfo("help-analysis-test", "MAS test", ["Sets your MAS, then your runs keep moving it", "Whole effect for 8 weeks, none after 26", "Your calibration comes back as this effect fades"]), form, note);
+  const url = `/api/activities/${a.id}/mas-test`;
+
+  const put = async (body, done) => {
+    const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    if (!res || !res.ok) {
+      const err = res ? await res.json().catch(() => ({})) : {};
+      note.textContent = `Not saved: ${typeof err.detail === "string" ? err.detail : "check the value."}`;
+      return false;
+    }
+    a.mas_test = (await res.json()).test;
+    note.textContent = done;
+    refreshAllTabs(); // app.js: level, paces and plan
+    loadRacePrediction(); // dashboard.js
+    return true;
+  };
+
+  const showForm = async () => {
+    note.textContent = "Reading the recording…";
+    const res = await fetch(url).catch(() => null);
+    if (!box.checked) return;
+    if (!res || !res.ok) {
+      note.textContent = "Recording not read: try again.";
+      return;
+    }
+    const data = await res.json();
+    if (!box.checked) return;
+    const select = el("select");
+    select.setAttribute("aria-label", "Test");
+    data.tests.forEach((t) => select.appendChild(new Option(t.label, t.key, false, t.key === data.test)));
+    const input = el("input");
+    Object.assign(input, { type: "text", inputMode: "decimal", required: true }); // text: decimal point in every language
+    input.setAttribute("aria-label", "MAS, km/h");
+    const save = el("button", null, "Save");
+    save.type = "submit";
+    const explain = () => {
+      const test = data.tests.find((t) => t.key === select.value);
+      const read = test.measured;
+      const mas = adDecimal(input.value);
+      const low = mas && data.estimated_mas && mas < data.estimated_mas * AD_TEST_LOW;
+      note.textContent = (read
+        ? `Best ${read.distance_m} m in ${fmtClock(read.seconds)}. MAS = ${test.rule}.` : `Enter the MAS: ${test.rule}.`)
+        + (low ? ` Well below your estimate (${data.estimated_mas.toFixed(1)}): was it all-out?` : "");
+    };
+    const show = (saved) => {
+      const read = data.tests.find((t) => t.key === select.value).measured;
+      input.value = (saved ?? read?.mas)?.toFixed(1) ?? "";
+      explain();
+    };
+    input.addEventListener("input", explain);
+    select.addEventListener("change", () => show(null));
+    show(data.mas);
+    const field = el("label", "ad-mas-field", "MAS ");
+    field.append(input, " km/h");
+    form.replaceChildren(select, field, save);
+  };
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const mas = adDecimal(form.querySelector("input").value);
+    if (!(mas >= 6 && mas <= 26)) {
+      note.textContent = "MAS: a speed from 6 to 26 km/h.";
+      return;
+    }
+    await put({ test: form.querySelector("select").value, mas_kmh: mas }, `Saved: MAS ${mas.toFixed(1)} km/h on that day.`);
+  });
+  box.addEventListener("change", async () => {
+    if (box.checked) {
+      showForm();
+      return;
+    }
+    form.replaceChildren();
+    note.textContent = "";
+    if (a.mas_test && !(await put({ test: null }, "Removed: MAS read on your runs."))) {
+      box.checked = true;
+      showForm();
+    }
+  });
+  if (box.checked) showForm();
+  return block;
+}
+
+// ⓘ bubble built by the code, linked to its Help passage
+function helpInfo(help, title, rows) {
+  const info = el("span", "info", "ⓘ");
+  info.dataset.help = help;
+  info.tabIndex = 0;
+  const bubble = el("span", "info-bubble");
+  bubble.append(el("span", "ib-title", title), ...rows.map((r) => el("span", "ib-row", r)));
+  info.appendChild(bubble);
+  return info;
+}
+
 // D+ entered by hand: a session recorded without elevation (stairs, treadmill incline) or an indoor one whose
 // barometer recorded noise; it replaces the recorded D+ in the weekly D+ totals
 function adVerticalForm(a) {
@@ -117,6 +225,8 @@ function adDeleteButton(id, name, dialog) {
   return button;
 }
 
+document.querySelectorAll(".psd-close").forEach((b) => b.replaceChildren(signIcon("close"))); // icons.js
+
 async function openActivityDetail(id) {
   const dialog = document.getElementById("plan-session-dialog");
   const body = document.getElementById("psd-body");
@@ -153,6 +263,7 @@ async function openActivityDetail(id) {
     row.appendChild(activityCategorySelect(a));
     col.appendChild(row);
   }
+  if (a.mas_testable) col.appendChild(adMasTest(a));
   if (recentById.has(id) && strengthTaggable(recent)) col.appendChild(strengthTagToggle(recent)); // dashboard.js
   // D+ editable without a recorded one, indoors (no GPS track) and for an "other" session
   if (!a.elevation_m || a.indoor || a.category === "other" || a.vertical_m) col.appendChild(adVerticalForm(a));

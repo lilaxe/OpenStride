@@ -50,6 +50,15 @@ def test_a_write_forgets_the_answers():
     assert got == {"sent": ["GET /api/a", "PUT /api/b", "GET /api/a"], "out": [3]}
 
 
+def test_a_preview_keeps_the_answers():
+    """A preview stores nothing on the server: a redraw after it asks nothing again."""
+    got = _run("""
+  await get("/api/a"); await settle();
+  await fetch("/api/workouts/preview?vo2=53", { method: "POST" });
+  await apiReplay(async () => out.push(await get("/api/a")));""")
+    assert got == {"sent": ["GET /api/a", "POST /api/workouts/preview?vo2=53"], "out": [1]}
+
+
 def test_answer_asked_before_a_write_is_not_kept():
     """A slow answer that arrives after a write is not replayed."""
     got = _run("""

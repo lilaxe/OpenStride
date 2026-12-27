@@ -97,6 +97,8 @@
    "is_run": "bool",
    "laps": [],
    "laps_available": "bool",
+   "mas_test": "null",
+   "mas_testable": "bool",
    "max_heartrate": "float",
    "max_speed": "float",
    "moving_time_s": "int",
@@ -297,6 +299,7 @@
    "llm_model": "str",
    "physio": {
     "hr_max": "null",
+    "hr_rest": "null",
     "vo2max_pct": "null",
     "weight_kg": "null",
     "zones": "null"
@@ -381,8 +384,9 @@
       "pace_slow_min_km": "float"
      }
     },
-    "source_activity": "str",
-    "source_distance_km": "float",
+    "source": "str",
+    "source_activity": "null",
+    "source_distance_km": "null",
     "vdot": "float"
    },
    "training_status": {
@@ -399,13 +403,18 @@
     "hr_max": "int",
     "hr_max_source": "str",
     "hr_rest": "int",
+    "hr_rest_default": "int",
+    "hr_rest_measured": "int",
     "hr_rest_source": "str",
+    "hr_rest_week": "int",
+    "hr_rest_week_watch": "bool",
     "leger": "float",
     "level_source": {
      "aerobic_ratio": "null",
      "aerobic_vdot": "null",
      "calibration_pct": "float",
      "confidence": "str",
+     "mas_test": "null",
      "method": "str",
      "n_runs_current": "int",
      "pace_at_ref_hr_anchor_s": "null",
@@ -420,15 +429,27 @@
      "runs": {
       "confidence": "str",
       "drift_pct": "null",
+      "faster_effort": {
+       "date": "str",
+       "fast_s": "int",
+       "km": "float",
+       "seconds": "int"
+      },
       "from": "str",
       "hr_max": "int",
       "hr_rest": "int",
+      "hr_rest_default": "int",
+      "hr_rest_measured": "int",
+      "hr_rest_source": "str",
+      "hr_rest_week": "int",
+      "hr_rest_week_watch": "bool",
       "idle_days": "int",
       "long_runs": "int",
       "loss_pct": "float",
       "mas": "float",
       "mas_high": "float",
       "mas_low": "float",
+      "previous_model": "bool",
       "runs_used": "int",
       "to": "str"
      },
@@ -658,6 +679,8 @@
    "is_run": "bool",
    "laps": [],
    "laps_available": "bool",
+   "mas_test": "null",
+   "mas_testable": "bool",
    "max_heartrate": "float",
    "max_speed": "float",
    "moving_time_s": "int",
@@ -755,6 +778,7 @@
      "elevation_gain_m": "null",
      "elevation_loss_m": "null",
      "event_date": "str",
+     "from_plan": "bool",
      "has_course": "bool",
      "id": "int",
      "in_plan_range": "bool",
@@ -867,9 +891,13 @@
     },
     "2": {
      "estimate": {
-      "cutoff_level": "null",
+      "cutoff_level": "str",
       "finish_only": "bool",
-      "kind": "str"
+      "high_s": "int",
+      "kind": "str",
+      "low_s": "int",
+      "method": "str",
+      "mid_s": "int"
      },
      "warnings": []
     }
@@ -887,6 +915,7 @@
    "elevation_gain_m": "null",
    "elevation_loss_m": "null",
    "event_date": "str",
+   "from_plan": "bool",
    "id": "int",
    "in_plan_range": "bool",
    "kind": "str",
@@ -910,6 +939,7 @@
    "elevation_gain_m": "float",
    "elevation_loss_m": "float",
    "event_date": "str",
+   "from_plan": "bool",
    "id": "int",
    "in_plan_range": "bool",
    "kind": "str",
@@ -966,6 +996,7 @@
    "elevation_gain_m": "null",
    "elevation_loss_m": "null",
    "event_date": "str",
+   "from_plan": "bool",
    "id": "int",
    "in_plan_range": "bool",
    "kind": "str",
@@ -1062,6 +1093,20 @@
    "detail": "str"
   },
   "status": 400,
+  "type": "application/json"
+ },
+ "goals_move": {
+  "shape": {
+   "plans": []
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "goals_moves": {
+  "shape": {
+   "moves": {}
+  },
+  "status": 200,
   "type": "application/json"
  },
  "goals_season": {
@@ -1230,6 +1275,241 @@
   "status": 404,
   "type": ""
  },
+ "mas_test_analysis": {
+  "shape": {
+   "available": "bool",
+   "current": "float",
+   "delta": "float",
+   "factor": "float",
+   "hr_max": "int",
+   "hr_max_source": "str",
+   "hr_rest": "int",
+   "hr_rest_default": "int",
+   "hr_rest_measured": "int",
+   "hr_rest_source": "str",
+   "hr_rest_week": "int",
+   "hr_rest_week_watch": "bool",
+   "leger": "float",
+   "level_source": {
+    "aerobic_ratio": "null",
+    "aerobic_vdot": "null",
+    "calibration_pct": "float",
+    "confidence": "str",
+    "mas_test": {
+     "activity_id": "int",
+     "date": "str",
+     "estimated_mas": "float",
+     "key": "str",
+     "label": "str",
+     "mas": "float",
+     "weight_pct": "int"
+    },
+    "method": "str",
+    "n_runs_current": "int",
+    "pace_at_ref_hr_anchor_s": "null",
+    "pace_at_ref_hr_now_s": "null",
+    "race_age_weeks": "null",
+    "race_date": "null",
+    "race_label": "null",
+    "race_share_pct": "null",
+    "race_vdot": "null",
+    "raw_vdot": "float",
+    "ref_hr": "null",
+    "runs": {
+     "confidence": "str",
+     "drift_pct": "null",
+     "faster_effort": "null",
+     "from": "str",
+     "hr_max": "int",
+     "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
+     "idle_days": "int",
+     "long_runs": "int",
+     "loss_pct": "float",
+     "mas": "float",
+     "mas_high": "float",
+     "mas_low": "float",
+     "previous_model": "bool",
+     "runs_used": "int",
+     "to": "str"
+    },
+    "vdot": "float"
+   },
+   "mas": "float",
+   "mas_source": "str",
+   "previous": "float",
+   "reason": "null",
+   "recent_samples": "int",
+   "series": [
+    {
+     "leger": "float",
+     "mas": "float",
+     "vdot": "float",
+     "vo2max": "float",
+     "week_ending": "str"
+    }
+   ]
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "mas_test_choices": {
+  "shape": {
+   "estimated_mas": "float",
+   "mas": "null",
+   "test": "null",
+   "tests": [
+    {
+     "key": "str",
+     "label": "str",
+     "measured": "null",
+     "rule": "str"
+    }
+   ]
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "mas_test_level": {
+  "shape": {
+   "available": "bool",
+   "calibration_pct": "float",
+   "confidence": "str",
+   "date": "str",
+   "longest_km": "float",
+   "mas": "float",
+   "mas_high": "float",
+   "mas_low": "float",
+   "mas_test": {
+    "activity_id": "int",
+    "date": "str",
+    "estimated_mas": "float",
+    "key": "str",
+    "label": "str",
+    "mas": "float",
+    "weight_pct": "int"
+   },
+   "method": "str",
+   "races": [
+    {
+     "corrections": [],
+     "distance_km": "float",
+     "equivalent_s": "null",
+     "factors": [
+      "str"
+     ],
+     "fraction": "float",
+     "fraction_end": "float",
+     "high_s": "int",
+     "key": "str",
+     "label": "str",
+     "low_s": "int",
+     "mid_s": "int",
+     "pace_s": "float",
+     "shift": "float"
+    }
+   ],
+   "raw_vdot": "float",
+   "reference": "null",
+   "runs": {
+    "confidence": "str",
+    "drift_pct": "null",
+    "faster_effort": "null",
+    "from": "str",
+    "hr_max": "int",
+    "hr_rest": "int",
+    "hr_rest_default": "int",
+    "hr_rest_measured": "int",
+    "hr_rest_source": "str",
+    "hr_rest_week": "int",
+    "hr_rest_week_watch": "bool",
+    "idle_days": "int",
+    "long_runs": "int",
+    "loss_pct": "float",
+    "mas": "float",
+    "mas_high": "float",
+    "mas_low": "float",
+    "previous_model": "bool",
+    "runs_used": "int",
+    "to": "str"
+   },
+   "vdot": "float",
+   "weekly_km": "float"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "mas_test_missing_activity": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 404,
+  "type": "application/json"
+ },
+ "mas_test_removed": {
+  "shape": {
+   "estimated_mas": "float",
+   "mas": "null",
+   "test": "null",
+   "tests": [
+    {
+     "key": "str",
+     "label": "str",
+     "measured": "null",
+     "rule": "str"
+    }
+   ]
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "mas_test_set": {
+  "shape": {
+   "estimated_mas": "float",
+   "mas": "float",
+   "test": "str",
+   "tests": [
+    {
+     "key": "str",
+     "label": "str",
+     "measured": "null",
+     "rule": "str"
+    }
+   ]
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "mas_test_unknown": {
+  "shape": {
+   "detail": [
+    {
+     "ctx": {
+      "expected": "str"
+     },
+     "input": "str",
+     "loc": [
+      "str"
+     ],
+     "msg": "str",
+     "type": "str"
+    }
+   ]
+  },
+  "status": 422,
+  "type": "application/json"
+ },
+ "mas_test_unread": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 400,
+  "type": "application/json"
+ },
  "nutrition": {
   "shape": {
    "estimate": {
@@ -1253,6 +1533,7 @@
  "physio": {
   "shape": {
    "hr_max": "null",
+   "hr_rest": "null",
    "vo2max_pct": "null",
    "weight_kg": "null",
    "zones": "null"
@@ -1263,6 +1544,7 @@
  "physio_after": {
   "shape": {
    "hr_max": "int",
+   "hr_rest": "int",
    "vo2max_pct": "null",
    "weight_kg": "float",
    "zones": [
@@ -1270,6 +1552,37 @@
    ]
   },
   "status": 200,
+  "type": "application/json"
+ },
+ "physio_auto": {
+  "shape": {
+   "hr_max": "int",
+   "hr_max_source": "str",
+   "hr_rest": "int",
+   "hr_rest_source": "str",
+   "zones": "null",
+   "zones_source": "null"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "physio_bad_rest": {
+  "shape": {
+   "detail": [
+    {
+     "ctx": {
+      "le": "int"
+     },
+     "input": "int",
+     "loc": [
+      "str"
+     ],
+     "msg": "str",
+     "type": "str"
+    }
+   ]
+  },
+  "status": 422,
   "type": "application/json"
  },
  "physio_bad_zones": {
@@ -1301,6 +1614,7 @@
  "physio_put": {
   "shape": {
    "hr_max": "int",
+   "hr_rest": "int",
    "vo2max_pct": "null",
    "weight_kg": "float",
    "zones": [
@@ -1313,6 +1627,7 @@
  "physio_reset": {
   "shape": {
    "hr_max": "null",
+   "hr_rest": "null",
    "vo2max_pct": "null",
    "weight_kg": "null",
    "zones": "null"
@@ -1346,6 +1661,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -1365,15 +1681,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -1715,6 +2043,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -1734,15 +2063,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -2078,6 +2419,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -2097,15 +2439,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -2512,6 +2866,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -2531,15 +2886,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -2845,6 +3212,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -2864,15 +3232,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -3216,6 +3596,7 @@
    "mas": "float",
    "mas_high": "float",
    "mas_low": "float",
+   "mas_test": "null",
    "method": "str",
    "races": [
     {
@@ -3241,15 +3622,27 @@
    "runs": {
     "confidence": "str",
     "drift_pct": "null",
+    "faster_effort": {
+     "date": "str",
+     "fast_s": "int",
+     "km": "float",
+     "seconds": "int"
+    },
     "from": "str",
     "hr_max": "int",
     "hr_rest": "int",
+    "hr_rest_default": "int",
+    "hr_rest_measured": "int",
+    "hr_rest_source": "str",
+    "hr_rest_week": "int",
+    "hr_rest_week_watch": "bool",
     "idle_days": "int",
     "long_runs": "int",
     "loss_pct": "float",
     "mas": "float",
     "mas_high": "float",
     "mas_low": "float",
+    "previous_model": "bool",
     "runs_used": "int",
     "to": "str"
    },
@@ -3565,6 +3958,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -3619,15 +4013,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -3905,7 +4311,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -3948,6 +4356,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -3960,8 +4369,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -4192,6 +4603,7 @@
    "params": {
     "adjust": "int",
     "bike_easy": "bool",
+    "event_id": "int",
     "followed": {
      "last_run": "str",
      "runs": "int",
@@ -4204,8 +4616,10 @@
     "other_races": "bool",
     "quality_delta": "int",
     "race_date": "str",
+    "race_kind": "str",
     "race_km": "float",
     "race_name": "str",
+    "race_priority": "str",
     "runs_per_week": "int",
     "strength": "bool",
     "test_races": "bool",
@@ -4345,6 +4759,7 @@
    "params": {
     "adjust": "int",
     "bike_easy": "bool",
+    "event_id": "int",
     "followed": {
      "last_run": "str",
      "runs": "int",
@@ -4357,8 +4772,10 @@
     "other_races": "bool",
     "quality_delta": "int",
     "race_date": "str",
+    "race_kind": "str",
     "race_km": "float",
     "race_name": "str",
+    "race_priority": "str",
     "runs_per_week": "int",
     "strength": "bool",
     "test_races": "bool",
@@ -4564,6 +4981,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -4618,15 +5036,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -4902,7 +5332,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -4945,6 +5377,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -4957,8 +5390,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -5150,6 +5585,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -5204,15 +5640,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -5500,7 +5948,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -5543,6 +5993,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -5555,8 +6006,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -5840,6 +6293,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -5894,15 +6348,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -6200,7 +6666,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -6243,6 +6711,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -6255,8 +6724,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "target_s": "int",
@@ -6502,6 +6973,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -6556,15 +7028,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -6863,7 +7347,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -6906,6 +7392,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -6918,8 +7405,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -7135,6 +7624,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -7189,15 +7679,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -7497,7 +7999,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -7540,6 +8044,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -7552,8 +8057,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -7741,6 +8248,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -7753,8 +8261,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -7927,6 +8437,7 @@
       "elevation_gain_m": "float",
       "elevation_loss_m": "float",
       "event_date": "str",
+      "from_plan": "bool",
       "id": "int",
       "in_plan_range": "bool",
       "kind": "str",
@@ -7981,15 +8492,27 @@
      "runs": {
       "confidence": "str",
       "drift_pct": "null",
+      "faster_effort": {
+       "date": "str",
+       "fast_s": "int",
+       "km": "float",
+       "seconds": "int"
+      },
       "from": "str",
       "hr_max": "int",
       "hr_rest": "int",
+      "hr_rest_default": "int",
+      "hr_rest_measured": "int",
+      "hr_rest_source": "str",
+      "hr_rest_week": "int",
+      "hr_rest_week_watch": "bool",
       "idle_days": "int",
       "long_runs": "int",
       "loss_pct": "float",
       "mas": "float",
       "mas_high": "float",
       "mas_low": "float",
+      "previous_model": "bool",
       "runs_used": "int",
       "to": "str"
      },
@@ -8277,7 +8800,9 @@
      "distance_km": "float",
      "event_date": "str",
      "id": "null",
+     "kind": "str",
      "name": "str",
+     "priority": "str",
      "target": "null"
     },
     "readiness": {
@@ -8320,6 +8845,7 @@
      "params": {
       "adjust": "int",
       "bike_easy": "bool",
+      "event_id": "int",
       "followed": {
        "last_run": "str",
        "runs": "int",
@@ -8331,8 +8857,10 @@
       "maintenance": "bool",
       "other_races": "bool",
       "race_date": "str",
+      "race_kind": "str",
       "race_km": "float",
       "race_name": "str",
+      "race_priority": "str",
       "realign_dismissed": "str",
       "runs_changes": [
        {
@@ -8738,6 +9266,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -8792,15 +9321,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -9084,7 +9625,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -9127,6 +9670,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -9139,8 +9683,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -9332,6 +9878,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -9386,15 +9933,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -9671,7 +10230,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -9714,6 +10275,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -9726,8 +10288,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -9919,6 +10483,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -9973,15 +10538,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -10258,7 +10835,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -10301,6 +10880,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -10313,8 +10893,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -10506,6 +11088,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -10560,15 +11143,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -10868,7 +11463,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -10911,6 +11508,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -10923,8 +11521,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "realign_dismissed": "str",
      "runs_changes": [
       {
@@ -11167,6 +11767,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -11221,15 +11822,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -11518,7 +12131,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -11561,6 +12176,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -11573,8 +12189,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "realign_dismissed": "str",
      "runs_changes": [
       {
@@ -11780,6 +12398,20 @@
   "status": 200,
   "type": "application/json"
  },
+ "saved_pause": {
+  "shape": {
+   "enabled": "bool"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "saved_pause_missing": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 404,
+  "type": "application/json"
+ },
  "saved_print": {
   "shape": null,
   "status": 200,
@@ -11829,6 +12461,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -11883,15 +12516,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -12173,7 +12818,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -12216,6 +12863,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -12228,8 +12876,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "realign_dismissed": "str",
      "runs_per_week": "int",
      "strength": "bool",
@@ -12474,6 +13124,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -12528,15 +13179,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -12817,7 +13480,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -12860,6 +13525,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -12872,8 +13538,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "realign_dismissed": "str",
      "runs_per_week": "int",
      "strength": "bool",
@@ -13137,6 +13805,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -13191,15 +13860,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -13476,7 +14157,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -13519,6 +14202,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -13531,8 +14215,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -13687,6 +14373,13 @@
   "status": 200,
   "type": "application/json"
  },
+ "saved_resume": {
+  "shape": {
+   "enabled": "bool"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
  "saved_runs": {
   "shape": {
    "calibration": {
@@ -13724,6 +14417,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -13778,15 +14472,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -14075,7 +14781,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -14118,6 +14826,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -14130,8 +14839,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "realign_dismissed": "str",
      "runs_changes": [
       {
@@ -14418,6 +15129,7 @@
       "elevation_gain_m": "float",
       "elevation_loss_m": "float",
       "event_date": "str",
+      "from_plan": "bool",
       "id": "int",
       "in_plan_range": "bool",
       "kind": "str",
@@ -14472,15 +15184,27 @@
      "runs": {
       "confidence": "str",
       "drift_pct": "null",
+      "faster_effort": {
+       "date": "str",
+       "fast_s": "int",
+       "km": "float",
+       "seconds": "int"
+      },
       "from": "str",
       "hr_max": "int",
       "hr_rest": "int",
+      "hr_rest_default": "int",
+      "hr_rest_measured": "int",
+      "hr_rest_source": "str",
+      "hr_rest_week": "int",
+      "hr_rest_week_watch": "bool",
       "idle_days": "int",
       "long_runs": "int",
       "loss_pct": "float",
       "mas": "float",
       "mas_high": "float",
       "mas_low": "float",
+      "previous_model": "bool",
       "runs_used": "int",
       "to": "str"
      },
@@ -14778,7 +15502,9 @@
      "distance_km": "float",
      "event_date": "str",
      "id": "null",
+     "kind": "str",
      "name": "str",
+     "priority": "str",
      "target": "null"
     },
     "readiness": {
@@ -14821,6 +15547,7 @@
      "params": {
       "adjust": "int",
       "bike_easy": "bool",
+      "event_id": "int",
       "followed": {
        "last_run": "str",
        "runs": "int",
@@ -14833,8 +15560,10 @@
       "other_races": "bool",
       "quality_delta": "int",
       "race_date": "str",
+      "race_kind": "str",
       "race_km": "float",
       "race_name": "str",
+      "race_priority": "str",
       "runs_per_week": "int",
       "strength": "bool",
       "target_s": "int",
@@ -15144,6 +15873,7 @@
       "elevation_gain_m": "float",
       "elevation_loss_m": "float",
       "event_date": "str",
+      "from_plan": "bool",
       "id": "int",
       "in_plan_range": "bool",
       "kind": "str",
@@ -15198,15 +15928,27 @@
      "runs": {
       "confidence": "str",
       "drift_pct": "null",
+      "faster_effort": {
+       "date": "str",
+       "fast_s": "int",
+       "km": "float",
+       "seconds": "int"
+      },
       "from": "str",
       "hr_max": "int",
       "hr_rest": "int",
+      "hr_rest_default": "int",
+      "hr_rest_measured": "int",
+      "hr_rest_source": "str",
+      "hr_rest_week": "int",
+      "hr_rest_week_watch": "bool",
       "idle_days": "int",
       "long_runs": "int",
       "loss_pct": "float",
       "mas": "float",
       "mas_high": "float",
       "mas_low": "float",
+      "previous_model": "bool",
       "runs_used": "int",
       "to": "str"
      },
@@ -15494,7 +16236,9 @@
      "distance_km": "float",
      "event_date": "str",
      "id": "null",
+     "kind": "str",
      "name": "str",
+     "priority": "str",
      "target": "null"
     },
     "readiness": {
@@ -15537,6 +16281,7 @@
      "params": {
       "adjust": "int",
       "bike_easy": "bool",
+      "event_id": "int",
       "followed": {
        "last_run": "str",
        "runs": "int",
@@ -15549,8 +16294,10 @@
       "other_races": "bool",
       "quality_delta": "int",
       "race_date": "str",
+      "race_kind": "str",
       "race_km": "float",
       "race_name": "str",
+      "race_priority": "str",
       "runs_per_week": "int",
       "strength": "bool",
       "test_races": "bool",
@@ -15940,6 +16687,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -15994,15 +16742,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -16283,7 +17043,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -16326,6 +17088,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -16338,8 +17101,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "realign_dismissed": "str",
      "runs_per_week": "int",
      "strength": "bool",
@@ -16599,6 +17364,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -16653,15 +17419,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -16942,7 +17720,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -16985,6 +17765,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -16997,8 +17778,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "realign_dismissed": "str",
      "runs_per_week": "int",
      "strength": "bool",
@@ -17244,6 +18027,7 @@
       "elevation_gain_m": "float",
       "elevation_loss_m": "float",
       "event_date": "str",
+      "from_plan": "bool",
       "id": "int",
       "in_plan_range": "bool",
       "kind": "str",
@@ -17298,15 +18082,27 @@
      "runs": {
       "confidence": "str",
       "drift_pct": "null",
+      "faster_effort": {
+       "date": "str",
+       "fast_s": "int",
+       "km": "float",
+       "seconds": "int"
+      },
       "from": "str",
       "hr_max": "int",
       "hr_rest": "int",
+      "hr_rest_default": "int",
+      "hr_rest_measured": "int",
+      "hr_rest_source": "str",
+      "hr_rest_week": "int",
+      "hr_rest_week_watch": "bool",
       "idle_days": "int",
       "long_runs": "int",
       "loss_pct": "float",
       "mas": "float",
       "mas_high": "float",
       "mas_low": "float",
+      "previous_model": "bool",
       "runs_used": "int",
       "to": "str"
      },
@@ -17583,7 +18379,9 @@
      "distance_km": "float",
      "event_date": "str",
      "id": "null",
+     "kind": "str",
      "name": "str",
+     "priority": "str",
      "target": "null"
     },
     "readiness": {
@@ -17626,6 +18424,7 @@
      "params": {
       "adjust": "int",
       "bike_easy": "bool",
+      "event_id": "int",
       "followed": {
        "last_run": "str",
        "runs": "int",
@@ -17638,8 +18437,10 @@
       "other_races": "bool",
       "quality_delta": "int",
       "race_date": "str",
+      "race_kind": "str",
       "race_km": "float",
       "race_name": "str",
+      "race_priority": "str",
       "runs_per_week": "int",
       "strength": "bool",
       "test_races": "bool",
@@ -17901,6 +18702,7 @@
       "elevation_gain_m": "float",
       "elevation_loss_m": "float",
       "event_date": "str",
+      "from_plan": "bool",
       "id": "int",
       "in_plan_range": "bool",
       "kind": "str",
@@ -17955,15 +18757,27 @@
      "runs": {
       "confidence": "str",
       "drift_pct": "null",
+      "faster_effort": {
+       "date": "str",
+       "fast_s": "int",
+       "km": "float",
+       "seconds": "int"
+      },
       "from": "str",
       "hr_max": "int",
       "hr_rest": "int",
+      "hr_rest_default": "int",
+      "hr_rest_measured": "int",
+      "hr_rest_source": "str",
+      "hr_rest_week": "int",
+      "hr_rest_week_watch": "bool",
       "idle_days": "int",
       "long_runs": "int",
       "loss_pct": "float",
       "mas": "float",
       "mas_high": "float",
       "mas_low": "float",
+      "previous_model": "bool",
       "runs_used": "int",
       "to": "str"
      },
@@ -18263,7 +19077,9 @@
      "distance_km": "float",
      "event_date": "str",
      "id": "null",
+     "kind": "str",
      "name": "str",
+     "priority": "str",
      "target": "null"
     },
     "readiness": {
@@ -18306,6 +19122,7 @@
      "params": {
       "adjust": "int",
       "bike_easy": "bool",
+      "event_id": "int",
       "followed": {
        "last_run": "str",
        "runs": "int",
@@ -18318,8 +19135,10 @@
       "other_races": "bool",
       "quality_delta": "int",
       "race_date": "str",
+      "race_kind": "str",
       "race_km": "float",
       "race_name": "str",
+      "race_priority": "str",
       "runs_per_week": "int",
       "strength": "bool",
       "test_races": "bool",
@@ -18593,6 +19412,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -18647,15 +19467,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -18932,7 +19764,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -18975,6 +19809,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -18987,8 +19822,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -19380,7 +20217,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "today": "str",
@@ -19665,6 +20504,7 @@
      "elevation_gain_m": "float",
      "elevation_loss_m": "float",
      "event_date": "str",
+     "from_plan": "bool",
      "id": "int",
      "in_plan_range": "bool",
      "kind": "str",
@@ -19719,15 +20559,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -20008,7 +20860,9 @@
     "distance_km": "float",
     "event_date": "str",
     "id": "null",
+    "kind": "str",
     "name": "str",
+    "priority": "str",
     "target": "null"
    },
    "readiness": {
@@ -20051,6 +20905,7 @@
     "params": {
      "adjust": "int",
      "bike_easy": "bool",
+     "event_id": "int",
      "followed": {
       "last_run": "str",
       "runs": "int",
@@ -20063,8 +20918,10 @@
      "other_races": "bool",
      "quality_delta": "int",
      "race_date": "str",
+     "race_kind": "str",
      "race_km": "float",
      "race_name": "str",
+     "race_priority": "str",
      "runs_per_week": "int",
      "strength": "bool",
      "test_races": "bool",
@@ -22987,13 +23844,18 @@
    "hr_max": "int",
    "hr_max_source": "str",
    "hr_rest": "int",
+   "hr_rest_default": "int",
+   "hr_rest_measured": "int",
    "hr_rest_source": "str",
+   "hr_rest_week": "int",
+   "hr_rest_week_watch": "bool",
    "leger": "float",
    "level_source": {
     "aerobic_ratio": "null",
     "aerobic_vdot": "null",
     "calibration_pct": "float",
     "confidence": "str",
+    "mas_test": "null",
     "method": "str",
     "n_runs_current": "int",
     "pace_at_ref_hr_anchor_s": "null",
@@ -23008,15 +23870,27 @@
     "runs": {
      "confidence": "str",
      "drift_pct": "null",
+     "faster_effort": {
+      "date": "str",
+      "fast_s": "int",
+      "km": "float",
+      "seconds": "int"
+     },
      "from": "str",
      "hr_max": "int",
      "hr_rest": "int",
+     "hr_rest_default": "int",
+     "hr_rest_measured": "int",
+     "hr_rest_source": "str",
+     "hr_rest_week": "int",
+     "hr_rest_week_watch": "bool",
      "idle_days": "int",
      "long_runs": "int",
      "loss_pct": "float",
      "mas": "float",
      "mas_high": "float",
      "mas_low": "float",
+     "previous_model": "bool",
      "runs_used": "int",
      "to": "str"
     },
@@ -23029,6 +23903,9 @@
    "recent_samples": "int",
    "series": [
     {
+     "leger": "float",
+     "mas": "float",
+     "vdot": "float",
      "vo2max": "float",
      "week_ending": "str"
     }

@@ -21,9 +21,15 @@
   padding: 28px 16px 18px;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--glass-border);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
   overflow-y: auto;
+}
+
+/* Only Carbon diffuses the whole sidebar. Liquid Glass refracts the drawing at each control. */
+@media (min-width: 1000px) {
+  :root[data-theme="dark"] .sidebar {
+    -webkit-backdrop-filter: blur(1px);
+    backdrop-filter: blur(1px);
+  }
 }
 
 .brand {
@@ -90,7 +96,7 @@
 .sidebar .tab-btn.active {
   background: var(--accent-soft);
   border-color: rgba(var(--accent-rgb), 0.28);
-  color: var(--accent);
+  color: var(--accent-text);
   box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 
@@ -454,7 +460,7 @@ dialog.plan-session-dialog.psd-single {
   overflow: hidden;
   border-radius: 50%;
   background: rgba(var(--accent-rgb), 0.18);
-  color: var(--accent);
+  color: var(--text);
   font-size: var(--fs-sm);
   font-weight: 700;
 }
@@ -653,6 +659,11 @@ button.accent-swatch[aria-checked="true"] {
   margin-left: -4px;
 }
 
+/* four dots in the width of three: the names stay in one column */
+.accent-dots:has(i:nth-child(4)) i + i {
+  margin-left: -7.33px;
+}
+
 /* icon of a background: in the column of the three dots */
 .accent-swatch .text-ico {
   display: flex;
@@ -803,8 +814,6 @@ button.accent-swatch[aria-checked="true"] {
     border-radius: 22px;
     background: var(--sidebar-bg-narrow);
     border: 1px solid var(--glass-border);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
     box-shadow: 0 8px 24px rgba(var(--shadow-rgb), calc(0.4 * var(--shadow-k)));
   }
 

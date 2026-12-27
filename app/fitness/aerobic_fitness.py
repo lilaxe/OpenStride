@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from statistics import median
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.config import HR_REST
 from app.db.models import Activity, ActivityStream
@@ -385,8 +385,11 @@ def weekly_series(samples: list[_Sample], first_monday: date, last_monday: date)
 
 
 def _streams(db: Session, activity_id: int) -> tuple[list, list, list | None] | None:
-    """(temps, distance, FC) du stream en cache uniquement (jamais d'appel API)."""
-    row = db.get(ActivityStream, activity_id)
+    """Time, distance and HR from local storage only."""
+    return stream_values(db.get(ActivityStream, activity_id))
+
+
+def stream_values(row: ActivityStream | None) -> tuple[list, list, list | None] | None:
     if row is None or not row.time_json or not row.distance_json:
         return None
     hr = json.loads(row.heartrate_json) if row.heartrate_json else None
@@ -397,6 +400,7 @@ def _road_runs(db: Session, since: date, until: date) -> list[Activity]:
     """Road runs (trail excluded) between two dates included, sorted by date."""
     rows = (
         db.query(Activity)
+        .options(defer(Activity.raw_json), defer(Activity.summary_polyline))
         .filter(Activity.type.in_(RUN_TYPES))
         .filter(Activity.start_date_local >= datetime.combine(since, datetime.min.time()))
         .filter(Activity.start_date_local < datetime.combine(until + timedelta(days=1), datetime.min.time()))
@@ -413,7 +417,7 @@ def _endurance_sample(a: Activity, db: Session, hr_max: float, hr_rest: float,
     hr = a.average_heartrate
     if not hr or a.moving_time_s < MIN_DURATION_S or a.workout_type in (WORKOUT_TYPE_INTERVALS, WORKOUT_TYPE_RACE):
         return None
-    if not MIN_HR_PCT_MAX * hr_max <= hr <= MAX_HR_PCT_MAX * hr_max:
+    if hr_rest >= min(hr, REF_HR_PCT_MAX * hr_max) or not MIN_HR_PCT_MAX * hr_max <= hr <= MAX_HR_PCT_MAX * hr_max:
         return None
     if (a.total_elevation_gain or 0) / (a.distance_m / 1000) > MAX_ELEVATION_M_PER_KM:
         return None
@@ -431,7 +435,10 @@ def flat_factor(a: Activity, db: Session | None = None) -> float:
     """Ratio of run time / flat-equivalent time of the run (see CLIMB_COST_M), computed by the application only: climb and
     descent from the stored altitude stream (with `db`), otherwise the measured D+ and a loop course (descent = climb).
     The adjusted pace of the source (Garmin) is never used."""
-    row = db.get(ActivityStream, a.id) if db else None
+    return flat_factor_from_stream(a, db.get(ActivityStream, a.id) if db else None)
+
+
+def flat_factor_from_stream(a: Activity, row: ActivityStream | None) -> float:
     measured = gain_loss(json.loads(row.altitude_json)) if row and row.altitude_json else None
     up, down = measured or (a.total_elevation_gain or 0.0,) * 2
     noise = ELEVATION_NOISE_M_PER_KM * a.distance_m / 1000
@@ -468,11 +475,11 @@ def _efforts(a: Activity, db: Session, distances: tuple[float, ...]) -> list[_Ef
     return out
 
 
-def _hr_max(db: Session) -> float | None:
+def _hr_max(db: Session, today: date | None = None) -> float | None:
     hr_max = physio_settings.hr_max_override(db)  # Analysis tab, otherwise HR_MAX (.env)
     if hr_max:
         return float(hr_max)
-    return _auto_hr_max(db.query(Activity).filter(Activity.type.in_(RUN_TYPES)).all())
+    return _auto_hr_max(db, datetime.combine(today or date.today(), datetime.max.time()))
 
 
 # --- Entry point --------------------------------------------------------------------------
@@ -590,8 +597,8 @@ def fitness_reference(db: Session, today: date, heat_env: dict | None = None) ->
     """Recommended current level (marathon-oriented VDOT) and its components, see the module docstring.
     `heat_env`: sensitivity of easy runs to temperature (app.fitness.footing_heat), for the
     heat correction of efficiency; None: default values."""
-    hr_max = _hr_max(db)
-    hr_rest = float(HR_REST)
+    hr_max = _hr_max(db, today)
+    hr_rest = float(physio_settings.get(db)["hr_rest"] or HR_REST)
     if not hr_max or hr_max <= hr_rest:
         return {**_EMPTY, "series": []}
     anchor, speed, detected = _anchor_and_speed(db, today, hr_max)
@@ -657,12 +664,13 @@ def fitness_reference(db: Session, today: date, heat_env: dict | None = None) ->
     }
 
 
-def level_series(db: Session, ends: list[date], heat_env: dict | None = None) -> list[float | None]:
+def level_series(db: Session, ends: list[date], heat_env: dict | None = None,
+                 *, reference_day: date | None = None) -> list[float | None]:
     """VDOT (before calibration) at each date of `ends` (ascending): the value fitness_reference(db, day)
     gives for that day, computed in one pass (runs, race times and samples read once, then each day
     replayed with what was known then). None on a day without a reference race time."""
-    hr_max = _hr_max(db)
-    hr_rest = float(HR_REST)
+    hr_max = _hr_max(db, reference_day or ends[-1]) if ends else None
+    hr_rest = float(physio_settings.get(db)["hr_rest"] or HR_REST)
     if not ends or not hr_max or hr_max <= hr_rest:
         return [None] * len(ends)
     since = ends[0] - timedelta(weeks=ANCHOR_LOOKBACK_WEEKS)

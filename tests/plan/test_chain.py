@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from app.plan import service
 from app.plan.chain import build_season
 from app.plan.generator import build_plan
+from app.plan.live_estimate import plan_estimate
 from app.plan.periodization import race_frames
 
 TODAY = date(2026, 3, 2)
@@ -49,6 +50,30 @@ def test_each_race_gets_its_own_preparation_and_a_transition():
     trail_weeks = [w for w in plan["weeks"] if w.get("part") == 1 and w["phase"] != "taper"]
     assert any((w.get("vertical") or {}).get("gain_m") for w in trail_weeks)  # the trail block climbs
     assert plan["goal"] == "marathon" and plan["meta"]
+
+
+def test_target_estimate_only_credits_remaining_weeks_of_its_own_preparation():
+    """A past week, the previous race and its recovery cannot inflate the projected gain or core volume."""
+    plan = season([race(12, 42.195, "Marathon"), race(23, 21.0975, "Half")], main=1)
+    own = [w for w in plan["weeks"] if w.get("part") == 1]
+    for w in plan["weeks"]:
+        w["target_km"] = 30 if w.get("part") == 1 else 120
+    own[0]["done_km"] = 30
+    today = date.fromisoformat(own[1]["monday"])
+    result = plan_estimate(plan, today, goal="half", distance_km=21.0975, target_s=6000,
+                           current_vdot=45, weekly_km=35)
+    inputs = result["inputs"]
+    assert inputs["weeks"] == len(inputs["profile"]) == len(own) - 1
+    assert inputs["planned_km"] == 30
+    assert inputs["planned_done_weeks"] == 1
+
+
+def test_finish_only_has_no_target_probability():
+    """A half marathon in the recovery after a marathon cannot borrow the marathon build for a time goal."""
+    plan = season([race(12, 42.195, "Marathon"), race(13, 21.0975, "Half")], main=1)
+    result = plan_estimate(plan, TODAY, goal="half", distance_km=21.0975, target_s=6000,
+                           current_vdot=45, weekly_km=35)
+    assert not result["available"] and "probability_pct" not in result
 
 
 def test_race_too_soon_after_another_is_run_for_the_finish():
@@ -129,9 +154,10 @@ def test_plan_of_a_race_run_for_the_finish():
 
 
 def test_race_asked_for_and_cancelled():
-    """The race chosen for the plan was cancelled and no other is left: fitness maintenance, no error."""
+    """The selected race was cancelled. Ask for a new selection even if another race is available."""
     assert service._requested_race([], 7, None, False, TODAY) is None
-    assert service._requested_race([race(9, 10, "Next")], 7, None, False, TODAY)["name"] == "Next"
+    assert service._requested_race([race(9, 10, "Next")], 7, None, False, TODAY) is None
+    assert service._requested_race([race(9, 10, "Next")], None, None, False, TODAY)["name"] == "Next"
 
 
 def test_priority_of_the_race_prepared_lightens_its_week_only():
@@ -190,7 +216,7 @@ def test_marathon_is_followed_by_four_days_without_running():
 
 
 def test_update_option_switches_the_other_races():
-    """"Other races" in Update with new options: stored in the settings, named in the version summary, and an
+    """"Other races" in Update options: stored in the settings, named in the version summary, and an
     unchanged option keeps the settings as they are."""
     from app.plan import saved_options
     plan = {"goal": "marathon", "runs_per_week": 4, "weeks": []}
@@ -203,7 +229,7 @@ def test_update_option_switches_the_other_races():
 
 
 def test_update_option_switches_strength():
-    """Strength in Update with new options: stored in the settings, named in the version summary; on by default."""
+    """Strength in Update options: stored in the settings, named in the version summary; on by default."""
     from app.plan import saved_options
     plan = {"goal": "marathon", "runs_per_week": 4, "weeks": []}
     params = {"runs_per_week": 4}

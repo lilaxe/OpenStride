@@ -20,6 +20,7 @@ from app.fitness.elevation import backfill_losses
 from app.fitness.activity_category import category_of, set_category
 from app.fitness.activity_detail import activity_detail
 from app.fitness.activity_types import RUN_TYPES
+from app.fitness import mas_test, mas_test_activity
 from app.fitness.run_type import run_type_info
 from app.garmin.client import GarminAuthError
 from app.imports.service import import_upload
@@ -183,13 +184,13 @@ class FeedbackBody(BaseModel):
 @router.put("/activities/{activity_id}/feedback")
 def set_activity_feedback(activity_id: int, body: FeedbackBody, db: DbSession):
     """Feedback on a completed workout (RPE 1-10, pain, D+ of an indoor session). Only the fields sent are
-    changed; a row left without RPE, pain nor D+ is removed."""
+    changed; a row left empty is removed."""
     if not db.get(Activity, activity_id):
         raise HTTPException(404, "activity not found")
     row = db.get(ActivityFeedback, activity_id) or ActivityFeedback(activity_id=activity_id, pain=False)
     for field in body.model_fields_set:
         setattr(row, field, getattr(body, field))
-    if row.rpe is None and not row.pain and not row.vertical_m:
+    if row.is_empty():
         if row in db:
             db.delete(row)
     else:
@@ -221,6 +222,36 @@ def set_activity_category(activity_id: int, body: CategoryBody, db: DbSession):
             "type": a.type}
 
 
+class MasTestBody(BaseModel):
+    test: Literal["half_cooper", "cooper", "5k", "vameval", "other"] | None = None  # None: not a test
+    mas_kmh: float | None = Field(default=None, ge=mas_test.MAS_RANGE[0], le=mas_test.MAS_RANGE[1])  # None: read on the recording
+
+
+def _testable(db: DbSession, activity_id: int) -> Activity:
+    a = db.get(Activity, activity_id)
+    if a is None:
+        raise HTTPException(404, "activity not found")
+    if not mas_test_activity.allowed(a):
+        raise HTTPException(422, "only a run can be a MAS test")
+    return a
+
+
+@router.get("/activities/{activity_id}/mas-test")
+def get_mas_test(activity_id: int, db: DbSession):
+    """MAS tests the activity can be tagged with, and the MAS its recording gives for each."""
+    return mas_test_activity.options(db, _testable(db, activity_id))
+
+
+@router.put("/activities/{activity_id}/mas-test")
+def set_mas_test(activity_id: int, body: MasTestBody, db: DbSession):
+    """Tag the activity as a MAS test (or remove the tag): the level of the app follows the test."""
+    a = _testable(db, activity_id)
+    problem = mas_test_activity.save(db, a, body.test, body.mas_kmh)
+    if problem:
+        raise HTTPException(400, problem)
+    return mas_test_activity.options(db, a)
+
+
 @router.get("/activities/{activity_id}/detail")
 def get_activity_detail(activity_id: int, db: DbSession):
     """Activity detail (Overview tab window): summary and watch laps."""
@@ -241,6 +272,7 @@ def get_activities(db: DbSession, limit: int = 50, offset: int = 0, q: str = "",
     if type:
         query = query.filter(Activity.type == type)
     rows = query.order_by(Activity.start_date_local.desc()).offset(max(offset, 0)).limit(limit).all()
+    tests = {id_ for (id_,) in db.query(ActivityFeedback.activity_id).filter(ActivityFeedback.mas_test.isnot(None))}
     return [
         {
             "id": a.id,
@@ -253,7 +285,7 @@ def get_activities(db: DbSession, limit: int = 50, offset: int = 0, q: str = "",
             "total_elevation_gain": a.total_elevation_gain,
             "elevation_loss_m": a.elevation_loss_m,
             "elevation_loss_source": a.elevation_loss_source,
-            "run_type": run_type_info(a)["label"] if a.type in RUN_TYPES else None,
+            "run_type": "MAS test" if a.id in tests else run_type_info(a)["label"] if a.type in RUN_TYPES else None,
             "category": category_of(a),
             "source": a.source or "strava",  # NULL = Strava (synced before Garmin was added)
             "origin": "import" if a.source == IMPORT_SOURCE else "sync",

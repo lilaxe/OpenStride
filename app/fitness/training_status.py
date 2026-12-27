@@ -8,12 +8,12 @@ the Firstbeat white papers. The status crosses two signals:
 
 VO2max per run (HR / pace method, that of watches without a power sensor):
   - VO2 of the average pace via Daniels' equation (same basis as VDOT). Below
-    COST_FLOOR_SPEED (5:00/km), O2 cost per km held constant: the equation, fitted on
+    COST_FLOOR_KMH (5:00/km), O2 cost per km held constant: the equation, fitted on
     runners trained at race paces, lowers the cost per km as the pace slows
     (negative intercept), whereas it is roughly constant (~0.2 ml/kg/m, ACSM).
     Without this floor, a runner doing easy runs around 7:00/km saw their VO2max underestimated
     by ~3 points;
-  - fraction of VO2max used ~= fraction of heart rate reserve (Swain & Leutholtz 1997):
+  - historical trend indicator using the fraction of heart rate reserve directly:
     %VO2max ~= (avg HR - resting HR) / (max HR - resting HR);
   - VO2max ~= VO2 / %VO2max.
 Only "clean" runs are kept (long enough, rather flat, steady endurance
@@ -27,7 +27,7 @@ from app.config import HR_REST
 from app.db.models import Activity
 from app.fitness import physio_settings
 from app.fitness.activity_types import RUN_TYPES, WORKOUT_TYPE_INTERVALS
-from app.fitness.vdot import mas_kmh, vo2max_leger
+from app.fitness.vdot import mas_kmh, running_cost, vo2max_leger
 from app.wellness.service import resting_hr_at, resting_hr_series
 
 MIN_DURATION_S = 20 * 60
@@ -62,24 +62,13 @@ STATUSES = {
 }
 
 
-COST_FLOOR_SPEED = 200.0  # m/min (5:00/km), cf. docstring
-
-
-def _daniels_vo2(speed_m_min: float) -> float:
-    return -4.60 + 0.182258 * speed_m_min + 0.000104 * speed_m_min**2
-
-
-def _o2_cost(speed_m_min: float) -> float:
-    """VO2 (ml/kg/min) at this speed: Daniels, constant cost per km below COST_FLOOR_SPEED."""
-    if speed_m_min >= COST_FLOOR_SPEED:
-        return _daniels_vo2(speed_m_min)
-    return _daniels_vo2(COST_FLOOR_SPEED) * speed_m_min / COST_FLOOR_SPEED
-
-
-def _auto_hr_max(runs: list[Activity]) -> float | None:
+def _auto_hr_max(db, until: datetime) -> float | None:
     """Max HR derived from runs: highest value confirmed by another within
     HR_MAX_CONFIRM_BPM (discards an isolated sensor peak); None with fewer than 5 runs."""
-    values = sorted((a.max_heartrate for a in runs if a.max_heartrate and 120 <= a.max_heartrate <= 225), reverse=True)
+    rows = (db.query(Activity.max_heartrate)
+            .filter(Activity.type.in_(RUN_TYPES), Activity.start_date_local <= until,
+                    Activity.max_heartrate.between(120, 225)))
+    values = sorted((hr for (hr,) in rows), reverse=True)
     if len(values) < 5:
         return None
     for hi, nxt in zip(values, values[1:], strict=False):  # pairs of neighbouring values
@@ -90,7 +79,7 @@ def _auto_hr_max(runs: list[Activity]) -> float | None:
 
 def _run_vo2max(a: Activity, hr_max: float, hr_rest: float) -> float | None:
     """VO2max estimated on a run (HR / pace method), None if the run is not usable."""
-    if not (a.average_heartrate and a.moving_time_s and a.distance_m):
+    if hr_max <= hr_rest or not (a.average_heartrate and a.moving_time_s and a.distance_m):
         return None
     if a.moving_time_s < MIN_DURATION_S or a.workout_type == WORKOUT_TYPE_INTERVALS:
         return None
@@ -100,8 +89,7 @@ def _run_vo2max(a: Activity, hr_max: float, hr_rest: float) -> float | None:
     hrr = (a.average_heartrate - hr_rest) / (hr_max - hr_rest)
     if not MIN_HRR_FRACTION <= hrr <= MAX_HRR_FRACTION:
         return None
-    speed_m_min = a.distance_m / (a.moving_time_s / 60)
-    return _o2_cost(speed_m_min) / hrr
+    return running_cost(a.distance_m / a.moving_time_s * 3.6) / hrr
 
 
 def _median_between(samples: list[tuple[datetime, float]], start: datetime, end: datetime) -> float | None:
@@ -114,24 +102,31 @@ def estimate_vo2max(db, now: datetime, weeks: int) -> dict:
     selected period. Auto max HR derived from the whole history: a true effort peak
     may date from well before the displayed period."""
     series_weeks = max(weeks, MIN_SERIES_WEEKS)
-    all_runs = db.query(Activity).filter(Activity.type.in_(RUN_TYPES)).all()
     hr_max_set = physio_settings.hr_max_override(db)  # Analysis tab, otherwise HR_MAX (.env)
-    hr_max = hr_max_set or _auto_hr_max(all_runs)
+    hr_max = hr_max_set or _auto_hr_max(db, now)
     factor = physio_settings.vo2max_factor(db)  # calibration on the watch (%), otherwise VO2MAX_FACTOR
     history_start = now - timedelta(days=series_weeks * 7 + 2 * WINDOW_DAYS)
-    runs = [a for a in all_runs if a.start_date_local and a.start_date_local >= history_start]
     if not hr_max:
         return {"available": False, "reason": "hr_max_unknown"}
 
-    # Resting HR measured by the watch around each run (7-day median); HR_REST otherwise.
-    rhr = resting_hr_series(db)
+    runs = (db.query(Activity.start_date_local, Activity.average_heartrate, Activity.moving_time_s,
+                     Activity.distance_m, Activity.workout_type, Activity.total_elevation_gain)
+            .filter(Activity.type.in_(RUN_TYPES), Activity.start_date_local.between(history_start, now)))
+    fixed = physio_settings.get(db)["hr_rest"]
+    rhr = [] if fixed else resting_hr_series(db)
+    window = timedelta(days=WINDOW_DAYS)
+    recent_rest, measured = [], 0
     samples = []
     for a in runs:
-        v = _run_vo2max(a, hr_max, resting_hr_at(rhr, a.start_date_local.date()) or HR_REST)
+        watch = resting_hr_at(rhr, a.start_date_local.date())
+        rest = fixed or watch or HR_REST
+        v = _run_vo2max(a, hr_max, rest)
         if v is not None and 25 <= v <= 90:  # guard: physiologically absurd values
             samples.append((a.start_date_local, v * factor))
+            if a.start_date_local >= now - window:
+                recent_rest.append(rest)
+                measured += watch is not None
 
-    window = timedelta(days=WINDOW_DAYS)
     current = _median_between(samples, now - window, now + timedelta(days=1))
     previous = _median_between(samples, now - 2 * window, now - window)
 
@@ -140,8 +135,6 @@ def estimate_vo2max(db, now: datetime, weeks: int) -> dict:
         end = now - timedelta(days=7 * w)
         series.append({"week_ending": end.date().isoformat(), "vo2max": _median_between(samples, end - window, end)})
 
-    recent_count = sum(1 for d, _ in samples if d >= now - window)
-    hr_rest_now = resting_hr_at(rhr, now.date())
     return {
         "available": current is not None,
         "reason": None if current is not None else "not_enough_recent_runs",
@@ -152,11 +145,10 @@ def estimate_vo2max(db, now: datetime, weeks: int) -> dict:
         "leger": round(vo2max_leger(mas_kmh(current)), 1) if current is not None else None,
         "previous": previous,
         "delta": round(current - previous, 1) if current is not None and previous is not None else None,
-        "recent_samples": recent_count,
+        "recent_samples": len(recent_rest),
         "hr_max": round(hr_max),
         "hr_max_source": "config" if hr_max_set else "auto",
-        "hr_rest": round(hr_rest_now) if hr_rest_now else HR_REST,
-        "hr_rest_source": "measured" if hr_rest_now else "config",
+        **physio_settings.resting_summary(recent_rest, measured, fixed, resting_hr_at(rhr, now.date())),
         "factor": factor,
         "series": series,
     }

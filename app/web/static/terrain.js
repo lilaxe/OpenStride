@@ -156,6 +156,7 @@ function trRender() {
 // Calendar tab: dated mountain trips and shock weekends
 function trRenderTrips() {
   const p = trState.profile;
+  calSetTrips(p.trips); // performance.js
   const list = document.getElementById("terrain-trips");
   list.replaceChildren();
   if (!p.trips.length) list.appendChild(el("li", "event-empty", "No mountain trip planned."));

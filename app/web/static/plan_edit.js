@@ -233,9 +233,9 @@ function planUpdateMenu(kind = null) {
   const tn = state.tuning || { changed: false, changes: [] };
   const opts = state.options || { quality_delta: 0, max_week_km: null, runs: 4, max_runs: 6, other_races: true, strength: true };
   const kinds = [
-    { key: "runs", title: "Update from performed workouts", attention: advice.worth, detail: () => planUpdateRunsDetail() },
-    { key: "options", title: "Update with new options", detail: () => planUpdateOptionsDetail(opts) },
-    { key: "tuning", title: "Update with new tuning", attention: tn.changed, detail: () => planUpdateTuningDetail(tn) },
+    { key: "runs", title: "Update from your runs", attention: advice.worth, detail: () => planUpdateRunsDetail() },
+    { key: "options", title: "Update options", detail: () => planUpdateOptionsDetail(opts) },
+    { key: "tuning", title: "Update tuning", attention: tn.changed, detail: () => planUpdateTuningDetail(tn) },
   ];
   planUpdateKind = kind || planUpdateKind || (kinds.find((k) => k.attention) || kinds[0]).key;
   panel.dataset.view = "menu";
@@ -274,15 +274,32 @@ function planUpdateMenu(kind = null) {
 function planUpdateRunsDetail() {
   const box = el("div");
   box.appendChild(planUpdateLines([
-    ["Changes", "paces · long runs (from those run, +10 % max) · volume, lowered only if < 75 % was run over 2 weeks"],
-    ["Uses", "runs completed (distance, long runs), current fitness (VDOT, MAS calibration)"],
-    ["Keeps", "past weeks, workouts already run (even on another day than planned), your edits, options and tuning of the plan"],
-    ["RPE", "not used here: it suggests the intensity level and adapts the next easy runs (Plan intensity)"],
+    ["Changes", "paces, long runs and volume if you ran less than 75 % over two weeks"],
+    ["Uses", "completed runs, effort ratings and current fitness"],
+    ["Keeps", "past weeks, completed workouts, edits, options and tuning"],
+    ["Automatic", planLastData.saved.params.auto_paused ? "Paused for this plan. Your runs still count as done." : "On for this plan, even when another plan is open."],
   ]));
-  box.appendChild(planUpdateActions(() => ({
+  const { actions } = planUpdateActions(() => ({
     kind: "runs", title: "Performed workouts", load: () => planApi("GET", "/update"),
     apply: (base) => planApi("POST", "/update", { base_version: base }),
-  })).actions);
+  }));
+  const resume = Boolean(planLastData.saved.params.auto_paused);
+  const toggle = planUpdateButton(resume ? "Resume auto-updates" : "Pause auto-updates", async () => {
+    const active = planPanelToken();
+    try {
+      const data = await planRun("Saving the change…", async () => {
+        await planApi("PUT", `/auto-update?enabled=${resume}`);
+        return active() ? planApi("GET") : null;
+      });
+      if (data && active()) planUpdateMenu("runs");
+    } catch (e) {
+      if (active()) planStatusMessage(`Update failed: ${e.message}`);
+    }
+  });
+  toggle.classList.add("wk-secondary");
+  toggle.title = resume ? "Apply pending changes now and follow future runs" : "Keep manual updates and tracking for this plan";
+  actions.appendChild(toggle);
+  box.appendChild(actions);
   return box;
 }
 
@@ -312,6 +329,7 @@ function planUpdateOptionsDetail(opts) {
   // the races of the Calendar tab in the preparation period: placed by priority, or ignored (the race alone)
   const others = el("input");
   Object.assign(others, { type: "checkbox", checked: opts.other_races !== false });
+  others.dataset.option = "others";
   const othersBox = el("label", "pu-field pu-check");
   othersBox.title = "Take the other races of the Calendar tab before the plan's race into account (B / C races placed, an earlier A race prepared first). Off: the plan prepares its race alone.";
   othersBox.append(others, el("span", null, "Other races"));
@@ -463,7 +481,7 @@ async function planUpdatePreview(cfg) {
     panel.appendChild(ul);
   }
   if (pr.overrides_kept) {
-    panel.appendChild(el("p", "load-note", `${pr.overrides_kept} schedule change(s) kept (day and workout type).`));
+    panel.appendChild(el("p", "load-note", `${pr.overrides_kept} of your edits kept (day and workout type).`));
   }
   const actions = el("div", "plan-panel-actions");
   const confirmBtn = el("button", "plan-action-btn", pr.changed ? "Confirm" : "Confirm (no workout change)");
@@ -653,7 +671,7 @@ function planDeleteButtons(day, sessionEls) {
   day.sessions.forEach((s, i) => {
     if (!sessionEls[i] || !(["S", "O"].includes(s.kind) || (planEditing && s.extra != null))) return;
     const del = el("button", "wk-icon plan-extra-del");
-    del.appendChild(signIcon("close"));
+    del.appendChild(signIcon("trash"));
     del.type = "button";
     del.title = s.kind === "S" ? "Delete this strength workout" : s.kind === "O" ? "Remove this sport from this day" : "Remove this extra workout";
     del.addEventListener("click", (e) => {
