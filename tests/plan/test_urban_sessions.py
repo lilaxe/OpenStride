@@ -13,8 +13,8 @@ from app.workouts.library import LIBRARY_BY_ID
 from app.workouts.structures import STRUCTURES_BY_ID
 from tests.plan.test_terrain_selection import PARIS, _plan
 
-SHORT_HILL = clean({**PARIS, "road_hills": True, "longest_climb": {"duration_s": 90, "grade_pct": 10},
-                    "days": {**PARIS["days"], "1": ["flat", "road_hills"]}})[0]
+SHORT_HILL = clean({**PARIS, "climb_m": {"road_hills": 22},
+                    "days": {**PARIS["days"], "1": ["road_hills"]}})[0]
 
 
 def _structures(plan):
@@ -45,15 +45,15 @@ def test_paris_plan_doses_the_urban_sessions():
 
 
 def test_prefatigue_only_with_a_short_climb():
-    """Pre-fatigued climbs appear with a 90 s climb nearby (Tuesday: that hill only) and not otherwise; on Tuesdays no uphill rep lasts
-    longer than the climb."""
+    """Pre-fatigued climbs appear with a 22 m climb nearby (Tuesday: that hill only) and not otherwise; on Tuesdays no uphill rep climbs
+    more than it."""
     assert not _structures(_plan(terrain=PARIS))["prefatigue-uphill"]
     plan = _plan(terrain=SHORT_HILL)
     assert _structures(plan)["prefatigue-uphill"]
     tuesday = [s for w in plan["weeks"] for d in w["days"] for s in d["sessions"]
                  if s["kind"] == "Q" and date.fromisoformat(d["date"]).weekday() == 1]
-    assert any(pt._longest_rep_s(s) for s in tuesday)
-    assert all(pt._longest_rep_s(s) <= 90 * pt.CLIMB_MARGIN for s in tuesday if pt.requires(s) == pt.SLOPE)
+    assert any(pt._longest_rep_m(s) for s in tuesday)
+    assert all(pt._longest_rep_m(s) <= 22 * pt.CLIMB_MARGIN for s in tuesday if pt.requires(s) == pt.SLOPE)
 
 
 def test_no_treadmill_session_without_a_treadmill():

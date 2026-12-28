@@ -10,7 +10,9 @@ from app.goals.service import event_to_dict
 from app.plan import interruption, overrides as ov
 from app.plan.service import race_goal, season_anchors, season_side_races
 from app.plan.trail_goals import is_trail_goal, limit_problem
+from app.plan.terrain import plan_terrain
 from app.terrain import store as terrain_store
+from app.terrain.profile import default_profile
 
 
 def _season_set(plan: dict, today: date) -> set[tuple[str, str, str]]:
@@ -148,6 +150,16 @@ def shift_note(before: dict | None, after: dict | None) -> str | None:
         return None
     last = (after or {}).get("history", [{}])[-1]
     return f"quality paces {new - old:+.1f} VDOT ({last.get('reason', 'quality workouts')})"
+
+
+def terrain_change(db: Session, stored: dict, today: date) -> dict | None:
+    """The terrain of Tuning (trips aside, see trip_change) differs from the one a trail plan to come was built with:
+    {"summary"}; None in step or for another plan."""
+    race, plan = stored.get("race"), stored["plan"]
+    if not race or race["event_date"] <= today.isoformat() or not is_trail_goal(plan.get("goal") or ""):
+        return None
+    held, now = ({**p, "trips": [], "scenario": None} for p in (plan_terrain(plan) or default_profile(), terrain_store.load(db)))
+    return None if held == now else {"summary": "terrain changed in the Tuning tab"}
 
 
 def trip_change(db: Session, stored: dict, today: date) -> dict | None:

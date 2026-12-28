@@ -19,6 +19,7 @@ from app.fitness import cache as fitness_cache
 from app.fitness.elevation import backfill_losses
 from app.fitness.activity_category import category_of, set_category
 from app.fitness.activity_detail import activity_detail
+from app.fitness.activity_playback import activity_playback
 from app.fitness.activity_types import RUN_TYPES
 from app.fitness import mas_test, mas_test_activity
 from app.fitness.run_type import run_type_info
@@ -259,6 +260,12 @@ def get_activity_detail(activity_id: int, db: DbSession):
     if detail is None:
         raise HTTPException(404, "activity not found")
     return detail
+
+
+@router.get("/activities/{activity_id}/playback")
+def get_activity_playback(activity_id: int, db: DbSession):
+    """Distance, time, altitude and heart rate along the activity (flyover of the Overview map); null without a stored stream."""
+    return activity_playback(db, activity_id)
 
 
 @router.get("/activities")

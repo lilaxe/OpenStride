@@ -52,6 +52,7 @@ def test_sunday_double_adapts_next_day_and_keeps_tuesday():
     assert set_days[_day(7)] == {"kind": "E", "double": _day(6)}  # next Monday quality -> easy
     assert _day(9) not in set_days  # Wednesday quality kept (one easy day in between)
     assert any("long run" in n for n in notes)
+    assert any("4 quality workouts" in n for n in notes)  # Tuesday and Thursday are over: said, not refused
 
 
 def test_week_quality_budget():

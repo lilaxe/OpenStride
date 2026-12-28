@@ -42,5 +42,5 @@ def test_updated_plan_keeps_terrain(steps):
     assert steps[1]["recent"] is not None
     assert steps[2]["recent"] is None  # less than 60 km left in the 12-week history
     for step in steps[1:]:
-        assert step["terrain"]["days"]["0"] == ["flat"]
+        assert step["terrain"]["days"]["0"] == []  # a flat day holds no climbing means
         assert not step["estimated"]

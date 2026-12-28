@@ -9,7 +9,7 @@ import math
 from app.plan import maintenance as mt
 from app.plan import dosing, generator, long_runs, needs, road_goals, volume  # noqa: F401  (they provide the defaults)
 from app.plan.periodization import default_quality, quality_table
-from app.plan.tuning import (BY_KEY, MATRIX_GOALS, MATRIX_KEY, PACES_KEY, PARAMS, PHASES, QUALITY_CATEGORIES, TYPES_KEY, ZONES_KEY, Param,
+from app.plan.tuning import (BY_KEY, MAINTENANCE_KEYS, MATRIX_GOALS, MATRIX_KEY, PACES_KEY, PARAMS, PHASES, QUALITY_CATEGORIES, TYPES_KEY, ZONES_KEY, Param,
                              default, fixed_paces, get, maintenance_types, pace_zone)
 from app.fitness.vdot import fmt_pace_s
 from app.workouts.intensities import INTENSITIES
@@ -20,9 +20,10 @@ ZONE_MARGIN = 0.05  # advised range: the default bound +/- this
 ZONES_INFO = {
     "key": ZONES_KEY, "label": "Pace zones (% of MAS)",
     "definition": "Range of each intensity, in % of MAS or in min/km: two ways to set the same range.",
-    "tips": ["Used for the paces of the workouts and their load",
+    "tips": ["Used for the paces of the workouts",
              "A % follows your MAS; a pace you enter stays fixed",
-             "Race paces from a target time follow the target"],
+             "Race paces from a target time follow the target, unless you fix the pace here",
+             "The load of a workout follows the %, not a fixed pace"],
     "source": "Daniels, Pfitzinger (zones as % of MAS) [inference]",
 }
 MATRIX = {
@@ -31,7 +32,8 @@ MATRIX = {
     "tips": ["Q2 empty: one quality workout a week",
              "Single-quality weeks: Q1 only (unless \"alternate with Q2\" is on)",
              "3rd quality workout: drawn from Q1 and Q2",
-             "No workout at your level: fartlek or mixed instead",
+             "No workout at your level: fartlek or mixed instead; none for your terrain: threshold",
+             "Marathon: race-pace workouts of the taper stay",
              "Fitness maintenance (no race): workout types used in turn, a steady one then a fast one"],
     "source": "Daniels, Pfitzinger, McMillan, French plans (Help > Plan > Week training needs) [inference]",
 }
@@ -94,7 +96,16 @@ def clean(overrides: dict | None) -> tuple[dict, list[str]]:
             number = _number(param, raw, param.label, errors)
             if number is not None and number != default(param.key):
                 out[key] = number
+    _check_specific_block(out, errors)
     return out, errors
+
+
+def _check_specific_block(out: dict, errors: list[str]) -> None:
+    """The shortest specific block of a race cannot exceed its longest one."""
+    for goal in BY_KEY["specific_weeks_min"].goals:
+        shortest, longest = ((out.get(k) or {}).get(goal, default(k, goal)) for k in ("specific_weeks_min", "specific_weeks_max"))
+        if shortest > longest:
+            errors.append(f"Specific block ({goal}): the shortest ({shortest:g} weeks) is above the longest ({longest:g} weeks)")
 
 
 def outside_advised(overrides: dict | None) -> list[str]:
@@ -120,7 +131,7 @@ def describe(overrides: dict | None) -> list[dict]:
             values = {g: (raw or {}).get(g, defaults[g]) for g in p.goals}
         else:
             defaults, values = default(p.key), raw if raw is not None else default(p.key)
-        rows.append({"key": p.key, "group": p.group, "label": p.label, "kind": p.kind, "unit": p.unit,
+        rows.append({"key": p.key, "maintenance": p.key in MAINTENANCE_KEYS, "group": p.group, "label": p.label, "kind": p.kind, "unit": p.unit,
                      "min": p.lo, "max": p.hi, "advised": list(p.advised), "definition": p.definition,
                      "higher": p.higher, "lower": p.lower, "source": p.source, "applies": list(p.goals or p.applies), "goals": list(p.goals),
                      "default": defaults, "value": values, "modified": raw is not None})
@@ -256,7 +267,7 @@ def snapshot(goal: str | None, maintenance: bool = False) -> dict:
     the code, is detected."""
     out: dict = {"params": {}}
     for p in PARAMS:
-        if (p.goals and goal not in p.goals) or (p.applies and goal not in p.applies):
+        if (p.key not in MAINTENANCE_KEYS if maintenance else goal not in (p.goals or p.applies or (goal,))):
             continue
         out["params"][p.key] = get(p.key, goal)
     if maintenance:
@@ -327,9 +338,14 @@ def _pace_changes(old: dict, new: dict) -> list[dict]:
 
 def snapshot_changes(old: dict | None, new: dict) -> list[dict]:
     """Differences between the snapshot a plan was generated with and the current one:
-    [{label, plan, current}] in readable form."""
+    [{label, plan, current}] in readable form, those of the other preparations of a season (`others`) included."""
     old = old or {}
-    return _params_changes(old, new) + _quality_changes(old, new) + _pace_changes(old, new)
+    out = _params_changes(old, new) + _quality_changes(old, new) + _pace_changes(old, new)
+    for key, other in (new.get("others") or {}).items():
+        before = (old.get("others") or {}).get(key)
+        if before:  # paces are common to all
+            out += [c for c in _params_changes(before, other) + _quality_changes(before, other) if c not in out]
+    return out
 
 
 def dumps(overrides: dict | None) -> str:

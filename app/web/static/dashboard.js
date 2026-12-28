@@ -789,9 +789,13 @@ function renderRecentList(activities) {
       </div>
       <span class="recent-num recent-dist">${key === "other" ? "—" : key === "swim" ? `${fmt(a.distance_km * 1000, 0)} m` : fmtKm(a.distance_km)}</span>
       <span class="recent-num recent-weather${a.weather ? "" : " is-none"}" title="Weather at start">${weather}</span>
-      <button type="button" class="recent-open" title="Activity detail" aria-label="Detail of ${escHtml(a.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      ${a.summary_polyline ? `<button type="button" class="recent-open recent-play" title="Flyover: play the activity on the map" aria-label="Flyover of ${escHtml(a.name)}">${sportIcon("play", "")}</button>` : "<span></span>"}
+      <button type="button" class="recent-open recent-detail" title="Activity detail" aria-label="Detail of ${escHtml(a.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     `;
-    const open = li.querySelector(".recent-open");
+    const play = li.querySelector(".recent-play");
+    play?.addEventListener("click", (e) => { e.stopPropagation(); flyStart(a); }); // flyover.js
+    play?.addEventListener("dblclick", (e) => e.stopPropagation());
+    const open = li.querySelector(".recent-detail");
     open.addEventListener("click", (e) => { e.stopPropagation(); openActivityDetail(a.id); });
     open.addEventListener("dblclick", (e) => e.stopPropagation());
     ul.appendChild(li);
@@ -875,9 +879,11 @@ function focusActivity(id, fromList = false) {
       <span class="activity-focus-date">${date}</span>
     </div>
     <div class="activity-focus-facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>
+    ${a.summary_polyline ? `<button type="button" class="link-btn activity-focus-play" title="Flyover: play the activity on the map">${sportIcon("play")} Flyover</button>` : ""}
     <button type="button" class="link-btn activity-focus-open">Detail <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     <button type="button" class="activity-focus-close" aria-label="Close">×</button>`;
   panel.querySelector(".activity-focus-close").addEventListener("click", clearActivityFocus);
+  panel.querySelector(".activity-focus-play")?.addEventListener("click", () => flyStart(a)); // flyover.js
   panel.querySelector(".activity-focus-open").addEventListener("click", () => openActivityDetail(id));
   if (strengthTaggable(a)) panel.querySelector(".activity-focus-facts").after(strengthTagToggle(a));
   // double-click on the card: activity detail (activity_detail.js); property, not

@@ -86,8 +86,43 @@ def test_session_text_names_the_terrain_values_behind_it():
     pt.add_vertical(stairs, frozenset({"stairs"}), clean({**PARIS, "stairs_height_m": None})[0])
     assert "Stairs height not set: 20 m assumed." in stairs["description"]
     hill = _workout("uphill_z4", 60, 10, "uphill-short")
-    pt.add_vertical(hill, frozenset({"nature"}), clean({**PARIS, "longest_climb": {"duration_s": 180, "grade_pct": 8}})[0])
-    assert "within your longest climb nearby (3 min)" in hill["description"]
+    pt.add_vertical(hill, frozenset({"nature"}), clean({**PARIS, "climb_m": {"nature": 45}})[0])
+    assert "Each rep fits your 45 m climb" in hill["description"]
     unset = _workout("uphill_z4", 60, 10, "uphill-short")
     pt.add_vertical(unset, None, None)
     assert "Terrain not set" in unset["description"]
+
+
+def test_short_climb_is_repeated():
+    """A 45 min power hike on a 50 m climb is ten ups and downs, not a rep that fits in it;
+    a long run says how often to climb the hill or the stairs of its day, and nothing on a flat day."""
+    near = clean({**PARIS, "climb_m": {"nature": 50, "road_hills": 50}})[0]
+    hike = _workout("power_hike", 2700)
+    pt.add_vertical(hike, frozenset({"nature"}), near)
+    assert hike["gain_m"] == 490 and "up and down your 50 m climb about 10 times" in hike["description"]
+    assert "counts the way up only" in hike["description"] and "Each rep fits" not in hike["description"]
+    descent = _workout("downhill", 180, 4, "downhill-reps")
+    pt.add_vertical(descent, frozenset({"nature"}), near)
+    assert "about 6 times" in descent["description"] and "way up only" not in descent["description"]
+    hilly = {**near, "stairs_height_m": 36.0, "days": {**near["days"], "1": ["stairs"], "2": [], "5": ["road_hills"], "6": ["nature"]}}
+    assert "50 m hill: about 9 times" in pt.long_climb_text({"gain_m": 440}, hilly, 5)
+    assert "36 m stairs: about 10 times" in pt.long_climb_text({"gain_m": 360}, hilly, 1)
+    assert "50 m D+ at most" in pt.long_climb_text({"gain_m": 440}, hilly, 6)
+    assert pt.long_climb_text({"gain_m": 50}, hilly, 6) == pt.long_climb_text({"gain_m": 440}, hilly, 2) == ""
+
+
+def test_plan_saved_with_an_earlier_terrain_is_still_read():
+    """A saved plan keeps the terrain it was drawn with, maybe in an earlier shape: read in the present one, none if not told."""
+    held = {"days": {"0": ["flat", "stairs"], "5": ["road_hills"]}, "longest_climb": {"duration_s": 600, "grade_pct": 30},
+            "weekend_gain_m": [100, 1500], "road_hills": True, "stair_machine": False}
+    profile = pt.plan_terrain({"meta": {"terrain": held}})
+    assert pt.long_place(profile, 5) == "road_hills" and pt.capped_long_gain(2000, profile, 5) == 1500
+    assert "150 m hill" in pt.long_climb_text({"gain_m": 900}, profile, 5)
+    assert pt.plan_terrain({"meta": {}}) is None
+
+
+def test_flat_treadmill_gives_no_d_plus():
+    """Max incline 0 % is a flat treadmill, not an untold one (15 %)."""
+    flat = clean({**PARIS, "treadmill": {"incline_max_pct": 0}})[0]
+    assert pt.treadmill_incline(flat) == 0 and pt.treadmill_incline({**flat, "treadmill": None}) == 15
+    assert pt.session_vertical(_workout("power_hike", 3600), "treadmill", flat)[0] == 0

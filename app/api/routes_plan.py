@@ -76,9 +76,13 @@ class SavePlanBody(BaseModel):
 
 class UpdateBody(BaseModel):
     base_version: int | None = None  # version seen in the preview (refused if the plan has changed since)
+    keep: list[date] | None = Field(default=None, max_length=104)  # Mondays of the weeks left as they are; none given: those already kept
+
+    def kept(self) -> list[str] | None:
+        return None if self.keep is None else [d.isoformat() for d in self.keep]
 
 
-class OptionsBody(BaseModel):
+class OptionsBody(UpdateBody):
     """Generation options of the upcoming weeks; missing field: unchanged."""
     quality_delta: int | None = Field(default=None, ge=-2, le=1)  # -2: 0, -1: 1, 0: 2, +1: 3 quality workouts
     max_week_km: float | None = Field(default=None, ge=0, le=250)  # 0: no cap
@@ -88,10 +92,9 @@ class OptionsBody(BaseModel):
     strength_per_week: int | None = Field(default=None, ge=1, le=3)
     long_run: bool | None = None  # False: no long run in the upcoming weeks
     target_s: int | None = Field(default=None, ge=0, le=48 * 3600)  # target time of the race; 0: none
-    base_version: int | None = None  # apply: version seen in the preview
 
     def options(self) -> dict:
-        return self.model_dump(exclude_none=True, exclude={"base_version"})
+        return self.model_dump(exclude_none=True, exclude={"base_version", "keep"})
 
 
 DayKind = Literal["E", "Q", "L", "T", "V", "S", "O", "rest"]
@@ -292,7 +295,7 @@ def update_saved_plan(plan_id: int, body: UpdateBody, db: DbSession):
     """Recompute the plan and store it as a new version; return the update
     summary and the reloaded plan."""
     try:
-        result = saved.apply_update(db, plan_id, body.base_version)
+        result = saved.apply_update(db, plan_id, body.base_version, keep=body.kept())
     except saved.VersionConflict as e:
         raise HTTPException(409, "the plan has changed since the preview: run the update again") from e
     if result is None:
@@ -322,7 +325,7 @@ def preview_saved_plan_options(plan_id: int, body: OptionsBody, db: DbSession):
 @router.post("/saved/{plan_id}/update/options")
 def update_saved_plan_options(plan_id: int, body: OptionsBody, db: DbSession):
     """Store the generation options and regenerate the upcoming weeks (new version if they change)."""
-    return _applied(plan_id, db, lambda: saved.apply_options(db, plan_id, body.options(), body.base_version))
+    return _applied(plan_id, db, lambda: saved.apply_options(db, plan_id, body.options(), body.base_version, keep=body.kept()))
 
 
 @router.get("/saved/{plan_id}/update/tuning")
@@ -337,7 +340,7 @@ def preview_saved_plan_tuning(plan_id: int, db: DbSession):
 @router.post("/saved/{plan_id}/update/tuning")
 def update_saved_plan_tuning(plan_id: int, body: UpdateBody, db: DbSession):
     """Regenerate the upcoming weeks with the current tuning (new version if they change)."""
-    return _applied(plan_id, db, lambda: saved.apply_tuning(db, plan_id, body.base_version))
+    return _applied(plan_id, db, lambda: saved.apply_tuning(db, plan_id, body.base_version, keep=body.kept()))
 
 
 @router.get("/saved/{plan_id}/versions")

@@ -41,19 +41,17 @@ def random_params(rng):
 
 
 def random_terrain(rng):
-    """None (nature every day) or a random terrain profile; trips as (weeks before the race, days, D+)."""
+    """None (hilly routes every day) or a random terrain profile; trips as (weeks before the race, days, D+)."""
     if rng.random() < 0.3:
         return None
     days = {}
     for d in range(7):
         pool = ["nature", "road_hills"] if d >= 5 and rng.random() < 0.8 else list(MEANS)
         days[str(d)] = sorted(rng.sample(pool, rng.randint(1, min(3, len(pool)))))
-    return {"days": days, "road_hills": rng.random() < 0.5,
-            "longest_climb": rng.choice([None, {"duration_s": 60, "grade_pct": 12}, {"duration_s": 200, "grade_pct": 30},
-                                         {"duration_s": 900, "grade_pct": 8}]),
+    return {"days": days, "climb_m": {"nature": rng.choice([None, 50, 225]), "road_hills": rng.choice([None, 15, 50])},
             "stairs_height_m": rng.choice([None, 20, 36]),
-            "treadmill": rng.choice([None, {"incline_max_pct": 15, "decline_max_pct": 0}]),
-            "weekend_gain_m": rng.choice([None, [300, 600], [800, 1500]]),
+            "treadmill": rng.choice([None, {"incline_max_pct": 15}]),
+            "outing_m": {"nature": rng.choice([None, 600, 1500])},
             "trips": [[rng.randint(1, 16), rng.randint(1, 3), rng.choice([800, 2000, 4000])]
                       for _ in range(rng.choice([0, 0, 1, 2]))]}
 
@@ -196,8 +194,8 @@ def _means_problems(profile, long_days, w, i, dt, s):
     checked = [s, *(a for a in s.get("alternatives") or [] if a.get("kind") == "Q")] if s["kind"] == "Q" else []
     v += [("means_violation", f"w{i + 1} {dt} {x['id']} {sorted(means or [])}") for x in checked
           if not (pt.allows(x, means) and pt.fits_terrain(x, means, profile))]
-    if not profile["road_hills"] and s.get("means") == "road_hills":
-        v.append(("road_hills_used", f"w{i + 1} {dt} {s['id']}"))
+    if means is not None and not means and pt.session_gain(s, date.fromisoformat(dt).weekday(), profile) and s["kind"] != "R" and not s.get("trip"):
+        v.append(("flat_day_climbs", f"w{i + 1} {dt} {s['id']}"))
     # Tolerance: the last weeks keep their dated long runs (D-14 / D-7) on their own day
     if (s["kind"] == "L" and not s.get("b2b") and not s.get("trip") and long_days and w["phase"] != "taper"
             and w["weeks_to_race"] > 2 and date.fromisoformat(dt).weekday() not in long_days):
@@ -207,7 +205,7 @@ def _means_problems(profile, long_days, w, i, dt, s):
 
 def check_terrain(plan, profile, race_date):
     """Terrain invariants (V2-4.8): the means of each day allow its workouts and their alternatives; local climbs
-    are respected; refused road hills are never a session's means; shock weekends stay out of the last 21 days; the
+    are respected; a day without a place has no D+; shock weekends stay out of the last 21 days; the
     long run sits on a trail day when the week template could place it there."""
     v = []
     long_days = [d for d in range(7) if any(m in profile["days"][str(d)] for m in pt.LONG_MEANS)]

@@ -28,6 +28,7 @@ const tnAnchorIcon = (anchor) => TN_ICONS[Object.keys(TN_ICONS).find((t) => anch
 
 let tnState = null; // { groups, goals, params: [...], matrix, outside_advised }
 let tnTimer = null;
+let tnHeld = false; // a change waits for a refused field to be corrected
 let tnLoaded = false;
 let tnGoal = "marathon"; // goal shown in the table of categories
 let tnPendingAnchor = null; // card to scroll to once rendered (openTab from another tab)
@@ -151,8 +152,27 @@ function tnChanged() {
   tnRefreshCount();
   clearTimeout(tnTimer);
   tnSetStatus("Not saved yet…");
-  tnTimer = setTimeout(() => { tnTimer = null; tnSave(); }, TN_SAVE_DELAY_MS);
+  tnTimer = setTimeout(() => {
+    tnTimer = null;
+    tnHeld = document.querySelector("input.tn-invalid") !== null; // saved once that field is valid, or left
+    if (!tnHeld) tnSave();
+  }, TN_SAVE_DELAY_MS);
 }
+
+// A field left with a refused value shows the one in use again (not while its pair, in the same row, is being typed)
+document.addEventListener("focusout", (e) => {
+  const input = e.target;
+  if (!input.tnInUse || !input.classList.contains("tn-invalid")) return;
+  const row = input.closest("tr");
+  if (row.querySelector("[data-tn-pair]") && row.contains(e.relatedTarget)) return;
+  row.querySelectorAll("input").forEach((i) => {
+    if (!i.tnInUse) return;
+    i.value = i.tnInUse();
+    i.classList.remove("tn-invalid");
+  });
+  if (tnHeld || tnTimer) tnChanged();
+  else tnSetStatus("Refused value: back to the one in use");
+});
 
 // --- scalar parameters ------------------------------------------------------------------------
 
@@ -164,6 +184,7 @@ function tnInput(param, goal, value) {
   input.step = param.kind === "int" ? 1 : (param.max <= 3 ? 0.01 : 1);
   input.value = tnFormat(value);
   input.setAttribute("aria-label", goal ? `${param.label}, ${TN_GOAL_LABELS[goal] || goal}` : param.label);
+  input.tnInUse = () => tnFormat(goal ? param.value[goal] : param.value);
   input.addEventListener("input", () => {
     const n = Number(input.value);
     const valid = input.value !== "" && Number.isFinite(n) && n >= param.min && n <= param.max
@@ -244,7 +265,7 @@ function tnBody(param) {
       tr.append(name, spanned(el("td", "tn-what", param.definition)), spanned(el("td", "tn-effect", param.higher)),
         spanned(el("td", "tn-effect", param.lower)));
     }
-    tr.append(el("td", "tn-race", goal ? (TN_GOAL_LABELS[goal] || goal) : tnRaces(param.applies)));
+    tr.append(el("td", "tn-race", goal ? (TN_GOAL_LABELS[goal] || goal) : tnRaces(param.applies) + (param.maintenance && param.applies.length ? ", maintenance" : "")));
     const cell = el("td", "tn-value");
     const field = el("span", "tn-field");
     const input = tnInput(param, goal, value);
@@ -492,13 +513,15 @@ function tnZoneInput(zone, index) {
   input.step = 0.5;
   input.value = tnPct(zone.value[index]);
   input.setAttribute("aria-label", `${zone.label}, ${index ? "upper" : "lower"} value (% of MAS)`);
+  input.dataset.tnPair = "";
+  input.tnInUse = () => tnPct(zone.value[index]);
   input.addEventListener("input", () => {
-    const n = Number(input.value) / 100;
     const [lo, hi] = tnState.zones.limits;
-    const next = [...zone.value];
-    next[index] = n;
-    const valid = input.value !== "" && n >= lo && n <= hi && next[0] < next[1];
-    input.classList.toggle("tn-invalid", !valid);
+    const pair = [...input.closest("tr").querySelectorAll(".tn-pct-input")]; // both as shown: the other may wait for this one
+    // a field left alone keeps its exact value (the text is rounded)
+    const next = pair.map((i, k) => (i.value === tnPct(zone.value[k]) ? zone.value[k] : Number(i.value) / 100));
+    const valid = pair.every((i) => i.value !== "") && next.every((n) => n >= lo && n <= hi) && next[0] < next[1];
+    pair.forEach((i) => i.classList.toggle("tn-invalid", !valid && i === input));
     if (!valid) { tnSetStatus(`Allowed: ${tnPct(lo)} to ${tnPct(hi)} % of MAS, lower value below upper value`, true); return; }
     zone.value = next;
     zone.pace = null; // set as a %: it follows the MAS again
@@ -514,6 +537,8 @@ function tnPaceInput(zone, index) {
   input.inputMode = "numeric";
   input.maxLength = 5;
   input.setAttribute("aria-label", `${zone.label}, ${index ? "slow" : "fast"} pace (min:s per km)`);
+  input.dataset.tnPair = "";
+  input.tnInUse = () => { const paces = tnZonePaces(zone); return paces ? tnPaceText(paces[index]) : ""; };
   input.addEventListener("input", () => {
     const row = input.closest("tr");
     const [fast, slow] = [...row.querySelectorAll(".tn-pace-input")].map((i) => tnParsePace(i.value));
@@ -788,18 +813,26 @@ function tnRenderNav(host) {
 
 // Blocks passing behind the floating toolbar fade out (style.css .tn-under-bar); only those that reach it are masked
 const TN_BAR = document.querySelector(".tn-toolbar");
-const TN_FADE = 14; // px, half the height of the fade
+const TN_CLEAR = 10; // px left empty under the toolbar
+const TN_FADE = 44; // px under the toolbar where the blocks are fully visible again
 let tnFadeFrame = 0;
 
 function tnFadeUnderBar() {
   tnFadeFrame = 0;
   if (!TN_BAR.offsetParent) return; // tab not shown
   const bottom = TN_BAR.getBoundingClientRect().bottom;
-  const blocks = [...document.getElementById("tn-groups").children].map((node) => [node, node.getBoundingClientRect()]);
+  const groups = document.getElementById("tn-groups");
+  // grows over the first pixels scrolled: at the top of the page the first card keeps its place, whole
+  const slid = bottom + parseFloat(getComputedStyle(TN_BAR).marginBottom) - groups.getBoundingClientRect().top;
+  const fade = Math.round(Math.max(0, Math.min(slid, TN_FADE)));
+  groups.style.setProperty("--tn-fade", `${fade}px`);
+  groups.style.setProperty("--tn-clear", `${Math.round((fade * TN_CLEAR) / TN_FADE)}px`);
+  const blocks = [...groups.children].map((node) => [node, node.getBoundingClientRect()]);
   blocks.forEach(([node, box]) => {
-    const cut = Math.round(Math.min(bottom - box.top, box.height + TN_FADE));
-    node.classList.toggle("tn-under-bar", cut > -TN_FADE);
-    if (cut > -TN_FADE) node.style.setProperty("--tn-cut", `${cut}px`);
+    const cut = Math.round(Math.min(bottom - box.top, box.height + TN_FADE)); // its shadow is gone too
+    const under = fade > 0 && cut > -fade;
+    node.classList.toggle("tn-under-bar", under);
+    if (under) node.style.setProperty("--tn-cut", `${cut}px`);
   });
 }
 
@@ -837,6 +870,7 @@ document.getElementById("tn-preset").addEventListener("change", async (e) => {
   if (!ok) return;
   clearTimeout(tnTimer);
   tnTimer = null;
+  tnHeld = false;
   const res = await fetch(`/api/tuning/preset/${preset.key}${tnQuery()}`, { method: "PUT" });
   if (!res.ok) {
     tnSetStatus("Preset not applied", true);
@@ -852,8 +886,8 @@ document.getElementById("tn-preset").addEventListener("change", async (e) => {
 const TN_DOUBLE_TITLE = "Double threshold (on demand)";
 const TN_DOUBLE_INFO = {
   definition: "Two sub-threshold workouts the same day, 6-8 h apart (Norwegian method, Bakken).",
-  tips: ["Advanced level only", "Placed on a day you pick: Plan tab › Edit, then the 2×T button of an upcoming day",
-    "Next day's hard workout becomes an easy run; the week's quality is capped",
+  tips: ["For experienced runners, already used to two quality workouts a week", "Placed on a day you pick: Plan tab › Edit, then the 2×T button of an upcoming day",
+    "Next day's hard workout becomes an easy run; the later quality workouts of the week too",
     "Refused the day after a hard workout, in the last 10 days before the race and during the taper",
     "One per week at most"],
 };
@@ -888,7 +922,7 @@ function tnDoubleBody() {
 const TN_BIKE_TITLE = "Bike alternatives";
 const TN_BIKE_INFO = {
   definition: "Road bike version of each running workout, offered in the workout detail (Plan tab).",
-  tips: ["Same structure and effort durations, intensity in cycling zones (% FTP, HR zone, perceived effort)",
+  tips: ["Easy and long runs: 1.5 times the duration. Workouts: same structure and durations, intensity in cycling zones (% FTP, HR zone, perceived effort)",
     "Display only: the plan and its workouts stay the same",
     "Easy runs done by bike (plan option) keep their running version"],
 };
@@ -921,7 +955,7 @@ function tnBikeBody() {
 }
 
 async function loadTuning() {
-  if (tnTimer) return; // unsaved change pending: keep what is on screen
+  if (tnTimer || tnHeld) return; // unsaved change pending: keep what is on screen
   try {
     tnDouble = await (await fetch("/api/plan/double-threshold")).json();
     tnBike = await (await fetch("/api/plan/bike-alternatives")).json();
@@ -947,6 +981,7 @@ tnConfirm.addEventListener("close", async () => {
   if (tnConfirm.returnValue !== "ok") return;
   clearTimeout(tnTimer);
   tnTimer = null;
+  tnHeld = false;
   const res = await fetch(`/api/tuning${tnQuery()}`, { method: "DELETE" });
   tnState = await res.json();
   tnRender();

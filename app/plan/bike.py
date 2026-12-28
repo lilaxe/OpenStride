@@ -38,6 +38,10 @@ BIKE_INTENSITY = {
     "repetition": ("sprint", "Z6-Z7", "> 120 % FTP, surging"),
     "hill": ("hill strength", "Z4-Z5", "big gear, 50-60 rpm, seated"),
 }
+# trail efforts: same muscles on the bike with a big gear
+BIKE_INTENSITY.update(uphill_z3=("low-cadence climb", "Z3-Z4", "88-94 % FTP, 50-60 rpm, seated"), uphill_z4=BIKE_INTENSITY["threshold"],
+                      power_hike=("low-cadence tempo", "Z2-Z3", "70-80 % FTP, 50-60 rpm, seated"),
+                      stairs=("low-cadence climb", "Z4", "91-100 % FTP, 50-60 rpm"))
 EASY_KEYS = {"easy", "easy_low", "aerobic", "recovery"}
 
 

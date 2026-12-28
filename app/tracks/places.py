@@ -1,6 +1,7 @@
 """Search of a place by its name (Photon, a free service of Komoot over OpenStreetMap) or by its coordinates."""
 
 import re
+import time
 
 import requests
 
@@ -8,6 +9,9 @@ from app.maps.tiles import USER_AGENT
 
 URL = "https://photon.komoot.io/api/"
 LIMIT = 6
+# the nearest places first, without hiding a town behind the hamlets around ("chamon" from Paris: Chamonix)
+BIAS = {"location_bias_scale": 0.6, "zoom": 8}
+TOO_MANY, RETRY_S = (429, 503), 1.0  # requests too close to each other
 MAX_NAME = 80  # some places of OpenStreetMap have a sentence for a name
 # "45.9237, 6.8694", "45.9237 6.8694", "N 45.9237 E 6.8694" (the form of the passport of a track)
 NUMBER = r"(-?\d{1,3}(?:[.,]\d+)?)"
@@ -58,9 +62,12 @@ def search(text: str, near: tuple[float, float] | None = None) -> list[dict]:
         return [{"name": f"{at[0]:.5f}, {at[1]:.5f}", "detail": "coordinates", "lat": at[0], "lng": at[1]}]
     params = {"q": text, "limit": LIMIT}
     if near:  # about 1 km: enough to put the nearest places first
-        params |= {"lat": round(near[0], 2), "lon": round(near[1], 2)}
+        params |= {"lat": round(near[0], 2), "lon": round(near[1], 2), **BIAS}
     try:
         answer = _session.get(URL, params=params, timeout=(4, 8))
+        if answer.status_code in TOO_MANY:
+            time.sleep(RETRY_S)
+            answer = _session.get(URL, params=params, timeout=(4, 8))
         answer.raise_for_status()
         features = answer.json()["features"]
     except (requests.RequestException, ValueError, KeyError) as e:

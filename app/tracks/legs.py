@@ -52,7 +52,7 @@ def _path_leg(activity: str, start: list, end: list) -> dict:
     except routing.RouteError as e:
         return {"by": "path", "track": straight([*start[:2], None], [*end[:2], None]), "ways": None, "error": str(e)}
     track = leg["track"] if activity == "road" else _joined(leg["track"], start, end)
-    return {"by": "path", "track": track, "ways": leg["ways"], "error": None}
+    return {"by": "path", "track": track, "ways": leg["ways"], "error": None, "rough": leg.get("rough", False)}
 
 
 def _pin(before: dict | None, after: dict | None, asked: list) -> list:
@@ -102,7 +102,8 @@ def complete(activity: str, points: list[list], legs: list[dict]) -> tuple[list[
             if leg["track"][-1][:2] != pins[i + 1][:2]:
                 leg["track"] = [*leg["track"], pins[i + 1]]
     pins = [list(leg["track"][0]) for leg in out] + [list(out[-1]["track"][-1])]
-    return pins, [{"by": leg["by"], "track": leg["track"], "ways": leg.get("ways"), "error": leg.get("error")} for leg in out]
+    return pins, [{"by": leg["by"], "track": leg["track"], "ways": leg.get("ways"), "error": leg.get("error"),
+                   "rough": leg.get("rough", False)} for leg in out]
 
 
 def whole(legs: list[dict]) -> list[list]:

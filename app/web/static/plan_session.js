@@ -706,7 +706,7 @@ function psdStrengthPart(s, date) {
   let entry = psdLogEntry(s, date);
   const row = el("label", "ad-category-row", "Part done ");
   const note = el("span", "status-meta");
-  row.append(strengthPartSelect(entry ? entry.done_pct ?? 100 : 0, s.equiv_m, async (pct, select) => {
+  row.append(strengthPartSelect(entry ? entry.done_pct ?? 100 : 0, s.equiv_m || (s.climb && s.gain_m) || 0, async (pct, select) => {
     select.disabled = true;
     const saved = await psdLogSave(s, date, entry, pct ? { done_pct: pct } : null);
     select.disabled = false;

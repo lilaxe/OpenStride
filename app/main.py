@@ -23,6 +23,7 @@ from app.api.routes_data import router as data_router
 from app.api.routes_sync import router as sync_router
 from app.api.routes_terrain import router as terrain_router
 from app.api.routes_interruption import router as interruption_router
+from app.api.routes_offline import router as offline_router
 from app.api.routes_tiles import router as tiles_router
 from app.api.routes_tracks import router as tracks_router
 from app.api.routes_tuning import router as tuning_router
@@ -31,6 +32,7 @@ from app.config import APP_HOST, APP_PORT, BASE_DIR, DATA_DIR, PRIVATE_DIR
 from app.db.database import SessionLocal, engine, init_db
 from app.plan.saved import follow_all_in_background
 from app.system import taskbar
+from app.tracks import local_router
 
 WEB_DIR = BASE_DIR / "app" / "web" / "static"
 # The window keeps a disk cache (profile private/webview): without this header, an update
@@ -67,6 +69,7 @@ _backfill_races()
 async def _lifespan(_app: FastAPI):
     follow_all_in_background()  # race times / level / history precomputed for the Plan tab, saved plans in step
     yield
+    local_router.stop()
 
 
 app = FastAPI(title="OpenStride", lifespan=_lifespan)
@@ -78,6 +81,7 @@ app.include_router(goals_router)
 app.include_router(health_router)
 app.include_router(tiles_router)
 app.include_router(tracks_router)
+app.include_router(offline_router)
 app.include_router(workouts_router)
 app.include_router(strength_router)
 app.include_router(interruption_router)

@@ -82,3 +82,16 @@ def test_two_different_strength_workouts_count():
     w["days"][1]["strength_done"].append({"session_id": TRAIL_ENDURANCE_ID, "activity_id": 22})
     parts = dplus.week_parts(w, 0, DAYS[2])
     assert parts["done"]["strength_m"] == parts["planned"]["strength_m"]
+
+
+def test_stair_machine_in_place_of_the_strength_count_as_climbing():
+    """Climbs that stand in for the strength: planned in the D+ placed, never as strength. Ticked by hand, half done: half of their D+;
+    an activity tagged brings its own D+ instead."""
+    from app.plan.urban import strength_climb
+
+    climb = strength_climb(5000)
+    assert climb["kind"] == "S" and climb["gain_m"] == 480
+    half = dplus.week_parts(_week([climb], {1: {"session_id": "climb-stair_machine", "done_pct": 50}}), 100, "2027-03-04")
+    assert half["planned"]["strength_m"] == 0 and (half["done"]["runs_m"], half["done"]["strength_m"]) == (340, 0)
+    tagged = dplus.week_parts(_week([climb], {1: {"session_id": "climb-stair_machine", "activity_id": 7}}), 100, "2027-03-04")
+    assert tagged["done"]["runs_m"] == 100

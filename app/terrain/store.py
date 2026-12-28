@@ -33,7 +33,7 @@ def save(db: Session, raw: dict) -> dict:
 
 
 def reset(db: Session) -> dict:
-    """Back to the defaults (nature terrain every day)."""
+    """Back to the defaults (terrain not described)."""
     row = db.get(AppSetting, KEY)
     if row:
         db.delete(row)

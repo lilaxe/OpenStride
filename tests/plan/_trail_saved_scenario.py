@@ -24,6 +24,7 @@ def _b2b_week(plan: dict) -> dict | None:
 def run() -> dict:
     from app.goals import service as goals
     from app.plan import saved, saved_edits
+    from app.terrain import store
 
     monday = TODAY - timedelta(days=TODAY.weekday())
     race_day = monday + timedelta(weeks=22, days=6)
@@ -56,6 +57,20 @@ def run() -> dict:
         after = saved.load_plan(db, plan_id, TODAY)["plan"]
         out["goal_after_update"] = after["goal"]
         out["vertical_after_update"] = sum(bool(w.get("vertical")) for w in after["weeks"])
+
+        def terrain() -> tuple:
+            return bool(saved.load_plan(db, plan_id, TODAY)["saved"]["terrain_change"]), saved.terrain_effects(db, TODAY)
+
+        city = {str(d): ["flat", "stairs"] if d < 5 else ["nature"] for d in range(7)}
+        out["terrain"] = {"same": terrain()}
+        store.save(db, {"days": city, "trips": [{"start": (monday + timedelta(weeks=9, days=5)).isoformat(), "days": 2, "gain_m": 2000}]})
+        out["terrain"]["changed"] = terrain()
+        saved.apply_update(db, plan_id, today=TODAY)
+        out["terrain"]["applied"] = terrain()
+        gauges = saved.load_plan(db, plan_id, TODAY)["plan"]["urban"]["gauges"]
+        out["terrain"]["placed_m"] = gauges["placed_m_week"]
+        store.save(db, {**store.load(db), "treadmill": {"incline_max_pct": 12}})  # none ticked: nothing to change in the plan
+        out["terrain"]["no_effect"] = terrain()
         return out
     finally:
         db.close()

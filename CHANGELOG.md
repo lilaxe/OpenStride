@@ -4,6 +4,45 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [2.2.3] - 2026-12-28
+
+Upgrading from 2.2.2: nothing to do. Your terrain settings are carried over: check them in Tuning, Terrain. Saved trail plans follow the new D+ rules at their next update, yours or automatic; Versions keeps the earlier plan.
+
+### Added
+
+- Overview: the play button of an activity, in the list or once selected, runs it on the map in 2D or 3D.
+- Tuning, Terrain: whether your places are enough for your trail race, and what stairs, a stair machine or a treadmill would add.
+- Tuning, Terrain, Details: what closes the gap for your race, and a typical specific week, drawn as in Plan.
+- Tuning, Terrain: after a change, see the new D+ of your saved trail plans and open the update preview.
+- Plan, Update, Preview: untick a week to leave it as planned. Later updates leave it too, until you tick it again.
+- Map: save the paths of a zone, then draw tracks there without connection.
+- Settings, Saved maps, View: what is kept, zone by zone and map by map, on a map. Delete only what you want.
+- Settings: space taken by the saved maps and by the database. Clear the maps without touching your data.
+
+### Changed
+
+- Tuning, Terrain: say where you train (mountains, hills nearby, city), then the days of each place, the size of one climb and the most D+ in a run.
+- Tuning, Terrain: a hilly loop and one hill, up and down, replace nature trails and road hills.
+- Trail plan: a day without a place to climb has no D+. When D+ lacks, stairs and treadmill take the place of an easy run, the stair machine that of strength.
+- Trail plan: the second long run of a weekend follows the size of the first. Long runs use your easy pace.
+- Plan: the D+ a week of a trail plan is that of the specific phase, no longer mixed with the build.
+- Plan: on a hill or stairs, workouts and long runs say how many times to go up and down.
+- Plan, Update, Preview: what changes each week in words; opened, only the days that change.
+- Tuning: clearer names and effects; each parameter lists only the races it changes. More space under the menu.
+- Map: the search suggests places as you type. Enter goes to the first one. Reset is now Clear.
+- Settings: Reset moves there from the profile button.
+- README on one page: get started, first plan, estimates, tabs, backup. Screenshots in 16:9 (Full HD).
+
+### Fixed
+
+- Map: far points are joined, up to 400 km on foot, by gravel bike and by MTB, 1,000 km by road bike.
+- Map: when the route service is slow, the way still follows the activity. Too busy: a message offers to try again.
+- Tuning: taper volumes apply with a taper of 1 to 3 weeks.
+- Tuning: a refused field no longer saves the others, and shows the value in use again.
+- Update: a changed parameter is reported for every race of the season and for maintenance weeks.
+- 5 km to half marathon plans at low volume: weeks keep their easy run, so the volume no longer stalls.
+- Double threshold: a week left with more than three quality workouts is announced.
+
 ## [2.2.2] - 2026-12-27
 
 Upgrading from 2.2.1: if you calibrated your MAS, enter 0 for calibration in Analysis to use the new estimate.
@@ -214,7 +253,8 @@ Season planning and trail preparation. Road plans of 1.x are unchanged.
 
 - Initial release.
 
-[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.2.2...HEAD
+[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.2.3...HEAD
+[2.2.3]: https://github.com/lilaxe/OpenStride/compare/v2.2.2...v2.2.3
 [2.2.2]: https://github.com/lilaxe/OpenStride/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/lilaxe/OpenStride/compare/v2.1.0...v2.2.1
 [2.1.0]: https://github.com/lilaxe/OpenStride/compare/v2.0.0...v2.1.0

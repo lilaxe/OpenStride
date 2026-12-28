@@ -7,6 +7,7 @@
 // - Controls: drag = move, wheel = zoom, Shift + drag = rotate (horizontal) and tilt (vertical), right-drag
 //   too (MapLibre), compass = back to north; pad at the bottom right (Map3dPadControl) = turn, tilt, height; fullscreen button.
 // Hooks called by dashboard.js: map3dSetActivities (tracks of the period), map3dFocus (selected activity).
+// Flyover of an activity: flyover.js.
 // Uses decodePolyline, colorForActivity, focusActivity, openActivityDetail, setMapMessage from dashboard.js.
 
 const MAP3D_LIB = "/static/vendor/maplibre/maplibre-gl";
@@ -236,8 +237,11 @@ class Map3dHintControl {
 // Camera led by hand (Shift + drag, pad): at each frame, exactly where it is asked to be. One move from the first step to the
 // last (easeId): its end is not worked out at each step. `easing` at 1: no delay, or the map would still turn one way when the
 // hand already goes the other.
+// Two asked for before the next frame (hand and flyover) are joined; `m.followed`: place kept in the middle (flyover.js)
 function map3dSteer(m, camera) {
-  m.easeTo({ ...camera, duration: 80, easing: () => 1, easeId: "steer", noMoveStart: true, freezeElevation: true, essential: true });
+  if (!m.steered) m.once("move", () => { m.steered = null; });
+  m.steered = { ...m.steered, ...camera, ...(m.followed && { center: m.followed() }) };
+  m.easeTo({ ...m.steered, duration: 80, easing: () => 1, easeId: "steer", noMoveStart: true, freezeElevation: true, essential: true });
 }
 
 const map3dTilt = (pitch) => Math.max(0, Math.min(85, pitch));
@@ -333,6 +337,7 @@ class Map3dPadControl {
       box.append(name, ...buttons.map(([icon, title, change]) => {
         const b = document.createElement("button");
         Object.assign(b, { type: "button", title });
+        b.classList.toggle("is-turn", row === "Turn"); // flyover.js
         b.setAttribute("aria-label", title);
         b.append(textIcon(icon)); // icons.js
         b.addEventListener("pointerdown", (e) => {
@@ -482,6 +487,7 @@ function map3dOverviewStyle() {
     if (map3dDark() && MAP3D_BASES[map3dBaseKey()].paint === MAP3D_SOFT) Object.assign(style.layers[0].paint, MAP3D_NIGHT);
   }
   map3dAddOverlays(style, "overview-overlays");
+  flyStyle(style); // flyover.js
   const filter = map3dShown();
   if (filter) style.layers.forEach((l) => { if (l.source === "tracks") l.filter = filter; });
   return style;
@@ -573,7 +579,10 @@ class Map3dWholeControl {
     Object.assign(b, { type: "button", title: "Whole track, or every activity" });
     b.setAttribute("aria-label", b.title);
     b.append(textIcon("whole")); // icons.js
-    b.addEventListener("click", () => map3dFrame());
+    b.addEventListener("click", () => {
+      if (fly?.bar) flyFollow(false); // flyover.js
+      map3dFrame();
+    });
     box.append(b);
     return box;
   }
@@ -581,15 +590,18 @@ class Map3dWholeControl {
   onRemove() {}
 }
 
-async function map3dOpen() {
-  if (map3dOpen.asked) return;
-  map3dOpen.asked = true;
+// Answer once the map can be drawn on, or could not be made (map3d stays null)
+function map3dOpen() {
+  return (map3dOpen.asked ??= map3dMake());
+}
+
+async function map3dMake() {
   try {
     await map3dLoadLib();
     map3d = map3dCreate("recent-map", map3dTracks, map3dApplyStyle, { style: map3dOverviewStyle(), pitch: 0, zoomSnap: 1,
       tools: new Map3dWholeControl(), overlays: new Map3dOverlayControl("overview-overlays") });
   } catch (e) {
-    map3dOpen.asked = false;
+    map3dOpen.asked = null;
     setMapMessage("Map not available: its library is missing from the application, or the graphics card does not draw WebGL.");
     return;
   }
@@ -599,10 +611,13 @@ async function map3dOpen() {
     map3d.getSource("tracks").setData(map3dTracks);
     map3dFilter();
   });
+  const styled = new Promise((done) => map3d.once("style.load", done));
   map3dFrame(0);
+  await styled;
 }
 
 function map3dSetActivities(activities) {
+  flyStop(); // flyover.js
   const features = [];
   activities.forEach((a) => {
     let coords = [];
@@ -628,11 +643,12 @@ function map3dSetActivities(activities) {
 
 // One activity alone on the map, or every one (null). Answer: whether it has a track
 function map3dFocus(id) {
+  if (fly && fly.id !== id) flyStop(); // flyover.js
   if (id !== map3dFocusId) {
     map3dFocusId = id;
     map3dFilter();
   }
-  map3dFrame();
+  if (!fly?.bar) map3dFrame();
   return map3dTracks.features.some((f) => f.properties.id === id);
 }
 
@@ -641,7 +657,8 @@ document.getElementById("map-view")?.addEventListener("click", (e) => {
   if (!view) return;
   map3dRelief = view === "3d";
   map3dShowView("map-view", map3dRelief);
-  if (map3d) map3dSetRelief(map3d, map3dRelief, map3dApplyStyle, map3dBounds() && (() => map3dFrame(1200)));
+  if (fly?.bar) flyChangeView(); // flyover.js
+  else if (map3d) map3dSetRelief(map3d, map3dRelief, map3dApplyStyle, map3dBounds() && (() => map3dFrame(1200)));
 });
 
 // light <-> dark theme: sky and background dimming follow (only on a real change: the attribute is also

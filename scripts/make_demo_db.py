@@ -284,10 +284,9 @@ def add_done_quality(db, rng: random.Random, plan_row, today: date) -> int:
     return done
 
 
-# Paris-like terrain profile of the runner: weekdays on flat ground, stairs and a treadmill, weekends on nature trails
-TERRAIN = {"days": {**{str(d): ["flat", "stairs", "treadmill"] for d in range(5)}, "5": ["nature"], "6": ["nature"]},
-           "stairs_height_m": 36, "treadmill": {"incline_max_pct": 15, "decline_max_pct": 0}, "road_hills": False,
-           "weekend_gain_m": [400, 700]}
+# Paris-like places to climb of the runner: stairs and a treadmill on weekdays, hilly forest routes at the weekend
+TERRAIN = {"scenario": "city", "days": {**{str(d): ["stairs", "treadmill"] for d in range(5)}, "5": ["nature"], "6": ["nature"]},
+           "stairs_height_m": 36, "treadmill": {"incline_max_pct": 15}, "outing_m": {"nature": 700}}
 
 
 def trailify_long_runs(db, rng: random.Random, weeks: int = 14) -> int:

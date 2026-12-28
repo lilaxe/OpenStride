@@ -3881,13 +3881,28 @@ button.wk-danger:hover {
 .plan-diff-row-open-able:is(:hover, :focus-visible, .is-open) .plan-diff-up { color: color-mix(in srgb, var(--green-text) 65%, var(--text)); }
 .plan-diff-row-open-able:is(:hover, :focus-visible, .is-open) .plan-diff-down { color: color-mix(in srgb, var(--amber-text) 65%, var(--text)); }
 
-.plan-diff-row-open-able td:first-child::before {
+.plan-diff-row-open-able :is(.plan-pv-week, td:first-child:not(.plan-diff-pick))::before {
   content: "▸ ";
   color: var(--text-faint);
 }
 
-.plan-diff-row-open-able.is-open td:first-child::before {
+.plan-diff-row-open-able.is-open :is(.plan-pv-week, td:first-child:not(.plan-diff-pick))::before {
   content: "▾ ";
+}
+
+/* week unticked in the preview: its new volume is not applied */
+.plan-diff tr.is-ignored > td:not(.plan-diff-pick) {
+  opacity: 0.55;
+}
+
+.plan-diff .plan-diff-pick,
+.plan-diff th:has(input) {
+  text-align: center;
+}
+
+.plan-diff input[type="checkbox"] {
+  display: block;
+  margin: 2px auto;
 }
 
 .plan-diff .plan-diff-detail-row > td {
@@ -3921,12 +3936,73 @@ button.wk-danger:hover {
   width: 64px;
 }
 
-.plan-diff-day-changed td {
-  background: rgba(201, 133, 0, 0.12);
+.plan-diff-same {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
-.plan-diff-day-changed td:first-child {
-  box-shadow: inset 3px 0 0 var(--amber-text);
+/* preview of an update: tick, week, volume, changes in words */
+.plan-pv-wrap {
+  max-height: 440px;
+  margin: 10px 0;
+}
+
+.plan-pv > tr > td,
+.plan-pv > tbody > tr > td {
+  padding-block: 6px;
+  vertical-align: top;
+}
+
+.plan-pv th {
+  vertical-align: bottom;
+}
+
+.plan-pv .plan-diff-pick {
+  width: 28px;
+}
+
+.plan-pv-week {
+  width: 124px;
+  font-weight: 600;
+}
+
+.plan-pv-week small {
+  display: block;
+  margin-left: 13px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.plan-pv-volume {
+  width: 96px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-diff .plan-pv-changes {
+  white-space: normal;
+}
+
+.plan-pv-changes b {
+  display: inline-block;
+  min-width: 46px;
+  margin-right: 8px;
+  font-weight: 600;
+}
+
+.plan-pv .is-same {
+  color: var(--text-muted);
+}
+
+.plan-pv .is-open .plan-pv-changes > div {
+  display: none; /* told in full just below */
+}
+
+.plan-panel-fact {
+  margin: 0 0 3px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 
 .plan-diff-day-note td {
@@ -6074,6 +6150,11 @@ button.plan-versions-btn {
   font-size: var(--fs-sm);
 }
 
+.plan-realign button.wk-secondary { /* beside a main button: its height */
+  padding: 6px 14px;
+  font-size: var(--fs-sm);
+}
+
 #plan-delete-all-btn,
 button.plan-versions-btn {
   border-color: var(--input-border);
@@ -7731,6 +7812,16 @@ td.pp-case {
   margin-bottom: 0;
 }
 
+/* in line with the title and texts of its card */
+.pp-stage .help-card > .pp-tablewrap > .info-table {
+  width: 100%;
+  margin-inline: 0;
+}
+
+.pp-stage .help-card > .pp-tablewrap :is(th, td):first-child {
+  padding-left: 0;
+}
+
 a.pp-node {
   text-decoration: none;
 }
@@ -7758,10 +7849,10 @@ a.pp-jump {
 .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(1) { width: 14%; }
 .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(2) { width: 15%; }
 .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(3), .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(4) { width: 15%; }
-.tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(5) { width: 7%; }
+.tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(5) { width: 9%; }
 .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(6) { width: 9.5%; }
 .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(7) { width: 6%; }
-.tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(8) { width: 18.5%; }
+.tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(8) { width: 16.5%; }
 .tn-param > tr > td { border-top: 1px solid var(--input-border); }
 .tn-param > tr:not(:first-child) > td { border-top: 1px dashed var(--input-border); }
 .tn-name strong { display: block; line-height: 1.25; font-size: var(--fs-sm); }
@@ -9100,10 +9191,11 @@ dialog.plan-session-dialog.psd-review {
 }
 
 /* rows reaching the bar fade out themselves (tuning.js tnFadeUnderBar; --tn-cut: height of the block above the bottom
-   of the bar): nothing is painted over the page, its texture stays visible around the bar */
+   of the bar; --tn-clear: empty space under it; --tn-fade: end of the fade): nothing is painted over the page, its
+   texture stays visible around the bar */
 #tn-groups > .tn-under-bar {
-  -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--tn-cut) - 14px), #000 calc(var(--tn-cut) + 14px));
-  mask-image: linear-gradient(to bottom, transparent calc(var(--tn-cut) - 14px), #000 calc(var(--tn-cut) + 14px));
+  -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--tn-cut) + var(--tn-clear)), #000 calc(var(--tn-cut) + var(--tn-fade)));
+  mask-image: linear-gradient(to bottom, transparent calc(var(--tn-cut) + var(--tn-clear)), #000 calc(var(--tn-cut) + var(--tn-fade)));
   mask-clip: no-clip; /* the shadow of the card stays */
 }
 
@@ -9143,7 +9235,7 @@ dialog.plan-session-dialog.psd-review {
   margin: 18px 14px 8px;
   padding-bottom: 4px;
   border-bottom: 1px solid var(--card-border);
-  scroll-margin-top: calc(var(--tn-bar-h, 130px) + 34px);
+  scroll-margin-top: calc(var(--tn-bar-h, 130px) + 58px);
 }
 
 .tn-family:first-child {
@@ -9175,7 +9267,7 @@ dialog.plan-session-dialog.psd-review {
 
 #tn-groups > .tn-group,
 #tn-groups > .terrain-card {
-  scroll-margin-top: calc(var(--tn-bar-h, 130px) + 34px); /* below the sticky toolbar */
+  scroll-margin-top: calc(var(--tn-bar-h, 130px) + 58px); /* below the sticky toolbar */
 }
 
 /* Workouts: steps of a workout drawn as in the Plan (pace chart + flow, plan_session.js) */
@@ -9232,16 +9324,84 @@ dialog.plan-session-dialog.psd-review {
 }
 
 .terrain-body {
+  margin: 4px 14px 0; /* in line with the tables of the parameters */
+}
+
+.terrain-body h5 {
+  margin: 18px 0 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.terrain-body > h5:first-child {
+  margin-top: 4px;
+}
+
+/* starting points: they fill the table */
+.terrain-presets,
+.terrain-scenarios {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px 28px;
-  align-items: flex-start;
-  margin-top: 8px;
+  align-items: center;
+  gap: 6px;
+}
+
+.terrain-presets {
+  gap: 6px 10px;
+  margin-bottom: 10px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.terrain-scenarios .terrain-scenario {
+  height: 24px;
+  padding: 0 12px;
+  border: 1px solid var(--input-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.terrain-scenarios .terrain-scenario:hover {
+  border-color: var(--text-muted);
+}
+
+.terrain-scenarios .terrain-scenario[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.terrain-means small {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* the places, and beside them what they give; one under the other when the card is narrow */
+.terrain-cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+}
+
+#terrain-reach {
+  flex: 1 1 400px;
+  min-width: 0;
+  max-width: 760px;
+}
+
+#terrain-reach > h5 {
+  margin-top: 4px;
 }
 
 .terrain-days-wrap {
-  flex: 0 1 auto;
   overflow-x: auto;
+}
+
+.terrain-days-wrap .terrain-days {
+  width: auto;
+  margin: 0;
 }
 
 .terrain-days th,
@@ -9249,59 +9409,300 @@ dialog.plan-session-dialog.psd-review {
   padding: 3px 6px;
 }
 
+.terrain-days-wrap .terrain-days :is(th, td):first-child {
+  padding-left: 0;
+}
+
 .terrain-days .terrain-day {
   text-align: center;
-  width: 38px;
+  width: 28px;
 }
 
 .terrain-days .terrain-means {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 16px;
   white-space: nowrap;
   color: var(--text);
+}
+
+.terrain-means small {
+  display: block;
 }
 
 .terrain-means .sport-ico {
   width: 18px;
   height: 18px;
-  margin-right: 8px;
-  vertical-align: middle;
 }
 
-.terrain-fields {
-  flex: 1 1 360px;
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 8px 14px;
-  align-content: start;
-  align-items: center;
+.terrain-days .is-unused .terrain-means {
+  color: var(--text-muted);
 }
 
-.terrain-row {
-  display: contents; /* label and controls take the two columns of the grid */
+.terrain-days .terrain-size {
+  padding-left: 14px;
+  text-align: left;
+  white-space: nowrap;
 }
 
-.terrain-field-label {
-  font-size: var(--fs-sm);
+.terrain-size input {
+  width: 60px;
+  padding: 4px 6px;
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  background-color: var(--input-bg);
   color: var(--text);
+  font-size: var(--fs-md);
 }
 
-.terrain-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  min-width: 0;
+.terrain-unit {
+  margin-left: 5px;
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
-.terrain-controls input[type="number"] {
-  width: 58px;
-  background-color: var(--input-bg);
-  border: 1px solid var(--input-border);
-  border-radius: 6px;
+/* weekly D+ of a plan with these places, then with one more */
+#terrain-reach.is-stale,
+#terrain-detail.is-stale {
+  opacity: 0.5;
+}
+
+/* the link with the race */
+.terrain-detail {
+  margin-top: 14px;
+  font-size: var(--fs-sm);
+}
+
+.terrain-detail > summary {
+  width: fit-content;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.terrain-detail > summary::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--data-amber);
+}
+
+.terrain-detail > summary.is-enough::after {
+  background: var(--data-green);
+}
+
+.terrain-detail > p {
+  margin: 8px 0 0;
+}
+
+#terrain-reach .event-empty {
+  margin: 0;
+}
+
+.terrain-reach-race {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.terrain-reach-pick {
+  max-width: 260px;
+  margin-right: 8px;
+}
+
+/* one row per case, same scale: name, bar, D+ placed, share, button */
+.terrain-bars {
+  --bar: 14px;
+  position: relative;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content max-content max-content;
+  column-gap: 10px;
+  align-items: center;
+  padding: 20px 0 4px; /* name of the line above */
+}
+
+#terrain-reach .terrain-bar {
+  display: grid;
+  grid-column: 1 / 5;
+  grid-template-columns: subgrid;
+  column-gap: 10px;
+  align-items: center;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
   color: var(--text);
-  padding: 4px 6px;
-  font-size: var(--fs-md);
+  font-weight: 400;
+  text-align: left;
+}
+
+#terrain-reach .terrain-bar:first-of-type .terrain-bar-name {
+  font-weight: 600;
+}
+
+.terrain-bar-name {
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.terrain-bar-name small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.1;
+}
+
+#terrain-reach .terrain-bar:has(small) {
+  height: 36px;
+}
+
+.terrain-bar-group {
+  grid-column: 1 / 3;
+  margin: 6px 0 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.terrain-bar-total,
+.terrain-bar-share {
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.terrain-bar-add {
+  grid-column: 5;
+}
+
+.terrain-bar-total {
+  font-weight: 600;
+}
+
+.terrain-bar-share {
+  color: var(--text-muted);
+}
+
+.terrain-bar-share.is-enough {
+  color: var(--green-text);
+}
+
+.terrain-track {
+  position: relative;
+  height: var(--bar);
+}
+
+/* up to the target: the part left empty is missing */
+.terrain-asked {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 0 4px 4px 0;
+  background: color-mix(in srgb, var(--text-muted) 13%, transparent);
+}
+
+.terrain-bar:hover .terrain-asked {
+  background: color-mix(in srgb, var(--text-muted) 22%, transparent);
+}
+
+.terrain-stack {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+}
+
+.terrain-stack i {
+  height: var(--bar);
+  border-right: 2px solid transparent; /* gap between the parts */
+  background-clip: padding-box;
+  box-sizing: border-box;
+}
+
+/* behind the rows, over the column of the bars */
+.terrain-scale {
+  grid-column: 2;
+  position: relative;
+  align-self: stretch;
+}
+
+.terrain-enough {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  border-left: 1.5px dashed var(--text-muted);
+  pointer-events: none;
+}
+
+.terrain-enough span {
+  position: absolute;
+  bottom: 100%;
+  transform: translateX(-50%);
+  font-size: var(--fs-xs);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.tr-long { background: var(--data-blue); } /* the colours of Plan */
+.tr-workout { background: var(--data-amber); }
+.tr-easy { background: var(--data-green); }
+.tr-strength { background: var(--data-violet); }
+.tr-circuit { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--text-muted) 75%, transparent) 0 1.5px, transparent 1.5px 5px); } /* hatched: not D+ */
+.tr-missing { background: color-mix(in srgb, var(--text-muted) 13%, transparent); }
+
+.terrain-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+}
+
+.terrain-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.terrain-legend i,
+.terrain-split-list i {
+  width: 12px;
+  height: 12px;
+}
+
+.terrain-split {
+  width: 330px;
+  max-width: 100%;
+}
+
+.terrain-split-list {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  gap: 3px 8px;
+  align-items: baseline;
+  margin-top: 6px;
+}
+
+.terrain-split-list strong {
+  justify-self: end;
+}
+
+.terrain-split-list small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.terrain-split p {
+  margin: 8px 0 0;
+}
+
+#terrain-week {
+  margin-inline: 0; /* wider than its card only in Plan */
 }
 
 .terrain-trip-form {
@@ -10116,6 +10517,10 @@ dialog.plan-session-dialog.psd-review {
   border-width: 3px;
 }
 
+.stop-slider.is-small input[type="range"]:focus-visible {
+  outline-offset: -1px; /* the labels are just above */
+}
+
 .stop-slider .help-fam-labels {
   grid-template-columns: repeat(var(--stops), minmax(0, 1fr));
 }
@@ -10716,13 +11121,13 @@ button.plan-dplus-fold {
   font-size: var(--fs-md);
 }
 
-/* narrow window: "Marathon" does not touch the value next to it */
+/* narrow window: "maintenance" does not touch the value next to it */
 @media (max-width: 1150px) {
-  .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(2) { width: 13%; }
+  .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(2) { width: 12%; }
   .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(3),
-  .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(4) { width: 13.5%; }
-  .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(5) { width: 10%; }
-  .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(8) { width: 20.5%; }
+  .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(4) { width: 13%; }
+  .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(5) { width: 14%; }
+  .tn-table:not(.tn-matrix-table):not(.tn-zones-table) th:nth-child(8) { width: 18.5%; }
 }
 
 /* Help: key figure tables one under the other start their columns at the same place */

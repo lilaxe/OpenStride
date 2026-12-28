@@ -27,6 +27,7 @@ SETTING_KEY = "double_threshold"
 LEVEL = "advanced"
 MIN_DAYS_TO_RACE = 10
 HARD_KINDS = ("Q", "L", "T")
+MAX_WEEK_QUALITY = 3  # quality workouts of the week, the two of the double included: above, a note says so
 # morning: long reps (2000 m, 6 min); evening: short reps (1000 m, 400 m), ~15-20 s/km faster (Bakken)
 MORNING_IDS = ("norw-5x2000", "norw-5x6min")
 EVENING_IDS = ("norw-10x1000", "norw-25x400")
@@ -119,12 +120,38 @@ def problem(plan: dict, data: dict | None, day: str, today: date, race_date: str
     return None
 
 
+def _adapted(plan: dict, day: str, today: date) -> tuple[dict[str, dict], list[str]]:
+    """Days changed around a double on `day`: the next hard day and the later quality workouts of the week become easy runs.
+    (changes, notes)."""
+    days, tag = _days(plan), {"double": day}
+    main_before, notes, set_days = ov.main_kind(days[day]), [], {}
+    nxt = _iso(date.fromisoformat(day) + timedelta(days=1))
+    if nxt in days and ov.main_kind(days[nxt]) in HARD_KINDS:
+        set_days[nxt] = {"kind": "E", **tag}
+        notes.append("The next day becomes an easy run.")
+    # quality budget of the week: planned quality workouts + 1 (the double day counts twice)
+    week = _week_of(plan, day)
+    planned = sum(_quality_count(x) for x in week["days"])
+    count = planned - (1 if main_before == "Q" else 0) + 2
+    if nxt in set_days and ov.main_kind(days[nxt]) == "Q" and ov._safe_same_week(nxt, day):
+        count -= 1
+    for x in (x for x in week["days"] if x["date"] > nxt and x["date"] >= _iso(today)):
+        if count <= planned + 1:
+            break
+        if ov.main_kind(x) == "Q":
+            set_days[x["date"]] = {"kind": "E", **tag}
+            count -= 1
+            notes.append(f"Quality of {ov._fr(x['date'])} becomes an easy run (week's quality budget).")
+    if count > MAX_WEEK_QUALITY:  # the others are earlier in the week: kept, they may have been missed
+        notes.append(f"That week then has {count} quality workouts: only if you missed one.")
+    return set_days, notes
+
+
 def changes(plan: dict, data: dict | None, day: str, today: date) -> tuple[dict[str, dict], dict[str, list[dict]], list[str]]:
     """Schedule changes of a double threshold on `day` (checked by `problem`): day changes, extra workouts
     of the day, and notes on what was adapted."""
     data = ov.normalized(data)
     days = _days(plan)
-    d = date.fromisoformat(day)
     tag = {"double": day}
     notes = []
     main_before = ov.main_kind(days[day])
@@ -133,26 +160,9 @@ def changes(plan: dict, data: dict | None, day: str, today: date) -> tuple[dict[
     set_days = {day: {"kind": "Q", "workout_id": _pick(MORNING_IDS, day), **tag}}
     extra = {day: [*data["extra"].get(day, []), {"kind": "Q", "workout_id": _pick(EVENING_IDS, day), **tag}]}
 
-    nxt = _iso(d + timedelta(days=1))
-    if nxt in days and ov.main_kind(days[nxt]) in HARD_KINDS:
-        set_days[nxt] = {"kind": "E", **tag}
-        notes.append("The next day becomes an easy run.")
-
-    # quality budget of the week: planned quality workouts + 1 (the double day counts twice)
-    week = _week_of(plan, day)
-    if week:
-        planned = sum(_quality_count(x) for x in week["days"])
-        count = planned - (1 if main_before == "Q" else 0) + 2
-        if nxt in set_days and ov.main_kind(days[nxt]) == "Q" and ov._safe_same_week(nxt, day):
-            count -= 1
-        later = [x for x in week["days"] if x["date"] > nxt and x["date"] >= _iso(today)]
-        for x in later:
-            if count <= planned + 1:
-                break
-            if ov.main_kind(x) == "Q":
-                set_days[x["date"]] = {"kind": "E", **tag}
-                count -= 1
-                notes.append(f"Quality of {ov._fr(x['date'])} becomes an easy run (week's quality budget).")
+    around, more = _adapted(plan, day, today)
+    set_days.update(around)
+    notes += more
     return set_days, extra, notes
 
 

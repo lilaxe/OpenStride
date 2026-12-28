@@ -36,3 +36,13 @@ def test_trail_plan_payload_carries_the_estimate(trail):
         assert est["low_s"] < est["mid_s"] < est["high_s"] and est["cutoff"]["cutoff_h"] == 16
     else:
         assert est["kind"] == "finish" and est["cutoff_h"] == 16
+
+
+def test_new_terrain_says_what_it_changes_in_the_saved_plan(trail):
+    """Stairs on weekdays and trails at the weekend: the plan is signalled with its new weekly D+ and workouts changed; once
+    updated, its D+ is the one announced and nothing is signalled, nor after a setting that changes no workout."""
+    terrain = trail["terrain"]
+    assert terrain["same"] == terrain["applied"] == terrain["no_effect"] == [False, []]
+    signalled, [effect] = terrain["changed"]
+    assert signalled and effect["name"] == "Trail test" and effect["sessions_changed"] > 0
+    assert effect["after_m"] == terrain["placed_m"]

@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 
+from urllib.parse import parse_qsl
 import pytest
 import requests
 from sqlalchemy import create_engine
@@ -208,6 +209,8 @@ def test_place_search(monkeypatch):
     sent = {}
 
     class Answer:
+        status_code = 200
+
         def raise_for_status(self):
             return None
 
@@ -228,7 +231,7 @@ def test_place_with_a_very_long_name(monkeypatch):
     """A name longer than the tracks accept is cut: the place can be added to a track and the track drawn."""
     answer = {"features": [{"properties": {"name": "Sentier " * 20}, "geometry": {"coordinates": [6.9, 45.8]}}]}
     monkeypatch.setattr(places._session, "get",
-                        lambda *_, **__: type("Answer", (), {"raise_for_status": lambda self: None, "json": lambda self: answer})())
+                        lambda *_, **__: type("Answer", (), {"status_code": 200, "raise_for_status": lambda self: None, "json": lambda self: answer})())
     found = places.search("sentier")[0]
     assert found["name"].startswith("Sentier Sentier") and routes_tracks.Point(lat=45.8, lng=6.9, name=found["name"])
 
@@ -314,3 +317,63 @@ def test_speed_of_the_rides(db):
     db.commit()
     assert ride_speed.ride_speed_kmh(db, "road", today) == 30.0  # 60, 40 and 64 flat km in 2 h
     assert ride_speed.ride_speed_kmh(db, "mtb", today) == pytest.approx(18.0)
+
+
+# --- services busy, far points ------------------------------------------------------------------------------
+
+class _Reply:
+    def __init__(self, status_code, text="", body=None):
+        self.status_code, self.text, self._body = status_code, text, body
+
+    def json(self):
+        return self._body
+
+
+def _brouter_way(params):
+    ends = [[float(v) for v in p.split(",")] for p in dict(parse_qsl(params))["lonlats"].split("|")]
+    return _Reply(200, body={"features": [{"geometry": {"coordinates": [[*e, 100.0] for e in ends]}, "properties": {"messages": [
+        ["Distance", "WayTags"], ["1000", "highway=path sac_scale=hiking"]]}}]})
+
+
+@pytest.fixture
+def fresh(monkeypatch):
+    routing._cache.clear()
+    monkeypatch.setattr(routing, "RETRY_S", 0.001)
+    yield
+    routing._cache.clear()
+
+
+def test_busy_service_gives_a_rough_way_asked_again_later(fresh, monkeypatch):
+    """BRouter stops the search twice: Valhalla's way, marked rough and not kept; once BRouter answers, its way is."""
+    asked, busy = [], [True]
+
+    def get(url, params, timeout):
+        asked.append(1)
+        return _Reply(400, "operation killed by thread-priority-watchdog after 1 seconds") if busy[0] else _brouter_way(params)
+
+    monkeypatch.setattr(routing._session, "get", get)
+    monkeypatch.setattr(routing, "_valhalla", lambda *_: {"track": [[45.0, 6.0, None], [45.01, 6.0, None]], "ways": None})
+    ends = (45.0, 6.0), (45.01, 6.0)
+    assert routing.leg_between("hike", *ends)["rough"] and len(asked) == 2
+    busy[0] = False
+    right = routing.leg_between("hike", *ends)
+    assert not right["rough"] and right["ways"]["path"] == 1000 and len(asked) == 3
+    assert routing.leg_between("hike", *ends) == right and len(asked) == 3  # kept
+
+
+def test_far_points_are_joined_in_pieces(fresh, monkeypatch):
+    """220 km: pieces of about 30 km that follow each other from one end to the other, their metres added up; beyond the
+    limit, a reason instead of a request."""
+    road = [[45.0 + i / 100, 6.0, None] for i in range(201)]
+    monkeypatch.setattr(routing, "_valhalla_legs", lambda *_: [{"track": road, "shape": ""}])
+    monkeypatch.setattr(routing._session, "get", lambda url, params, timeout: _brouter_way(params))
+    leg = routing.leg_between("mtb", (45.0, 6.0), (47.0, 6.0))
+    ends = [p[0] for p in leg["track"]]
+    assert ends == sorted(ends) and (ends[0], ends[-1]) == (45.0, 47.0)
+    lengths = [_haversine_m((a, 6.0), (b, 6.0)) for a, b in zip(ends[::2], ends[1::2])]
+    assert ends[1:-1:2] == ends[2::2] and all(15_000 <= m <= 46_000 for m in lengths)
+    assert leg["ways"]["path"] == 1000 * len(lengths) and not leg["rough"]
+    monkeypatch.setattr(routing, "_valhalla_legs", lambda *_: [{"track": road[:38], "shape": ""}])  # 41 km: two pieces
+    assert len(routing.leg_between("mtb", (45.0, 6.0), (45.37, 6.0))["track"]) == 4
+    with pytest.raises(routing.RouteError, match="400 km"):
+        routing.leg_between("mtb", (45.0, 6.0), (49.0, 6.0))

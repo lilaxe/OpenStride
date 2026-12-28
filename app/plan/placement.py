@@ -161,11 +161,11 @@ def refresh_circuits(weeks: list[dict], today: str, threshold: float, completed:
             s.update(view, **added)
 
 
-def _strength_picks(count: int, chosen: list[int], hard: set[int], long_days: set[int]) -> list[int]:
+def _strength_picks(count: int, chosen: list[int], hard: set[int], long_days: set[int], machine: set[int]) -> list[int]:
     """Days of the strength workouts: the days `chosen` first, then away from the long run and the hard workouts, never two
-    days in a row."""
+    days in a row, days with a stair `machine` first."""
     candidates = [d for d in range(7) if d not in long_days and (d + 1) % 7 not in long_days]
-    candidates.sort(key=lambda d: (d in hard, (d + 1) % 7 in hard, d))
+    candidates.sort(key=lambda d: (d in hard, d not in machine, (d + 1) % 7 in hard, d))
     picked = chosen[:count]
     for d in candidates:
         if len(picked) < count and d not in picked and all(abs(d - p) > 1 for p in picked):
@@ -174,8 +174,9 @@ def _strength_picks(count: int, chosen: list[int], hard: set[int], long_days: se
 
 
 def add_strength(days: dict[int, list[dict]], slots: dict[int, str], phase: str, count: int, trail: bool = False,
-                 chosen: list[int] | None = None) -> None:
-    """Add up to `count` strength workouts of the phase, on the days `chosen` first (see header)."""
+                 chosen: list[int] | None = None, machine: set[int] | None = None) -> None:
+    """Add up to `count` strength workouts of the phase, on the days `chosen` first (see header). `machine`: weekdays with a
+    stair machine, where climbs can take the place of the leg workout of a trail week (app.plan.urban)."""
     sessions = (TRAIL_PHASE_STRENGTH if trail else PHASE_STRENGTH).get(phase, [])
     if not sessions:
         return
@@ -186,9 +187,10 @@ def add_strength(days: dict[int, list[dict]], slots: dict[int, str], phase: str,
         second = {d for d, items in days.items() if any(s["kind"] == "L" for s in items)}
         long_days |= second
         hard |= second
-    picked = _strength_picks(len(sessions), list(chosen or []), hard, long_days)
+    machine = machine if machine and trail and phase in CIRCUIT_PHASES else set()
+    picked = _strength_picks(len(sessions), list(chosen or []), hard, long_days, machine)
     if (trail or chosen) and hard:  # leg workout on the day furthest from the next hard run
-        picked.sort(key=lambda d: -min(k for k in range(1, 8) if (d + k) % 7 in hard))
+        picked.sort(key=lambda d: (d not in machine, -min(k for k in range(1, 8) if (d + k) % 7 in hard)))
     for d, sid in zip(picked, sessions, strict=False):  # fewer possible days than workouts
         days[d].append(trail_strength_view(sid) if trail else strength_view(sid))
 

@@ -4,7 +4,8 @@
 // Windows / WebView). Delegation on the document: also works for elements recreated at
 // each render, and for a `title` changed during hover (sync counter...).
 // Rich bubble: an element with the class `tip-rich` and a `tipBuild()` property (function returning
-// a node: rows, sections) gets that content instead of a plain text (tipSetRich).
+// a node: rows, sections) gets that content instead of a plain text (tipSetRich). Inside a `tip-under` block (chart), the
+// bubble stays under the block (above it without room), so that the marks next to the element remain visible to compare.
 
 const TIP_OFFSET = 14;
 
@@ -26,9 +27,10 @@ function tipMove(e) {
   const { innerWidth: w, innerHeight: h } = window;
   const r = box.getBoundingClientRect();
   let x = e.clientX + TIP_OFFSET;
-  let y = e.clientY + TIP_OFFSET;
+  const under = tipTarget?.closest(".tip-under")?.getBoundingClientRect();
+  let y = under ? under.bottom + 6 : e.clientY + TIP_OFFSET;
   if (x + r.width > w - 8) x = Math.max(8, e.clientX - r.width - TIP_OFFSET);
-  if (y + r.height > h - 8) y = Math.max(8, e.clientY - r.height - TIP_OFFSET);
+  if (y + r.height > h - 8) y = Math.max(8, under ? under.top - r.height - 6 : e.clientY - r.height - TIP_OFFSET);
   box.style.left = `${x}px`;
   box.style.top = `${y}px`;
 }

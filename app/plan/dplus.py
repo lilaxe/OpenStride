@@ -36,6 +36,14 @@ def _logged_equiv(entry: dict, day: list[dict], week: list[dict]) -> float:
     return full * (100 if entry.get("done_pct") is None else entry["done_pct"]) / 100
 
 
+def _logged_climb(entry: dict, day: list[dict], week: list[dict]) -> float:
+    """D+ climbed on the stairs that stand in for the strength, ticked by hand (an activity brings its own D+)."""
+    planned = next((s for s in [*day, *week] if s["id"] == entry.get("session_id") and s.get("climb")), None)
+    if not planned or entry.get("activity_id") is not None:
+        return 0
+    return planned["gain_m"] * (100 if entry.get("done_pct") is None else entry["done_pct"]) / 100
+
+
 def _day_entries(day: dict):
     """Manual and named logs have first claim on a workout. Never infer a second completion from a tag."""
     planned = _strength(day["sessions"])
@@ -72,5 +80,6 @@ def week_parts(week: dict, climbed_m: float | None, today: str) -> dict | None:
     planned = (_parts(asked, v["placed_m"], sum(session_equiv(s) for s in sessions)) if v.get("placed_m") is not None else None)
     logged = [pair for d in week["days"] for pair in _day_entries(d)]
     strength = sum(_logged_equiv(e, day, sessions) for e, day in logged)
+    climbed_m = (climbed_m or 0) + sum(_logged_climb(e, day, sessions) for e, day in logged)
     started = climbed_m or logged or week["days"][-1]["date"] < today
-    return {"asked_m": round(asked), "planned": planned, "done": _parts(asked, climbed_m or 0, strength) if started else None}
+    return {"asked_m": round(asked), "planned": planned, "done": _parts(asked, climbed_m, strength) if started else None}

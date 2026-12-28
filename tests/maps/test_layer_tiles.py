@@ -89,3 +89,18 @@ def test_unknown_layer_or_out_of_bounds(server, layer, z, x, y):
 def test_no_server_answers(server):
     """No server answers: no tile."""
     assert tiles.get_layer_tile("pistes", 10, 1, 1) is None
+
+
+def test_cache_is_measured_and_cleared(server):
+    """Size of the tiles kept, then none after clearing; the next view downloads the tile again. A disk that refuses the file
+    still gives the tile to the map."""
+    calls, answers = server
+    answers["terrarium"] = [_Resp()]
+    assert tiles.cache_bytes() == 0
+    tiles.get_layer_tile("dem", 5, 16, 11)
+    assert tiles.cache_bytes() == 5000 and len(calls) == 1
+    tiles.clear_cache()
+    assert tiles.cache_bytes() == 0 and tiles.get_layer_tile("dem", 5, 16, 11)[2] and len(calls) == 2
+    tiles.clear_cache()
+    tiles.TILE_CACHE_DIR.write_bytes(b"")  # a file in place of the folder: nothing can be written
+    assert tiles.get_layer_tile("dem", 5, 16, 11)[0] == b"x" * 5000

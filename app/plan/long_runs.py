@@ -257,7 +257,8 @@ def long_run_km(goal: str, frames: list[WeekFrame], volumes: list[float | None],
             continue
         if frozen and g < len(frozen) and frozen[g] is not None:
             # volume possibly adapted downwards: the long run share stays bounded
-            desired = min(frozen[g], max(volumes[g] * tuning.get("long_max_share"), LONG_MIN_KM))
+            share = limits.max_share if limits else tuning.get("long_max_share")
+            desired = min(frozen[g], max(volumes[g] * share, LONG_MIN_KM))
         else:
             previous = next((kms[j] for j in range(g - 1, max(offset, g - 2) - 1, -1) if kms[j]), None)
             if limits:

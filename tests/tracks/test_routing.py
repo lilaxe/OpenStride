@@ -1,6 +1,7 @@
 """Way between two points of a track (app.tracks.routing): services, second tries, memory of the legs."""
 
 import threading
+from urllib.parse import parse_qsl
 
 import pytest
 import requests
@@ -12,7 +13,7 @@ A, B = (45.9240, 6.8690), (45.9600, 6.8870)
 
 class _Answer:
     def __init__(self, body=None, status=200):
-        self.status_code, self.body = status, body
+        self.status_code, self.body, self.text = status, body, ""
 
     def json(self):
         if self.body is None:
@@ -42,7 +43,7 @@ def services(monkeypatch):
             raise a
         return a
 
-    monkeypatch.setattr(routing._session, "get", lambda url, params, timeout: answer("brouter", params))
+    monkeypatch.setattr(routing._session, "get", lambda url, params, timeout: answer("brouter", dict(parse_qsl(params))))
     monkeypatch.setattr(routing._session, "post", lambda url, json, timeout: answer("valhalla", json))
     routing._cache.clear()
     yield answers, asked
@@ -212,3 +213,78 @@ def test_mountain_bike_ways_and_ferry(services):
     assert asked[0][1]["profile"] == "mtb"
     answers["brouter"], answers["valhalla"] = [_brouter((900, "route=ferry"))], [VALHALLA]
     assert routing.leg_between("gravel", A, B)["ways"] is None and asked[-1][1]["costing_options"]["bicycle"]["use_ferry"] == 0
+
+
+def _road_services(monkeypatch, closed=()):
+    """Roads without end: every way asked is a straight one with a place every 10 km. No road from or to the latitudes of `closed`."""
+    asked = []
+
+    def legs(start, end, costing, options, others=0):
+        asked.append((start, end))
+        if any(abs(p[0] - lat) < 0.01 for p in (start, end) for lat in closed):
+            return []
+        n = max(1, round(abs(end[0] - start[0]) * 111 / 10))
+        return [{"track": [[start[0] + (end[0] - start[0]) * i / n, start[1], 0] for i in range(n + 1)], "shape": ""}]
+
+    monkeypatch.setattr(routing, "_valhalla_legs", legs)
+    monkeypatch.setattr(routing, "_on_roads", lambda leg: {"track": leg["track"], "ways": {"road": 1, "main": 0, "mtb": 0}})
+    routing._cache.clear()
+    return asked
+
+
+def test_far_points_by_road_bike_are_joined_in_pieces(monkeypatch):
+    """330 km, more than the service allows by bike: pieces of 60 km that follow each other, in order and without a hole; a stop where no
+    road starts is left out; beyond 1,000 km, refused with the reason."""
+    asked = _road_services(monkeypatch)
+    leg = routing.leg_between("road", (45.0, 3.0), (48.0, 3.0))
+    lats = [p[0] for p in leg["track"]]
+    assert lats == sorted(lats) and (lats[0], lats[-1]) == (45.0, 48.0) and max(b - a for a, b in zip(lats, lats[1:])) < 0.12
+    stops = sorted({p[0] for pair in asked for p in pair})
+    assert len(stops) == 7 and leg["ways"]["road"] == 6
+    _road_services(monkeypatch, closed=[stops[2]])
+    assert routing.leg_between("road", (45.0, 3.0), (48.0, 3.0))["ways"]["road"] == 5
+    with pytest.raises(routing.RouteError, match="more than 1000 km apart"):
+        routing.leg_between("road", (40.0, 3.0), (50.0, 3.0))
+    routing._cache.clear()
+
+
+def test_road_bike_leg_ends_on_the_road(services):
+    """A point in a pedestrian centre: the few hundred metres that are not a road are left out at that end, never in the middle."""
+    answers, _ = services
+    def edge(km, use, at):
+        return {"length": km, "use": use, "surface": "paved", "road_class": "service_other", "begin_shape_index": at, "end_shape_index": at + 1}
+    answers["valhalla"] = [_proposal(), _Answer({"edges": [edge(1.2, "road", 0), edge(0.3, "footway", 1)]})]
+    leg = routing.leg_between("road", A, B)
+    assert len(leg["track"]) == 2 and leg["ways"]["road"] == 1200
+
+
+def test_pieces_by_road_bike_that_do_not_meet_are_joined(monkeypatch):
+    """A stop on no road: both pieces end 300 m short of it. They become one, instead of a straight section across."""
+    asked = _road_services(monkeypatch)
+    stop = (45.54, 3.0)
+    way = routing.leg_between
+
+    def leg(activity, start, end, whole=False):
+        found = way(activity, start, end, whole)
+        if whole and stop in (start, end):
+            found = {**found, "track": found["track"][1:] if start == stop else found["track"][:-1]}
+        return found
+    monkeypatch.setattr(routing, "leg_between", leg)
+    stops = [(45.0, 3.0), stop, (46.0, 3.0), (46.5, 3.0)]
+    pieces = routing._pieces("road", stops)
+    assert len(pieces) == 2 and (stops[0], stops[2]) in asked
+    routing._cache.clear()
+
+
+def test_leg_in_one_piece_never_waits_for_itself(monkeypatch):
+    """The road given as a guide has its two ends only: the piece is the leg itself, asked for whole."""
+    guide = {"track": [[45.0, 3.0, None], [45.4, 3.0, None]], "shape": ""}
+    monkeypatch.setattr(routing, "_valhalla_legs", lambda *_: [guide])
+    monkeypatch.setattr(routing, "_ask_whole", lambda activity, start, end: {"track": [[*start, None], [*end, None]], "ways": None})
+    routing._cache.clear()
+    done = []
+    asked = threading.Thread(target=lambda: done.append(routing.leg_between("hike", (45.0, 3.0), (45.4, 3.0))), daemon=True)
+    asked.start()
+    asked.join(5)
+    assert done
+    routing._cache.clear()

@@ -567,11 +567,14 @@ class _PlanBuild(SessionPlacement, WeekOverlays):
         self._set_target(w, carry)
         self._place_sessions(w, self._add_third_quality(w))
         self._add_second_day(w)
+        # low volume (short road races): a 25 min easy run rather than none. Without it the week falls short, the ramp starts
+        # again from there (ramp_limit) and the plan can stay stuck far below its planned volume
+        low_volume = self.road and w.f.taper_step is None and not w.stub and w.target < self.road.low_volume_km
         remaining, min_easy = fill_easy_runs(
             w.days, w.slots, w.specials, w.f, stub=w.stub, monday=w.monday, target=w.target, planned_km=w.planned_km,
             easy_share=self.wk["profile"]["easy_share"], prev_sunday=carry.prev_sunday, q_vdot=w.q_vdot, goal=self.goal, vdot=self.vdot,
             bike_easy=self.bike_easy, race=self.race, race_date=w.f.race_date, view_of=self.view_of, load_km=self.load_km,
-            floor_km=self.easy_floor(w.target), easy_max_km=self.wk["profile"]["easy_max_km"], keep_runs=bool(self.cycle),
+            floor_km=self.easy_floor(w.target), easy_max_km=self.wk["profile"]["easy_max_km"], keep_runs=bool(self.cycle or low_volume),
             short_days=tuple(d for d, k in w.slots.items() if k == "E" and "long" in w.specials.values()
                              and self.wk["profile"]["template"].get(d) in ("L", "T")))
         self._reach_target(w, remaining)
@@ -696,8 +699,9 @@ class _PlanBuild(SessionPlacement, WeekOverlays):
 
     def _add_climbing(self, plan: dict, weeks: list[dict]) -> tuple | None:
         """Weeks lacking D+: climbing circuits and climbing sessions added, coverage per week and block (app.plan.urban)."""
-        added = urban.compose(weeks, self.terrain_profile, self.race_date, self.vdot, self.today,
-                              self.recent_gain_per_km, self.max_week_km)
+        no_stairs = self.interruption and "stairs" not in self.interruption["allowed"]
+        added = urban.compose(weeks, self.terrain_profile, self.race_date, self.vdot, self.today, self.recent_gain_per_km,
+                              self.max_week_km, ir.span(self.interruption, self.today) if no_stairs else None)
         if added:
             plan["vertical_coverage"], plan["urban"] = added
         return added

@@ -79,6 +79,8 @@ EXPECTED_STATUS = {
     "activities_wildcard": 200,
     "activity_detail": 200,
     "activity_detail_missing": 404,
+    "activity_playback": 200,
+    "activity_playback_missing": 200,
     "feedback_set": 200,
     "feedback_vertical": 200,
     "feedback_clear": 200,
@@ -100,6 +102,16 @@ EXPECTED_STATUS = {
     "activity_restore": 200,
     "activity_restore_missing": 404,
     "version": 200,
+    "storage": 200,
+    "storage_clear_maps": 200,
+    "offline": 200,
+    "offline_roads": 200,
+    "offline_catalogue_cut": 200,
+    "offline_download_cut": 409,
+    "offline_download_bad_zone": 422,
+    "offline_delete_roads": 200,
+    "offline_delete_images": 200,
+    "offline_delete_unknown_map": 404,
     "backup_not_from_the_app": 403,
     "backup_wrong_file": 400,
     "strava_connect_unconfigured": 400,
@@ -181,6 +193,8 @@ EXPECTED_STATUS = {
     "saved_refresh": 200,
     "saved_update_preview": 200,
     "saved_update": 200,
+    "saved_update_keep": 200,
+    "saved_update_keep_bad": 422,
     "saved_update_conflict": 409,
     "saved_versions": 200,
     "saved_version_view": 200,
@@ -238,7 +252,10 @@ EXPECTED_STATUS = {
     "terrain_put_invalid": 422,
     "terrain_put": 200,
     "terrain_get_after": 200,
+    "terrain_reach": 200,
+    "terrain_plans": 200,
     "terrain_reset": 200,
+    "terrain_reach_default": 200,
     "tracks_empty": 200,
     "tracks_draw": 200,
     "tracks_draw_missing_leg": 422,
@@ -507,17 +524,32 @@ def _taper(payload):
 
 
 def test_terrain_profile_is_stored_and_reset(calls):
-    """Terrain profile (V2-4.1): nature terrain every day by default; a Paris profile is stored (means per weekday,
-    stairs, treadmill, weekend D+ ordered, road hills off, a trip) and read back; an invalid one is refused; reset
-    gives the defaults again."""
+    """Terrain: not described at first, with the starting points offered; a profile sent in the earlier shape is stored (places
+    per weekday, sizes, limit, a trip) and read back; an invalid one is refused; reset forgets it."""
     first = body(calls, "terrain_get")
     assert first["is_default"] and all(m == ["nature"] for m in first["profile"]["days"].values())
-    assert first["profile"]["road_hills"] is True and {m["key"] for m in first["means"]} >= {"stairs", "treadmill"}
+    assert [s["key"] for s in first["scenarios"]] == ["mountain", "hills", "city"] and {m["key"] for m in first["means"]} >= {"stairs", "treadmill"}
     stored = body(calls, "terrain_get_after")["profile"]
-    assert stored["days"]["0"] == ["flat", "stairs", "treadmill"] and stored["days"]["6"] == ["nature"]
-    assert stored["stairs_height_m"] == 36 and stored["weekend_gain_m"] == [400, 700] and stored["road_hills"] is False
+    assert stored["days"]["0"] == ["stairs", "treadmill"] and stored["days"]["6"] == ["nature"]
+    assert stored["stairs_height_m"] == 36 and stored["outing_m"]["nature"] == 700 and stored["climb_m"]["nature"] == 50
     assert stored["trips"][0]["days"] == 2 and stored["trips"][0]["gain_m"] == 2500
     assert body(calls, "terrain_reset")["is_default"]
+
+
+def test_d_plus_within_reach_of_the_terrain(calls):
+    """The next trail race is planned with the terrain as it is, outdoors only and with the place it lacks, all against the same
+    D+ asked; the sessions of a bar add up to its figure; nothing without a terrain."""
+    reach = body(calls, "terrain_reach")
+    assert reach["race"]["id"] in [r["id"] for r in reach["races"]]
+    assert reach["available"] and reach["race"]["planned"] and reach["runs"] >= 3
+    cases = {c["case"]: c for c in reach["cases"]}
+    assert list(cases) == ["mine", "terrain", "stair_machine"]  # both machines: only when neither is ticked
+    assert reach["phase"] == "specific" and reach["target_m"] > 0
+    for name, c in cases.items():
+        assert 0 < c["placed_m"] == sum(p["gain_m"] for p in c["parts"]) and c["share"] == pytest.approx(c["placed_m"] / reach["target_m"], abs=0.001)
+        assert {place for p in c["parts"] for place in p["places"]} <= {"nature", "trip"} | (set() if name == "terrain" else {"stairs", "treadmill", name})
+    assert len(reach["week"]) == 7 and any(s["gain_m"] for day in reach["week"] for s in day)
+    assert body(calls, "terrain_reach_default") == {"available": False, "reason": "terrain"}
 
 
 def test_interruption_round_trip(calls):

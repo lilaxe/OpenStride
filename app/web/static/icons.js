@@ -66,6 +66,7 @@ const ICON_PATHS = {
   chevron: '<path d="M6 9.5l6 6 6-6"/>',
   play: '<path d="M7.5 5l11 7-11 7z"/>',
   pause: '<path d="M9 5.5v13M15 5.5v13"/>',
+  follow: '<circle cx="12" cy="12" r="6"/><path d="M12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5M12 12h.01"/>',
   span: '<path d="M3 12h18M7.5 7.5L3 12l4.5 4.5M16.5 7.5L21 12l-4.5 4.5"/>',
   first: '<path d="M12 6l-6 6 6 6M18.5 6l-6 6 6 6"/>',
   last: '<path d="M12 6l6 6-6 6M5.5 6l6 6-6 6"/>',

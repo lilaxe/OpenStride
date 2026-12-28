@@ -603,6 +603,7 @@ async function loadPlan() {
       }
       return planFetchCurrent();
     });
+    planShowAskedPreview(); // plan_edit.js
   } catch (e) {
     planStatusMessage(`Plan loading failed: ${e.message}`);
   }
@@ -1303,6 +1304,9 @@ function planWeekTags(w, plan, current) {
   const ownAdjust = (plan.week_adjust || {})[w.monday];
   if (ownAdjust !== undefined) {
     tags.append(planWeekTag(`intensity ${ownAdjust > 0 ? "+" : ""}${ownAdjust}`, "Intensity specific to this week (Edit mode), instead of the plan's.", "wk-tag-muted"));
+  }
+  if (w.kept_as_is && !w.days.every((d) => d.past)) {
+    tags.append(planWeekTag("left as planned", "Updates do not change this week. Tick it in Update, Preview to apply them again.", "wk-tag-muted"));
   }
   if (w.cross_training) tags.append(planCrossTag(w.cross_training));
   if (w.return_ramp) tags.append(planWeekTag(`return ${Math.round(w.return_ramp * 100)} %`, "", "wk-tag-muted"));

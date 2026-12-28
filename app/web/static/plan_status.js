@@ -30,6 +30,7 @@ function planUpdateAdvice(saved, calibration = null) {
   // B / C races added or removed in Calendar: the next update places them (app/plan/saved_changes.py season_change)
   if (saved.season_change) return { worth: true, calendar: true, reason: `Calendar changed (${saved.season_change.summary.replace(/^season: /, "")}): update to place them` };
   if (saved.trip_change) return { worth: true, calendar: true, reason: `${saved.trip_change.summary}: update to place them` };
+  if (saved.terrain_change) return { worth: true, calendar: true, reason: `${saved.terrain_change.summary}: update to apply it` };
   if (saved.interruption_change) return { worth: true, calendar: true, reason: `${saved.interruption_change.summary}: update to apply it` };
   const n = saved.pending ? saved.pending.new_activities : 0;
   const computed = saved.version ? saved.version.computed_at : saved.updated_at;
@@ -131,7 +132,7 @@ function planRenderStatus(data) {
   box.append(...[planFollowBanner(saved), planLowReadinessSwap(data), planRealignBanner(data)].filter(Boolean));
 }
 
-// Race, trip or interruption changed since the plan was computed: the weeks shown do not have it yet.
+// Race, trip, terrain or interruption changed since the plan was computed: the weeks shown do not have it yet.
 function planOutdatedBanner(reason, update = true) {
   const box = el("div", "plan-swap plan-realign plan-outdated");
   box.appendChild(el("span", null, `${reason[0].toUpperCase()}${reason.slice(1)}.`));

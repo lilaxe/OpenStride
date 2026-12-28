@@ -7,12 +7,12 @@ const PLAN_DPLUS_OK = 0.8;
 
 function planDplusShort(plan) {
   const g = plan.urban && plan.urban.gauges;
-  return Boolean(g && g.climb != null && g.climb < PLAN_DPLUS_OK);
+  if (!g || g.climb == null) return false;
+  return g.target_m_week != null ? g.placed_m_week < g.target_m_week : g.climb < PLAN_DPLUS_OK; // the target of Tuning, Terrain
 }
 
 // One load: name and state, bar, what the plan does about it
-function planLoad(name, share, value, note) {
-  const ok = share >= PLAN_DPLUS_OK;
+function planLoad(name, share, value, note, ok = share >= PLAN_DPLUS_OK) {
   const item = el("div", `plan-load${ok ? "" : " is-short"}`);
   const top = el("div", "plan-load-top");
   top.append(el("span", null, name), el("strong", null, value));
@@ -58,18 +58,19 @@ function planDplusFold(detail) {
 
 const planCount = (k, what) => `${k} ${what}${k === 1 ? "" : "s"}`;
 
-const planDplusBubble = () => helpOn(planInfoBubble("Share of what the race asks, build and specific weeks; 80 % is enough. "
+const planDplusBubble = () => helpOn(planInfoBubble("Share of what the race asks in the specific phase; 80 % is enough. "
   + "It reads the runs alone: strength has its own part."), "help-strength-dplus");
 
 // Climbing, leg strength and descents against what the race asks
-function planDplusLoads(g, short, { circuits, climbs }) {
+function planDplusLoads(g, short, { circuits, climbs, strength_climbs: machine = 0 }) {
   const equiv = g.equiv_m_week || 0;
+  const added = [climbs > machine && `${planCount(climbs - machine, "easy run")} turned into climbing`, machine && `${planCount(machine, "strength workout")} moved to the stair machine`].filter(Boolean);
   const pct = (x) => `${Math.round(x * 100)} %`;
   const row = el("div", "plan-loads");
   row.appendChild(planLoad("Climbing", g.climb, pct(g.climb),
-    climbs ? `${planCount(climbs, "easy run")} turned into climbing (stairs, treadmill)` : short ? "No easy run on a day with stairs or a treadmill" : "Covered by your runs"));
+    added.length ? added.join(", ") : short ? "No stairs or treadmill on the days that could climb" : "Covered by your runs", !short));
   row.appendChild(planLoad("Strength", g.strength.weeks / g.strength.of, `${g.strength.weeks} / ${g.strength.of} weeks`,
-    circuits ? `${planCount(circuits, "climbing circuit")}${equiv ? `, energy ≈ ${fmtElevation(equiv)} of climbing per week` : ""}` : "Trail strength once a week"));
+    circuits ? `${planCount(circuits, "climbing circuit")}${equiv ? `, energy ≈ ${fmtElevation(equiv)} of climbing per week` : ""}` : machine ? "Once a week, on the stair machine when D+ lacks" : "Trail strength once a week"));
   if (g.descent != null) {
     row.appendChild(planLoad("Descents", g.descent, pct(g.descent),
       g.descent < PLAN_DPLUS_OK ? "Only real descents count here" : "Covered by your runs"));
@@ -107,7 +108,7 @@ function planDplusTodo(plan, estimated) {
   terrain.type = "button";
   terrain.addEventListener("click", () => openTab("tuning", "terrain-card"));
   step(estimated ? "Describe your terrain" : "More days with stairs or a treadmill",
-    estimated ? "Stairs, treadmill, hills by weekday: the plan then turns easy runs into climbing sessions."
+    estimated ? "Stairs, treadmill, hills by weekday: the plan then puts climbs there."
       : "Tick them by weekday: 30 min of climbing is 200 to 360 m of D+.", terrain);
   const next = plan.weeks.flatMap((w) => w.days.flatMap((d) => d.sessions.map((s) => [s, d.date, w.vertical])))
     .find(([s, d]) => s.id === "climbing-circuit" && d >= planLastData.today);
@@ -131,7 +132,7 @@ function planRenderCoverage(plan) {
   const title = el("h4", null, "Enough D+ for this race");
   title.appendChild(planDplusBubble());
   box.appendChild(title);
-  if (g.asked_m_week != null) box.appendChild(el("p", "plan-dplus-lead", `${fmtElevation(g.placed_m_week)} a week for ${fmtElevation(g.asked_m_week)} asked.`));
+  if (g.asked_m_week != null) box.appendChild(el("p", "plan-dplus-lead", `In an average ${g.phase || "specific"} week: ${fmtElevation(g.placed_m_week)} for ${fmtElevation(g.asked_m_week)} asked.`));
   box.appendChild(planDplusLoads(g, false, plan.urban));
 }
 
@@ -143,7 +144,7 @@ function planDplusRow(plan) {
   const detail = el("div", "plan-dplus is-short");
   const row = adviceRow({
     title: known ? `${fmtElevation(Math.max(g.asked_m_week - g.placed_m_week - equiv, 0))} of D+ missing a week` : "D+ missing",
-    text: known ? `The race asks for ${fmtElevation(g.asked_m_week)}, ${estimated ? "your recent runs climb" : "your terrain allows"} ${
+    text: known ? `In an average ${g.phase || "specific"} week, the race asks for ${fmtElevation(g.asked_m_week)}, ${estimated ? "your recent runs climb" : "your terrain allows"} ${
       fmtElevation(g.placed_m_week)}, strength is worth ≈ ${fmtElevation(equiv)}.` : "",
     action: planDplusFold(detail),
   });

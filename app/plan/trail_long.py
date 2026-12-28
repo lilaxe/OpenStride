@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from app.fitness.vdot import fmt_pace_s
 from app.plan import tuning
 from app.plan.trail_goals import TRAIL_GOALS, easy_kmh
+from app.workouts.intensities import estimation_pace_s, pace_overrides
 from app.workouts.library import LIBRARY_BY_ID, b
 from app.workouts.render import render_workout
 
@@ -123,7 +124,7 @@ def back_to_back_weeks(goal: str, frames: list, efforts: list, vdot: float) -> d
 def render(km: float, gain_m: int, vdot: float, second_day: bool = False) -> dict:
     """Long run of `km` with `gain_m` of D+ and as much D- (a loop or an out-and-back): easy, steep climbs hiked; its
     time is the one of its km-effort at the easy speed (`trail_hours`)."""
-    seconds = round((km + gain_m / 100) / easy_kmh(vdot) * 3600)
+    seconds = round((km + gain_m / 100) / easy_kmh(vdot) * 3600 * _easy_pace_ratio(vdot))
     label = "Back-to-back, day 2" if second_day else "Trail long run"
     w = {
         **LIBRARY_BY_ID["long-trail"],
@@ -140,6 +141,13 @@ def render(km: float, gain_m: int, vdot: float, second_day: bool = False) -> dic
     out.update(total_km=km, total_s=seconds, total_text=f"≈ {_fmt_h(seconds)} · {km:g} km",
                trail_hours=round(seconds / 3600, 2), gain_m=gain_m, descent_m=gain_m)
     return out
+
+
+def _easy_pace_ratio(vdot: float) -> float:
+    """Easy pace set in the Tuning tab / the usual one (1: not changed)."""
+    tuned = estimation_pace_s(vdot, "easy")
+    with tuning.using(None), pace_overrides(None):
+        return tuned / estimation_pace_s(vdot, "easy")
 
 
 def _on_terrain(blocks: list[dict], seconds: float) -> None:

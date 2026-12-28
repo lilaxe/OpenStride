@@ -36,9 +36,10 @@ class Point(BaseModel):
 
 class Leg(BaseModel):
     by: Literal["path", "line", "file"]
-    track: Annotated[list[Place], Field(min_length=2, max_length=30_000)] | None = None  # None: to draw
+    track: Annotated[list[Place], Field(min_length=2, max_length=60_000)] | None = None  # None: to draw; 400 km of paths
     ways: dict[str, int] | None = None
     error: str | None = None
+    rough: bool = False  # drawn while the usual service was busy
 
 
 class Track(BaseModel):

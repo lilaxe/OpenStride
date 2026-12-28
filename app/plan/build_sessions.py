@@ -49,13 +49,13 @@ class SessionPlacement:
             best = self.trail_best or self.longest_recent_run_km
             if best:
                 effort = min(effort, max(best * tuning.get("trail_max_step"), tl.MIN_HOURS * easy_kmh(self.vdot)))
-            return self._render_outing(effort, self._long_gain(effort, d))
+            return self._render_outing(effort, self._long_gain(d))
         return lr.render_long_run(self.goal, run, self.vdot, q_vdot, self.picker.race_pace)
 
     def _render_outing(self, effort: float, gain_m: float, second_day: bool = False) -> dict:
         return tl.render(*tl.outing(effort, gain_m, self.course), self.vdot, second_day)
 
-    def _long_gain(self, effort: float, d: int, second_day: bool = False) -> int:
+    def _long_gain(self, d: int, second_day: bool = False) -> int:
         """D+ asked of the long run (or second day) of weekday `d` in the week being built: the target of the week,
         within what the means of that day give."""
         g = self.g_now[0]
@@ -63,8 +63,7 @@ class SessionPlacement:
         if not v:
             return 0
         target = int(round(v.long_gain_m * pt.B2B_GAIN_SHARE, -1)) if second_day else v.long_gain_m
-        outing = {"total_s": effort / easy_kmh(self.vdot) * 3600, "b2b": second_day}
-        return pt.capped_long_gain(outing, target, self.terrain_profile, d)
+        return pt.capped_long_gain(target, self.terrain_profile, d)
 
     def special_session(self, name: str, j: int, q_vdot: float, vol_factor: float = 1.0) -> tuple[str, dict] | None:
         """Dated workout of the last days before the race (taper calendar); its `selection` says so.
@@ -255,7 +254,7 @@ class SessionPlacement:
         for d, kind in sorted(w.slots.items()):
             self._prefer_stored(w.date_of(d), w.q_vdot, w.stub)
             # workouts drawn for this day: those its means allow (terrain profile, V2-4.2)
-            self.picker.day_means = self.alternatives.day_means = pt.day_means(self.terrain_profile, w.date_of(d), road=not self.trail)
+            self.picker.day_means = self.alternatives.day_means = pt.day_means(self.terrain_profile, w.date_of(d))
             view = self._slot_view(w, d, kind)
             if view is None:
                 continue
@@ -338,6 +337,8 @@ class SessionPlacement:
         elif w.vol_factor < 1:
             run = lr.shorten(run, w.vol_factor)
         view = self.long_view(run, w.q_vdot, d, w.days)
+        if self.trail:
+            view["description"] += pt.long_climb_text(view, self.terrain_profile, d)
         self.with_alternatives(view, w.f, w.q_vdot)
         return view
 
@@ -350,7 +351,7 @@ class SessionPlacement:
         view = self.view_of(picked[0], picked[1], w.q_vdot)
         self.with_alternatives(view, w.f, w.q_vdot)
         if self.trail:
-            pt.add_vertical(view, pt.day_means(self.terrain_profile, w.date_of(d), road=not self.trail), self.terrain_profile)
+            pt.add_vertical(view, pt.day_means(self.terrain_profile, w.date_of(d)), self.terrain_profile)
         self._put(w, d, view)
 
     def _fit_weekly_cap(self, w: WeekWork) -> None:

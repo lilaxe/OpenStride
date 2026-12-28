@@ -475,38 +475,6 @@ dialog.plan-session-dialog.psd-single {
   display: none;
 }
 
-/* reset button, at the right end of the profile line */
-.profile-reset {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-left: auto;
-  padding: 0;
-  flex: none;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-faint);
-  box-shadow: none;
-  cursor: pointer;
-}
-
-.profile-reset svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.profile-reset:hover {
-  background: color-mix(in srgb, var(--red) 14%, transparent);
-  color: var(--red);
-}
-
 /* ---------- Zone principale ---------- */
 
 .main {
@@ -698,6 +666,11 @@ button.accent-swatch[aria-checked="true"] {
   color: var(--text-muted);
 }
 
+.setting-buttons {
+  display: flex;
+  gap: 6px;
+}
+
 .setting-choice {
   display: flex;
   gap: 2px;
@@ -722,6 +695,12 @@ button.accent-swatch[aria-checked="true"] {
   border-color: rgba(var(--accent-rgb), 0.45);
   background: var(--accent-soft);
   color: var(--text);
+}
+
+.setting .is-danger:hover {
+  border-color: var(--red);
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--red);
 }
 
 .app-header-top {

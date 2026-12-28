@@ -6,11 +6,14 @@ from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import DbSession
+from app.config import DATA_DIR
 from app.db.models import Activity
 from app.fitness import cache as fitness_cache
 from app.fitness import deleted_activities
+from app.maps import tiles
 from app.season.race_links import backfill_races
 from app.system import backup, version
+from app.tracks import road_data
 
 router = APIRouter(prefix="/api")
 
@@ -19,6 +22,21 @@ router = APIRouter(prefix="/api")
 def get_version():
     """Version of the application and the one published (app.system.version)."""
     return version.status()
+
+
+@router.get("/storage")
+def get_storage():
+    """Bytes the application keeps on this computer: map tiles (app.maps.tiles), paths and roads (app.tracks.road_data), and the
+    database with its side files."""
+    database = sum(p.stat().st_size for p in DATA_DIR.glob("trainingapp.db*"))
+    return {"maps": tiles.cache_bytes(), "roads": road_data.total_bytes(), "database": database}
+
+
+@router.delete("/storage/maps")
+def clear_maps():
+    """Delete the map tiles kept on disk; they are downloaded again when a map shows them."""
+    tiles.clear_cache()
+    return get_storage()
 
 
 @router.get("/backup")

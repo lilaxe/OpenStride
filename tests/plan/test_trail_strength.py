@@ -176,9 +176,9 @@ def test_weeks_lacking_vertical_get_circuits_in_turn(plans):
     versions = [s["version"] for _, s in circuits]
     assert set(versions) == set(sv.ROTATION) and all(a != b for a, b in zip(versions, versions[1:], strict=False))
     gauges = plans["flat"]["urban"]["gauges"]
-    kept = [w for w in plans["flat"]["weeks"] if w["phase"] in ("build", "specific") and not w.get("recovery_week")]
-    circuit_m = sum(s["equiv_m"] for _, s in circuits)
-    assert gauges["equiv_m_week"] >= round(circuit_m / max(gauges["strength"]["of"], len(kept)), -1) > 0
+    kept = [w for w in plans["flat"]["weeks"] if w["phase"] == "specific" and not w.get("recovery_week") and not w.get("race_week")]
+    circuit_m = sum(s["equiv_m"] for w, s in circuits if w in kept)
+    assert gauges["phase"] == "specific" and gauges["equiv_m_week"] >= round(circuit_m / len(kept), -1) > 0
     assert not any(s["id"] == sv.CIRCUIT_ID for _, _, s in _strength(plans["default"]))
 
 
@@ -275,9 +275,34 @@ def test_step_downs_for_limited_descent(plans):
                 w["vertical"]["descent_coverage"] < 0.5 or s["version"] == "descent")
 
 
+def test_stairs_take_an_easy_run_and_the_stair_machine_the_strength(city):
+    """Stairs on weekdays: easy runs of the weeks short of D+ climb there, the leg strength stays. A stair machine added takes the leg
+    strength, without km and with its D+ counted, and leaves the runs on the stairs."""
+    def climbs(plan, kind):
+        return [s for w in plan["weeks"] for d in w["days"] for s in d["sessions"] if s["kind"] == kind and s.get("climb")]
+    days = {d: ["stairs"] if int(d) < 5 else means for d, means in city["profile"]["days"].items()}
+    stairs = _trail({**city["profile"], "days": days})
+    both = _trail({**city["profile"], "days": {d: [*means, *(["stair_machine"] if int(d) < 5 else [])] for d, means in days.items()}})
+    assert climbs(stairs, "E") and not climbs(stairs, "S") and climbs(both, "S")
+    assert {s["climb"] for s in climbs(both, "S")} == {"stair_machine"} and {s["climb"] for s in climbs(both, "E")} == {"stairs"}
+    assert all(s["gain_m"] and not s.get("total_km") for s in climbs(both, "S"))
+    assert both["urban"]["gauges"]["placed_m_week"] > stairs["urban"]["gauges"]["placed_m_week"]
+
+
+def test_easy_runs_take_the_stairs_before_the_treadmill(city):
+    """Both the same day: the easy run climbs on the stairs, which train the descent. The treadmill takes it on the days without stairs."""
+    def places(weekdays):
+        days = {d: weekdays[int(d)] if int(d) < 5 else means for d, means in city["profile"]["days"].items()}
+        weeks = _trail({**city["profile"], "days": days})["weeks"]
+        return {s["climb"] for w in weeks for d in w["days"] for s in d["sessions"] if s["kind"] == "E" and s.get("climb")}
+    assert places([["stairs", "treadmill"]] * 5) == {"stairs"}
+    assert places([["stairs"]] * 4 + [["treadmill"]]) == {"treadmill"}
+
+
 def test_circuit_uses_remaining_gap_after_climbing(city):
-    """Stairs and treadmill sessions count before choosing a circuit and its braking exercises."""
-    circuits = [(w["vertical"], s) for w, _, s in _strength(city["plan"]) if s["id"] == sv.CIRCUIT_ID]
+    """Treadmill sessions count before choosing a circuit and its braking exercises, on a terrain without stairs."""
+    days = {d: [m for m in means if m != "stairs"] for d, means in city["profile"]["days"].items()}
+    circuits = [(w["vertical"], s) for w, _, s in _strength(_trail({**city["profile"], "days": days})) if s["id"] == sv.CIRCUIT_ID]
     assert circuits
     for v, s in circuits:
         assert v["coverage"] < 0.8
@@ -370,3 +395,36 @@ def test_schedule_change_resizes_the_circuit():
     refresh_circuits(weeks, "2027-01-01", 0.8)
     s = weeks[1]["days"][1]["sessions"][0]
     assert s == circuit_view(3, 150, True) and s["equiv_m"] <= 150
+
+
+def test_leg_strength_goes_to_the_day_with_a_stair_machine():
+    """The leg strength follows the stair machine, Monday or Friday."""
+    from app.plan.placement import TRAIL_ENDURANCE_ID, add_strength
+
+    slots = {1: "Q1", 3: "Q2", 6: "L"}
+    for day in (0, 4):
+        days = {d: [{"kind": "Q"}] if d in slots else [] for d in range(7)}
+        add_strength(days, slots, "specific", 1, trail=True, machine={day})
+        assert [d for d in days if any(s.get("id") == TRAIL_ENDURANCE_ID for s in days[d])] == [day]
+
+
+def _on_stair_machine(plan, first="0000", last="9999"):
+    return [d["date"] for w in plan["weeks"] for d in w["days"] for s in d["sessions"] if s.get("climb") == "stair_machine" and first <= d["date"] <= last]
+
+
+def test_no_stair_machine_during_a_break_that_leaves_it_out(city):
+    """Injured, strength and bike allowed: the leg strength of the break stays as it is; the machine only counts before and after."""
+    profile = {**city["profile"], "days": {str(d): ["stair_machine"] if d < 5 else [] for d in range(7)}}
+    days = _on_stair_machine(_trail(profile))
+    start, end = days[2], days[4]
+    off = {"start": start, "end": end, "cause": "injury", "note": "", "allowed": ["bike", "strength"]}
+    assert _on_stair_machine(_trail(profile, interruption=off), start, end) == []
+
+
+def test_stair_machine_on_another_day_than_the_strength_takes_an_easy_run():
+    """The strength cannot move to a machine that is not there that day: an easy run of a machine day climbs instead."""
+    def week(strength_day):
+        days = [{"date": f"2024-01-0{d + 1}", "sessions": [{"id": urban.TRAIL_ENDURANCE_ID, "kind": "S"}] if d == strength_day else []} for d in range(7)]
+        return {"days": days}
+    profile = {**default_profile(), "days": {str(d): ["stair_machine"] if d == 1 else [] for d in range(7)}}
+    assert [urban._run_means(week(day), {"date": "2024-01-02"}, profile) for day in (3, 1)] == [["stair_machine"], []]

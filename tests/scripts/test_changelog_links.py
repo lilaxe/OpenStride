@@ -32,10 +32,10 @@ def test_readme_images_must_be_in_the_export(tmp_path, monkeypatch):
     publish = pytest.importorskip("scripts.publish_public", reason="publishing script, not in the public repository")
     monkeypatch.setattr(publish, "forbidden_terms", lambda public: [])
     (tmp_path / "README.md").write_text(
-        '<picture><source srcset="screen/dark.png"><img src="screen/light.png"></picture>\n![Plan](screen/plan.png)',
+        '<picture><source srcset="screen/dark.png"><img src="screen/light.png"></picture>\n![Plan](screen/plan.webp)',
         encoding="utf-8",
     )
-    names = ["dark.png", "light.png", "plan.png"]
+    names = ["dark.png", "light.png", "plan.webp"]
     assert publish.scan(tmp_path) == [f"README.md: image absent from export (screen/{name})" for name in names]
     (tmp_path / "screen").mkdir()
     for name in names:

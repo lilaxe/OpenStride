@@ -33,8 +33,8 @@ def get(db: Session) -> dict:
     return {k: data.get(k) for k in FIELDS}
 
 
-def problem(values: dict) -> str | None:
-    """Message if the values are invalid, otherwise None."""
+def problem(values: dict, known_max: int | None = None) -> str | None:
+    """Message if the values are invalid, otherwise None. `known_max`: max HR in use when none is entered."""
     hr_max, zones, pct = values.get("hr_max"), values.get("zones"), values.get("vo2max_pct")
     if hr_max is not None and not HR_MAX_RANGE[0] <= hr_max <= HR_MAX_RANGE[1]:
         return f"Max HR between {HR_MAX_RANGE[0]} and {HR_MAX_RANGE[1]}."
@@ -46,9 +46,9 @@ def problem(values: dict) -> str | None:
             return "Zones: 4 increasing bounds (end of Z1, Z2, Z3, Z4)."
         if zones[0] < 60:
             return "Zones: end of Z1 at 60 bpm at least."
-        cap = hr_max or HR_MAX
-        if cap and zones[-1] >= cap:
-            return "Zones: the end of Z4 must stay below max HR."
+        cap = hr_max or known_max or HR_MAX or HR_MAX_RANGE[1]
+        if zones[-1] >= cap:
+            return f"Zones: the end of Z4 must stay below max HR ({cap} bpm)."
     if pct is not None and not VO2MAX_PCT_RANGE[0] <= pct <= VO2MAX_PCT_RANGE[1]:
         return f"VO2max calibration between {VO2MAX_PCT_RANGE[0]:g} and +{VO2MAX_PCT_RANGE[1]:g} %."
     weight = values.get("weight_kg")

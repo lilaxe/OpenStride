@@ -595,8 +595,10 @@ def _plan_payload(
     previous_quality: dict[str, dict] | None = None,
     race_priority: str | None = None,
     other_races: bool = True,
+    terrain_profile: dict | None = None,
 ) -> dict:
-    """`race_priority` (A / B / C): priority of a race entered by hand. `other_races` False: the plan prepares its
+    """`terrain_profile`: instead of the one of Tuning (app.plan.terrain_reach).
+    `race_priority` (A / B / C): priority of a race entered by hand. `other_races` False: the plan prepares its
     race alone (no B / C race, no earlier A race, no transition). The plan ends with its race: the races after it are
     not prepared (choose the last race to plan a season).
 
@@ -679,7 +681,7 @@ def _plan_payload(
         quality_shift=quality_shift,
         previous_quality=previous_quality,
         season_races=season_side_races(db, race) if other_races else [],
-        terrain_profile=terrain_store.load(db),
+        terrain_profile=terrain_store.load(db) if terrain_profile is None else terrain_profile,
         recent_gain_per_km=urban.recent_gain_per_km(db, today),
         **(_race_args(db, race, goal, race_end, today) if race else {"maintenance_focus": recent_focus(db, today)}),
     )

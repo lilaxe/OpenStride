@@ -1,19 +1,18 @@
 """Terrain in the plan (2.0.0, M4): means a workout requires and the means of a day (V2-4.2).
 
-A workout requires one of the means listed for it (`requires`): hill and uphill work needs a slope (nature
-trails, road hills or a treadmill), stair work needs stairs (or a stair machine for the climbs), descent work
-needs a real descent (trails, road hills) or stairs walked down. Flat workouts require nothing. The means of a
-day come from the terrain profile (app.terrain.profile); without a profile every day has nature trails, so the
-M3 plans are unchanged.
+A workout requires one of the means listed for it (`requires`): hill and uphill work needs a slope (hilly routes
+`nature`, a hill to repeat `road_hills`, or a treadmill), stair work needs stairs (or a stair machine for the climbs),
+descent work needs a real descent (routes, hill) or stairs walked down. Flat workouts require nothing. The means of a
+day are the places of the terrain profile (app.terrain.profile); without a profile every day has hilly routes.
 """
 
+import math
 from datetime import date, timedelta
 
 from app.goals.races import km_effort
-from app.terrain.profile import default_profile, is_default, means_of
+from app.terrain.profile import LONG_PLACES, OUTDOOR, STAIRS_CLIMB_M, clean, default_profile, is_default, means_of, place_climb, place_outing
 from app.workouts.fit_export import fit_blocks
 from app.workouts.library import LIBRARY_BY_ID
-from app.workouts.render import fmt_duration
 from app.workouts.structures import STRUCTURES_BY_ID
 
 SLOPE = ("nature", "road_hills", "treadmill")
@@ -81,33 +80,42 @@ def allows(workout: dict, means: set[str] | frozenset | None) -> bool:
 
 
 PREFATIGUE_IDS = ("prefatigue-uphill", "trail-prefatigue")
-PREFATIGUE_CLIMB_S = 120  # pre-fatigue when the longest climb nearby lasts under 2 min (proposal A § 2)
-CLIMB_MARGIN = 1.1  # a rep may last 10 % more than the longest climb (slower at the top)
+PREFATIGUE_CLIMB_M = 30  # pre-fatigue when the longest climb nearby is under 2 min of hard running (proposal A § 2)
+CLIMB_MARGIN = 1.1  # a rep may climb 10 % more than the longest climb
 
 
 def _base_id(workout: dict) -> str:
     return workout.get("structure") or str(workout.get("id", "")).split(":")[0]
 
 
-def _longest_rep_s(workout: dict) -> float:
+def _longest_rep_m(workout: dict) -> float:
+    """D+ of its longest uphill rep, at the climbing speed of the plan."""
     blocks = (workout.get("blocks") or workout.get("fit")
               or (LIBRARY_BY_ID.get(workout.get("id")) or {}).get("blocks", ()))
-    return max((b.get("duration_s") or 0 for b in blocks if b.get("intensity") in ("uphill_z3", "uphill_z4", "hill")),
-               default=0)
+    rates = {"uphill_z3": SLOPE_RATE_M_H["uphill_z3"], "uphill_z4": SLOPE_RATE_M_H["uphill_z4"], "hill": SLOPE_RATE_M_H["uphill_z4"]}
+    return max(((b.get("duration_s") or 0) * rates[b["intensity"]] / 3600 for b in blocks if b.get("intensity") in rates), default=0)
 
 
 def fits_terrain(workout: dict, means: frozenset | None, profile: dict | None) -> bool:
-    """Local climbs (V2-4.7): pre-fatigued climbs only when the longest climb nearby lasts under 2 min; on a day
-    whose only slopes are that hill, no uphill rep longer than the climb; treadmill-only sessions need a treadmill
+    """Local climbs (V2-4.7): pre-fatigued climbs only when the longest climb nearby is under 30 m of D+; on a
+    day whose only slopes are that hill, no uphill rep climbs more than it; treadmill-only sessions need a treadmill
     (never drawn without a terrain profile)."""
-    climb = (profile or {}).get("longest_climb")
+    climb = nearby_climb(profile, means)
     if _base_id(workout) in PREFATIGUE_IDS:
-        return bool(climb) and climb["duration_s"] < PREFATIGUE_CLIMB_S
+        return bool(climb) and climb < PREFATIGUE_CLIMB_M
     if requires(workout) == TREADMILL_ONLY and means is None:
         return False
     if climb and means is not None and requires(workout) == SLOPE and "treadmill" not in means:
-        return _longest_rep_s(workout) <= climb["duration_s"] * CLIMB_MARGIN
+        return _longest_rep_m(workout) <= climb * CLIMB_MARGIN
     return True
+
+
+def nearby_climb(profile: dict | None, means) -> int | None:
+    """D+ of the longest outdoor climb of a day with these means; None: no such place, or not told."""
+    if not profile or is_default(profile) or means is None:
+        return None
+    climbs = [place_climb(profile, m) for m in OUTDOOR if m in means]
+    return max(climbs) if climbs and None not in climbs else None
 
 
 def keep_allowed(found: list[dict], means: set[str] | frozenset | None, profile: dict | None = None) -> list[dict]:
@@ -115,27 +123,27 @@ def keep_allowed(found: list[dict], means: set[str] | frozenset | None, profile:
     return [w for w in found if (means is None or allows(w, means)) and fits_terrain(w, means, profile)]
 
 
+def plan_terrain(plan: dict) -> dict | None:
+    """Terrain a plan was drawn with, in the present shape (saved plans may hold an earlier one); None: not described."""
+    stored = (plan.get("meta") or {}).get("terrain")
+    return clean(stored)[0] if stored else None
+
+
 def profile_or_default(profile: dict | None) -> dict:
     return profile if profile else default_profile()
 
 
-def day_means(profile: dict | None, day: date | str, road: bool = False) -> frozenset | None:
-    """Means of a day; None when the profile is the default one (no constraint: M3 behaviour). "Hill sessions on
-    road hills" off (V2-4.6): road hills are not a means; in a road plan (`road`), hill work is not run on trails
-    either, so it only goes to a treadmill."""
+def day_means(profile: dict | None, day: date | str) -> frozenset | None:
+    """Means of a day for its workouts, a treadmill almost flat left out; None when the terrain is not described (no constraint)."""
     if not profile or is_default(profile):
         return None
-    means = set(means_of(profile, date.fromisoformat(day) if isinstance(day, str) else day))
-    if not profile.get("road_hills", True):
-        means.discard("road_hills")
-        if road:
-            means.discard("nature")
-    return frozenset(means)
+    flat = treadmill_incline(profile) < MIN_INCLINE
+    return frozenset(m for m in means_of(profile, date.fromisoformat(day) if isinstance(day, str) else day) if m != "treadmill" or not flat)
 
 
 # === Conversions and session D+ (V2-4.3, proposal § 4.4; A § 2) ===================================
 STAIR_MACHINE_STEP_M = 0.2  # height of one machine step: 60 steps/min ≈ 720 m/h
-STAIRS_HEIGHT_M = 20.0  # one climb of unknown stairs [assumption]
+STAIRS_HEIGHT_M = float(STAIRS_CLIMB_M)
 # vertical rate of the work (m/h) [assumption: uphill running at HR zone 3-5 and hiking on 10-25 % grades]
 SLOPE_RATE_M_H = {"uphill_z4": 900, "uphill_z3": 750, "power_hike": 650}
 STAIRS_RATE_M_H = 1300  # hard stair climbing (a 36 m flight in about 1'40)
@@ -144,6 +152,7 @@ DOWNHILL_RATE_M_H = 1500  # descent run in downhill reps
 DOWN_STAIRS_RATE_M_H = 900  # stairs walked down slowly
 TREADMILL_SPEED_KMH = {"uphill_z4": 7.0, "uphill_z3": 6.0, "power_hike": 5.0}
 TREADMILL_INCLINE_PCT = 15.0  # treadmill of unknown slope
+MIN_INCLINE = 8.0  # treadmill below this slope: no climbing there
 FLAT_EQUIVALENT_MAX_GRADE = 0.04  # above, no flat-equivalent pace (Foreman 2022): run by heart rate / effort
 UP_INTENSITIES = ("uphill_z4", "uphill_z3", "power_hike", "stairs")
 DOWN_INTENSITIES = ("downhill", "downhill_slow")
@@ -175,6 +184,12 @@ def stair_machine_m_h(steps_per_min: float, step_m: float = STAIR_MACHINE_STEP_M
     return steps_per_min * step_m * 60
 
 
+def treadmill_incline(profile: dict | None) -> float:
+    """Largest incline (%) of the treadmill of the profile (0: flat only), 15 when it is not told."""
+    incline = ((profile or {}).get("treadmill") or {}).get("incline_max_pct")
+    return TREADMILL_INCLINE_PCT if incline is None else incline
+
+
 def flat_equivalent_allowed(grade: float) -> bool:
     """A pace may be shown as a flat-equivalent pace only up to 4 % (steeper: heart rate or effort)."""
     return grade <= FLAT_EQUIVALENT_MAX_GRADE
@@ -204,8 +219,7 @@ def session_vertical(workout: dict, means: str | None, profile: dict | None) -> 
     if not blocks or means is None:
         return None
     profile = profile_or_default(profile)
-    tm = profile.get("treadmill") or {}
-    incline = (tm.get("incline_max_pct") or TREADMILL_INCLINE_PCT) / 100
+    incline = treadmill_incline(profile) / 100
     height = profile.get("stairs_height_m")
     gain = descent = 0.0
     for intensity, rep_s, reps in blocks:
@@ -253,25 +267,26 @@ def add_vertical(view: dict, means: frozenset | None, profile: dict | None) -> N
     view["gain_m"], view["descent_m"] = vertical
     if rate := climb_rate(view, chosen, profile):
         view["climb_m_h"] = rate
-    view["description"] = " ".join([view.get("description", ""), means_text(chosen, vertical, profile)]).strip()
+    view["description"] = " ".join([view.get("description", ""), means_text(chosen, vertical, profile, _work_blocks(view))]).strip()
 
 
 # one line in the plan warnings (with its "Open Terrain" link); what to fill in is told in Help and in the card
-TERRAIN_NOTICE = "The sessions assume trails every day and default climb rates. Describe your usual climbs in Tuning › Terrain."
-MEANS_PLACES = {"nature": "on a trail climb", "road_hills": "on a road hill", "treadmill": "on the treadmill",
+TERRAIN_NOTICE = "The sessions assume hilly loops every day and default climb rates. Say where you train in Tuning › Terrain."
+MEANS_PLACES = {"nature": "on the climbs of a hilly loop", "road_hills": "on your hill", "treadmill": "on the treadmill",
                 "stairs": "on stairs", "stair_machine": "on a stair machine"}
 
 
-def means_text(means: str, vertical: tuple[int, int], profile: dict | None) -> str:
+def means_text(means: str, vertical: tuple[int, int], profile: dict | None, blocks: list[tuple] = ()) -> str:
     """Sentence added to the workout: where it is run, its D+ / D- and which terrain values set them (treadmill: by
-    effort above 4 %). Without a terrain profile it says the D+ rests on default rates."""
+    effort above 4 %). Without a terrain profile it says the D+ rests on default rates. `blocks` (_work_blocks): a rep or
+    a continuous climb higher than the longest climb nearby is split into ups and downs of it."""
     gain, descent = vertical
     text = f"Run {MEANS_PLACES.get(means, means)}: about {gain} m D+" + (f" and {descent} m D-." if descent else ".")
     profile = profile_or_default(profile)
     if is_default(profile):
         return text + " Terrain not set: D+ from default rates (Tuning › Terrain)."
     if means == "treadmill":
-        incline = (profile.get("treadmill") or {}).get("incline_max_pct") or TREADMILL_INCLINE_PCT
+        incline = treadmill_incline(profile)
         text += f" Set at your max incline, {incline:g} %."
         if not flat_equivalent_allowed(incline / 100):
             text += " The pace means little: go by heart rate or effort."
@@ -281,14 +296,21 @@ def means_text(means: str, vertical: tuple[int, int], profile: dict | None) -> s
             text += f" About {max(1, round(gain / flight))} climbs of your {flight:g} m stairs."
         else:
             text += f" Stairs height not set: {STAIRS_HEIGHT_M:g} m assumed."
-    elif means in ("nature", "road_hills") and (climb := profile.get("longest_climb")):
-        text += f" Reps kept within your longest climb nearby ({fmt_duration(climb['duration_s'])})."
+    elif means in OUTDOOR and (climb := place_climb(profile, means)):
+        highest = max((s * (DOWNHILL_RATE_M_H if i in DOWN_INTENSITIES else SLOPE_RATE_M_H.get(i, 650)) / 3600 for i, s, _ in blocks), default=0)
+        if highest <= climb * CLIMB_MARGIN:
+            text += f" Each rep fits your {climb} m climb: up, then back down."
+        else:
+            text += f" Go up and down your {climb} m climb about {math.ceil(gain / climb)} times."
+            if any(i == "power_hike" for i, _, _ in blocks):
+                text += " The planned time counts the way up only."
     return text
 
 
 # === Terrain-aware placement and mountain trips (V2-4.4) ===========================================
-LONG_MEANS = TRAILS_OR_HILLS  # the long effort and its back-to-back day need real D+
+LONG_MEANS = LONG_PLACES  # where the long effort and its back-to-back day find D+
 VERTICAL_MEANS = tuple(dict.fromkeys(SLOPE + STAIRS_UP))
+REAL_MEANS = ("nature", "road_hills", "stairs")  # climbs that go up for real, machines left out
 WEEKEND = (5, 6)
 # shock weekend: total hours on foot by category (A § 3: 4-18 h) [assumption]
 SHOCK_HOURS = {"xxs": 4.0, "xs": 5.0, "s": 6.0, "m": 9.0, "l": 12.0, "xl": 15.0, "xxl": 18.0}
@@ -304,33 +326,46 @@ def _has(profile: dict, day: int, wanted: tuple[str, ...]) -> bool:
     return any(m in profile["days"].get(str(day), []) for m in wanted)
 
 
+def machine_days(profile: dict | None) -> set[int]:
+    """Weekdays with a stair machine; none when the terrain is not described."""
+    return {d for d in range(7) if _has(profile, d, ("stair_machine",))} if profile and not is_default(profile) else set()
+
+
 def _long_day_with_means(profile: dict, long_day: int | None, fixed: bool) -> int | None:
-    """Day of the long run: its own when fixed or when it has trails or road hills, else one that has (weekend first, then
-    the closest)."""
-    if long_day is None or fixed or _has(profile, long_day, LONG_MEANS):
+    """Day of the long run: its own when fixed; else the best place for D+, hilly routes before a hill to repeat, weekend
+    first, then the closest day. Stairs never move it."""
+    if long_day is None or fixed or _has(profile, long_day, ("nature",)):
         return long_day
-    fits = [d for d in range(7) if _has(profile, d, LONG_MEANS)]
-    return min(fits, key=lambda d: (d not in WEEKEND, abs(d - long_day))) if fits else long_day
+    fits = [d for d in range(7) if _has(profile, d, OUTDOOR) and (d in WEEKEND or not _has(profile, long_day, OUTDOOR))]
+    return min(fits, key=lambda d: (not _has(profile, d, ("nature",)), d not in WEEKEND, abs(d - long_day))) if fits else long_day
 
 
 def _quality_days_with_means(profile: dict, q_days: list[int], long_day: int | None) -> list[int]:
     """Days of the quality workouts with vertical means, the least adjacent to the long run first; unchanged when they are
-    too few."""
-    keep = [d for d in q_days if d != long_day and _has(profile, d, VERTICAL_MEANS)]
-    free = [d for d in range(7) if d != long_day and d not in keep and _has(profile, d, VERTICAL_MEANS)]
+    too few. Hills and stairs first: a machine added elsewhere does not move the workouts away from them."""
+    for wanted in (REAL_MEANS, VERTICAL_MEANS):
+        if days := _days_with(profile, wanted, q_days, long_day):
+            return days
+    return q_days
+
+
+def _days_with(profile: dict, wanted: tuple[str, ...], q_days: list[int], long_day: int | None) -> list[int] | None:
+    """As many days as `q_days` with one of the means `wanted`, those of `q_days` kept first; None when they are too few."""
+    keep = [d for d in q_days if d != long_day and _has(profile, d, wanted)]
+    free = [d for d in range(7) if d != long_day and d not in keep and _has(profile, d, wanted)]
     while len(keep) < len(q_days) and free:
         taken = {*keep, long_day}
         best = min(free, key=lambda d: (((d - 1) % 7 in taken) + ((d + 1) % 7 in taken),
                                         min(abs(d - q) for q in q_days), d))
         keep.append(best)
         free.remove(best)
-    return sorted(keep) if len(keep) == len(q_days) else q_days
+    return sorted(keep) if len(keep) == len(q_days) else None
 
 
 def terrain_template(template: dict[int, str], profile: dict | None, long_fixed: bool = False,
                      quality_fixed: bool = False) -> dict[int, str]:
     """Week template moved to the days whose means fit (non-default profile, days not chosen by the user): the long
-    run to a day with trails or road hills (weekend first, then the closest), the quality workouts to days with
+    run to a day with hilly routes, else a hill (weekend first, then the closest), the quality workouts to days with
     vertical means (the least adjacent to the long run first). Unchanged when no better day exists."""
     from app.plan.week_layout import QUALITY, custom_template
 
@@ -416,36 +451,49 @@ COVERAGE_ALERT = 0.8  # below, in the specific block: substitutes proposed
 SHOCK_ADVICE_WEEKS = (5, 6)  # a shock weekend or trip is advised 5-6 weeks before the race
 
 
-def capped_long_gain(session: dict, target_m: int, profile: dict | None, weekday: int) -> int:
-    """D+ the long run (or its second day) can carry on its day: the target, within the typical D+ of a weekend
-    outing (long run: the high value, second day: the low one) when the profile gives it; on a day without trails
-    or road hills, an easy walk-run's worth."""
+def capped_long_gain(target_m: int, profile: dict | None, weekday: int) -> int:
+    """D+ the long run can carry on its day: the target, within the most D+ of one run in the places of that day; none on a
+    flat day."""
     if not profile or is_default(profile):
         return target_m
-    if not _has(profile, weekday, LONG_MEANS):
-        return int(round(min(target_m, session.get("total_s", 0) / 3600 * EASY_OUTING_M_H), -1))
-    cap = profile.get("weekend_gain_m")
-    if cap and weekday in WEEKEND:
-        return int(min(target_m, cap[0] if session.get("b2b") else cap[1]))
-    return target_m
+    place = long_place(profile, weekday)
+    limit = place_outing(profile, place) if place else 0
+    return target_m if limit is None else min(target_m, limit)
 
 
-def has_long_means(profile: dict, weekday: int) -> bool:
-    """Trails or road hills that weekday: easy runs climb and descend a little."""
-    return _has(profile, weekday, LONG_MEANS)
+def long_place(profile: dict | None, weekday: int) -> str | None:
+    """Place of the long run of that weekday: the one that allows the most D+ in a run; None on a flat day."""
+    def most(place):
+        limit = place_outing(profile, place)
+        return math.inf if limit is None else limit
+    return max((m for m in LONG_MEANS if profile and _has(profile, weekday, (m,))), key=most, default=None)
+
+
+def long_climb_text(session: dict, profile: dict | None, weekday: int) -> str:
+    """Sentence of a long run saying how its D+ is reached on the climbs of its place. Empty when they are not told."""
+    gain, place = session.get("gain_m") or 0, long_place(profile, weekday)
+    if not gain or not place or is_default(profile):
+        return ""
+    climb = place_climb(profile, place)
+    if place != "nature":
+        return f" Pass by your {climb} m {'hill' if place == 'road_hills' else 'stairs'}: about {math.ceil(gain / climb)} times up and down, the rest on the flat."
+    return f" The climbs of your routes reach {climb} m D+ at most: link several." if climb and gain > climb * CLIMB_MARGIN else ""
+
+
+def session_gain(s: dict, weekday: int, profile: dict) -> float:
+    """D+ a session places on its day: its own, or for an easy run on hilly routes an easy walk-run rate. An easy run does
+    not go up and down a hill."""
+    if s.get("gain_m") is not None:
+        return s["gain_m"]
+    if s.get("kind") != "E" or not _has(profile, weekday, ("nature",)):
+        return 0.0
+    limit = place_outing(profile, "nature")
+    return min(s.get("total_s", 0) / 3600 * EASY_OUTING_M_H, math.inf if limit is None else limit)
 
 
 def week_placed(week: dict, profile: dict) -> int:
-    """D+ the week's sessions place with the means of their days: workouts and long runs with a D+, easy runs on
-    trail or road-hill days at an easy walk-run rate."""
-    placed = 0.0
-    for d in week["days"]:
-        day = date.fromisoformat(d["date"]).weekday()
-        for s in d["sessions"]:
-            if s.get("gain_m") is not None:
-                placed += s["gain_m"]
-            elif s.get("kind") == "E" and _has(profile, day, LONG_MEANS):
-                placed += s.get("total_s", 0) / 3600 * EASY_OUTING_M_H
+    """D+ the week's sessions place with the means of their days."""
+    placed = sum(session_gain(s, date.fromisoformat(d["date"]).weekday(), profile) for d in week["days"] for s in d["sessions"])
     return int(round(placed, -1))
 
 

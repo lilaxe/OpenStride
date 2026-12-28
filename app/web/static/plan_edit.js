@@ -271,6 +271,28 @@ function planUpdateMenu(kind = null) {
   show(planUpdateKind);
 }
 
+const planRunsUpdate = () => ({
+  kind: "runs", title: "Performed workouts", load: () => planApi("GET", "/update"),
+  apply: (base, keep) => planApi("POST", "/update", { base_version: base, keep }),
+});
+
+// From another tab (terrain.js): the Plan tab opens on this saved plan, with the preview of its update
+let planPreviewAsked = false;
+
+function planOpenPreview(id) {
+  planPreviewAsked = true;
+  planSetSavedId(String(id));
+  document.getElementById("plan-saved").value = String(id); // empty before the first visit: filled from the saved id
+  openTab("plan"); // tabs.js, then loadPlan
+}
+
+function planShowAskedPreview() {
+  if (!planPreviewAsked || !planLastData?.saved) return;
+  planPreviewAsked = false;
+  planUpdatePreview({ ...planRunsUpdate(), title: "Terrain" });
+  document.getElementById("plan-update-panel").scrollIntoView({ block: "center" });
+}
+
 function planUpdateRunsDetail() {
   const box = el("div");
   box.appendChild(planUpdateLines([
@@ -279,10 +301,7 @@ function planUpdateRunsDetail() {
     ["Keeps", "past weeks, completed workouts, edits, options and tuning"],
     ["Automatic", planLastData.saved.params.auto_paused ? "Paused for this plan. Your runs still count as done." : "On for this plan, even when another plan is open."],
   ]));
-  const { actions } = planUpdateActions(() => ({
-    kind: "runs", title: "Performed workouts", load: () => planApi("GET", "/update"),
-    apply: (base) => planApi("POST", "/update", { base_version: base }),
-  }));
+  const { actions } = planUpdateActions(planRunsUpdate);
   const resume = Boolean(planLastData.saved.params.auto_paused);
   const toggle = planUpdateButton(resume ? "Resume auto-updates" : "Pause auto-updates", async () => {
     const active = planPanelToken();
@@ -373,7 +392,7 @@ function planUpdateOptionsDetail(opts) {
     const body = options();
     return {
       kind: "options", title: "New options", load: () => planApi("POST", "/update/options/preview", body),
-      apply: (base) => planApi("POST", "/update/options", { ...body, base_version: base }),
+      apply: (base, keep) => planApi("POST", "/update/options", { ...body, base_version: base, keep }),
     };
   });
   const sync = () => {
@@ -407,12 +426,13 @@ function planUpdateTuningDetail(tn) {
   }
   box.appendChild(planUpdateActions(() => ({
     kind: "tuning", title: "New tuning", load: () => planApi("GET", "/update/tuning"),
-    apply: (base) => planApi("POST", "/update/tuning", { base_version: base }),
+    apply: (base, keep) => planApi("POST", "/update/tuning", { base_version: base, keep }),
   }), tn.changed).actions);
   return box;
 }
 
-// Preview of an update (`cfg`: title, load() -> preview, apply(base_version) -> {update, plan}), then confirmation.
+// Preview of an update (`cfg`: title, load() -> preview, apply(base_version, keep) -> {update, plan}), then confirmation;
+// `keep`: Mondays of the weeks unticked, left as they are by this update and the next ones (undefined: those already kept).
 async function planUpdatePreview(cfg) {
   const panel = document.getElementById("plan-update-panel");
   document.getElementById("plan-versions-panel").hidden = true;
@@ -441,39 +461,49 @@ async function planUpdatePreview(cfg) {
     return;
   }
   if (pr.interruption) panel.appendChild(planInterruptionDecision(pr.interruption)); // plan_interruption.js
-  panel.appendChild(el("p", "plan-panel-summary", pr.changed
-    ? `Changes: ${pr.summary}.`
-    : "No workout changes: confirming saves the settings and the computation date, without a new version."));
+  const summary = el("p", "plan-panel-summary", "No workout changes: confirming saves the settings and the computation date, without a new version.");
+  panel.appendChild(summary);
+  // figures that change; what the list below says is left out of the sentence
+  const changed = (b, a) => b != null && a != null && b !== a;
+  const dplus = pr.dplus_week || {};
   const facts = [
-    ["Biggest week", planFmtDelta(pr.peak_km.before, pr.peak_km.after, ` ${pr.unit || "km"}`)],
+    changed(dplus.before, dplus.after) && ["D+ in an average week, every week applied", planFmtDelta(fmtElevation(dplus.before), fmtElevation(dplus.after))],
+    changed(pr.peak_km.before, pr.peak_km.after) && ["Biggest week", planFmtDelta(pr.peak_km.before, pr.peak_km.after, ` ${pr.unit || "km"}`)],
     pr.race_pace_km
-      ? [`km ${pr.race_pace_km.label || "race pace"} (specific block)`, planFmtDelta(pr.race_pace_km.before, pr.race_pace_km.after, " km")]
-      : ["MP over 10 wk", planFmtDelta(pr.mp_km_last10w.before, pr.mp_km_last10w.after, " km")],
-    ["VDOT (easy runs)", planFmtDelta(planExplainNum(pr.vdot.before), planExplainNum(pr.vdot.after))],
-  ].filter(([, v]) => v);
-  if (facts.length) panel.appendChild(el("p", "load-note plan-panel-facts", facts.map(([k, v]) => `${k}: ${v}`).join(" · ")));
+      ? changed(pr.race_pace_km.before, pr.race_pace_km.after) && [`km ${pr.race_pace_km.label || "race pace"} (specific block)`, planFmtDelta(pr.race_pace_km.before, pr.race_pace_km.after, " km")]
+      : changed(pr.mp_km_last10w.before, pr.mp_km_last10w.after) && ["Marathon pace over 10 weeks", planFmtDelta(pr.mp_km_last10w.before, pr.mp_km_last10w.after, " km")],
+  ].filter(Boolean);
+  const also = pr.changed ? pr.summary.split("; ").filter((p) => !/ volume [+−]|other weeks? adjusted$|workouts? changed$/.test(p)) : [];
+  [...facts.map(([k, v]) => `${k}: ${v}`), ...also].forEach((text) => panel.appendChild(el("p", "plan-panel-fact", text)));
+  const picks = pr.weeks.map((w) => planWeekPick(w, () => sync()));
+  const all = el("input");
+  Object.assign(all, { type: "checkbox", title: "Apply every week, or none" });
+  all.setAttribute("aria-label", all.title);
+  all.addEventListener("change", () => {
+    picks.forEach((p) => { if (!p.disabled) p.checked = all.checked; });
+    sync();
+  });
   if (pr.weeks.length) {
-    const wrap = el("div", "plan-diff-wrap");
-    const table = el("table", "plan-diff");
+    const wrap = el("div", "plan-diff-wrap plan-pv-wrap");
+    const table = el("table", "plan-diff plan-pv");
     const head = el("tr");
     const unit = pr.unit || "km";
-    head.append(el("th", null, "Week"), el("th", null, "Phase"), planDiffHead("Before", unit), planDiffHead("After", unit),
-      planDiffHead("Changed", "workouts")); // plan_versions.js
+    const applyHead = el("th", "plan-diff-pick");
+    applyHead.appendChild(all);
+    head.append(applyHead, el("th", null, "Week"), planDiffHead("Volume", unit), el("th", null, "What changes")); // plan_versions.js
     table.appendChild(head);
-    pr.weeks.forEach((w) => {
+    pr.weeks.forEach((w, i) => {
       const tr = el("tr");
-      const delta = w.before_km != null && w.after_km != null ? w.after_km - w.before_km : 0;
-      tr.appendChild(el("td", null, `W${w.index} · ${planDate(w.monday, { day: "2-digit", month: "2-digit" })}`));
-      tr.appendChild(el("td", null, w.phase));
-      tr.appendChild(el("td", null, w.before_km ?? "—"));
-      tr.appendChild(el("td", delta < 0 ? "plan-diff-down" : delta > 0 ? "plan-diff-up" : null, w.after_km ?? "—"));
-      tr.appendChild(el("td", null, w.sessions_changed || ""));
+      const pick = tr.appendChild(el("td", "plan-diff-pick"));
+      pick.appendChild(picks[i]);
+      const name = tr.appendChild(el("td", "plan-pv-week", `W${w.index}`));
+      name.appendChild(el("small", null, `${planDate(w.monday, { day: "numeric", month: "short" })}, ${w.phase}`));
+      tr.append(planPreviewVolume(w), planPreviewChanges(w));
       table.appendChild(tr);
-      planDiffRowToggle(tr, w, 5); // plan_versions.js: workouts before / after
+      planDiffRowToggle(tr, w, 4); // plan_versions.js: workouts before / after
     });
     wrap.appendChild(table);
     panel.appendChild(wrap);
-    panel.appendChild(el("p", "load-note", "Click a week to see its workouts before / after."));
   }
   if (pr.notes.length) {
     const ul = el("ul", "plan-override-notes");
@@ -484,16 +514,68 @@ async function planUpdatePreview(cfg) {
     panel.appendChild(el("p", "load-note", `${pr.overrides_kept} of your edits kept (day and workout type).`));
   }
   const actions = el("div", "plan-panel-actions");
-  const confirmBtn = el("button", "plan-action-btn", pr.changed ? "Confirm" : "Confirm (no workout change)");
+  const confirmBtn = el("button", "plan-action-btn", "Confirm (no workout change)");
   confirmBtn.type = "button";
-  confirmBtn.addEventListener("click", () => planUpdateApply(cfg, pr.base_version));
+  confirmBtn.addEventListener("click", () => planUpdateApply(cfg, pr.base_version, pr.weeks.filter((w, i) => !picks[i].checked).map((w) => w.monday)));
   actions.append(confirmBtn, back());
   panel.appendChild(actions);
+
+  // what the ticks change: rows left as they are, text of the button; no week ticked, nothing to confirm
+  function sync() {
+    const applied = picks.filter((p) => p.checked).length;
+    const partial = applied < picks.length;
+    picks.forEach((p) => p.closest("tr").classList.toggle("is-ignored", !p.checked));
+    Object.assign(all, { checked: applied > 0, indeterminate: partial && applied > 0, disabled: picks.every((p) => p.disabled) });
+    if (!pr.changed) return;
+    const weeks = pr.weeks.filter((w, i) => picks[i].checked);
+    const n = weeks.reduce((sum, w) => sum + w.sessions_changed, 0);
+    if (pr.weeks.length) summary.textContent = `${planCount(n, "workout")} would change over ${planCount(applied, "week")}${partial ? `; ${picks.length - applied} left as planned` : ""}.`;
+    else summary.textContent = `Changes: ${pr.summary}.`;
+    confirmBtn.textContent = partial ? `Confirm ${applied} of ${picks.length} weeks` : "Confirm";
+    confirmBtn.disabled = picks.length > 0 && !applied;
+  }
+  sync();
+}
+
+// Volume of a changed week: one figure when it stays, else before → after
+function planPreviewVolume(w) {
+  const { before_km: before, after_km: after } = w;
+  const td = el("td", "plan-pv-volume");
+  if (before === after) td.append(el("span", "is-same", String(after)));
+  else if (before == null || after == null) td.append(el("span", null, before == null ? `new: ${after}` : "removed"));
+  else td.append(`${before} → `, el("span", after < before ? "plan-diff-down" : "plan-diff-up", String(after)));
+  return td;
+}
+
+// First changes of a week, in words; the row opens on the others
+const PLAN_PV_LINES = 2;
+function planPreviewChanges(w) {
+  const td = el("td", "plan-pv-changes");
+  const lines = (w.days || []).filter((d) => d.changed).map((d) => [planDiffDay(d.date), planDiffWords(d)]);
+  if (!lines.length) td.appendChild(el("span", "is-same", w.before_km === w.after_km ? "Details of the workouts" : "Volume only"));
+  const shown = lines.length === PLAN_PV_LINES + 1 ? lines.length : PLAN_PV_LINES;
+  lines.slice(0, shown).forEach(([day, text]) => {
+    const line = td.appendChild(el("div"));
+    line.append(el("b", null, day), text);
+  });
+  if (lines.length > shown) td.appendChild(el("div", "is-same", `and ${planCount(lines.length - shown, "other day")}`));
+  return td;
+}
+
+// Tick of a changed week in the preview: ticked, its changes are applied
+function planWeekPick(w, onChange) {
+  const box = el("input");
+  Object.assign(box, { type: "checkbox", checked: !w.kept, disabled: !w.keepable,
+    title: w.keepable ? "Unticked: this week stays as planned, at the next updates too" : "Always applied: race, trip or interruption changed" });
+  box.setAttribute("aria-label", `Apply week ${w.index}`);
+  box.addEventListener("change", onChange);
+  ["click", "keydown"].forEach((type) => box.addEventListener(type, (e) => e.stopPropagation())); // the row opens on a click
+  return box;
 }
 
 // Applies an update (`cfg.apply`), from its preview or directly from the menu; `base`: version seen
 // (refused by the server if the plan changed since). The result replaces the panel content.
-async function planUpdateApply(cfg, base) {
+async function planUpdateApply(cfg, base, keep) {
   const panel = document.getElementById("plan-update-panel");
   const done = planPanelToken();
   const back = el("button", "wk-secondary", "Back");
@@ -502,7 +584,7 @@ async function planUpdateApply(cfg, base) {
   let u = null;
   try {
     const shown = await planRun("Saving the update…", async () => {
-      const res = await cfg.apply(base);
+      const res = await cfg.apply(base, keep);
       u = res.update;
       return res.plan;
     });

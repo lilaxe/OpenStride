@@ -10,6 +10,8 @@ requests leave from Python (IPv4 forced in app.config), with an identified User-
 and each tile is downloaded only once: already seen areas remain available offline.
 """
 
+import os
+import shutil
 from pathlib import Path
 
 import requests
@@ -36,6 +38,35 @@ _session.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=40))
 _session.headers["User-Agent"] = USER_AGENT
 
 
+def _keep(path: Path, data: bytes) -> None:
+    """Tile written in the cache; not when the disk is full or the cache is being cleared: the map only needs `data`."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    except OSError:
+        pass
+
+
+def cache_bytes() -> int:
+    """Size of the tiles kept on disk (a third of a second for 20,000 files)."""
+    total, folders = 0, [TILE_CACHE_DIR]
+    while folders:
+        try:
+            for entry in os.scandir(folders.pop()):
+                if entry.is_dir(follow_symlinks=False):
+                    folders.append(entry.path)
+                else:
+                    total += entry.stat(follow_symlinks=False).st_size
+        except OSError:  # no cache yet, or a folder deleted meanwhile
+            continue
+    return total
+
+
+def clear_cache() -> None:
+    """Delete the tiles kept on disk; one in use stays."""
+    shutil.rmtree(TILE_CACHE_DIR, ignore_errors=True)
+
+
 def _cache_path(provider: str, z: int, x: int, y: int) -> Path:
     return TILE_CACHE_DIR / provider / str(z) / str(x) / f"{y}.png"
 
@@ -59,8 +90,7 @@ def get_tile(z: int, x: int, y: int) -> bytes | None:
             continue
         if r.status_code == 200 and r.headers.get("content-type", "").startswith("image/"):
             path = _cache_path(name, z, x, y)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(r.content)
+            _keep(path, r.content)
             return r.content
     return None
 
@@ -121,15 +151,13 @@ def get_layer_tile(layer: str, z: int, x: int, y: int) -> tuple[bytes, str, bool
             continue
         blank = len(r.content) <= blank_max
         if r.status_code == 200 and r.headers.get("content-type", "").startswith("image/") and not blank:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(r.content)
+            _keep(path, r.content)
             return r.content, media, True
         if r.status_code < 500:
             # no tile here (out of coverage, or blank): no second attempt; remembered when a fallback exists
             # (an absent tile of a layer without fallback, e.g. rate limiting, is asked again next time)
             if layer in LAYER_FALLBACK and (r.status_code == 404 or blank):
-                absent.parent.mkdir(parents=True, exist_ok=True)
-                absent.touch()
+                _keep(absent, b"")
             break
     return _fallback(layer, z, x, y)
 

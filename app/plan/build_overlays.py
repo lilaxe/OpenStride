@@ -23,7 +23,7 @@ class WeekOverlays:
     def _back_to_back(self, days: dict, slots: dict, specials: dict, effort: float) -> float:
         """Second day of a back-to-back weekend, the day after the long run (long run on the last day: moved one day
         earlier when that day is free, so the long day comes first), in place of an easy run or rest, on a day with
-        trails or road hills when the terrain profile says so; returns the km-effort added."""
+        hilly routes or a hill when the terrain is described; returns the km-effort added."""
         long_day = next((d for d in range(7) if any(s["kind"] == "L" for s in days[d])), None)
         if long_day is None:
             return 0.0
@@ -37,7 +37,7 @@ class WeekOverlays:
             slots.pop(6, None)
         for d in (long_day + 1, long_day - 1):
             if free(d):
-                view = self.view_of("L", self._render_outing(effort, self._long_gain(effort, d, True), True), self.vdot)
+                view = self.view_of("L", self._render_outing(effort, self._long_gain(d, True), True), self.vdot)
                 view["b2b"] = True
                 days[d].append(view)
                 slots[d] = "B2B"
@@ -45,7 +45,7 @@ class WeekOverlays:
         return 0.0
 
     def _long_means_ok(self, d: int) -> bool:
-        """Day `d` has trails or road hills (always true without a terrain profile)."""
+        """Day `d` has hilly routes or a hill (always true when the terrain is not described)."""
         p = self.terrain_profile
         return not p or pt.is_default(p) or any(m in p["days"].get(str(d), []) for m in pt.LONG_MEANS)
 
@@ -236,7 +236,7 @@ class WeekOverlays:
         km = r.distance_km or sd.ROAD_KM.get(r.goal)
         if not key or not km:
             return None
-        means = pt.day_means(self.terrain_profile, day, road=not self.trail)
+        means = pt.day_means(self.terrain_profile, day)
         cands = pt.keep_allowed(ss.pool(["Race pace"], r.goal, self.level, "specific"), means, self.terrain_profile)
         rp = RacePace(key, race_time_s(self.level_vdot, km) / km)
         w = ss.Rotation().pick(cands, q_vdot, shortest=True, race_pace=rp)
@@ -251,7 +251,7 @@ class WeekOverlays:
 
     def _vertical_dose(self, r, gain: int, day: date) -> dict | None:
         """Low-intensity vertical session (power hike, else stairs) closest to `gain` m D+ on that day's means."""
-        means = pt.day_means(self.terrain_profile, day, road=False)
+        means = pt.day_means(self.terrain_profile, day)
         pool = pt.keep_allowed(ss.pool(["Hills"], r.goal, self.level, "build"), means, self.terrain_profile)
         best = None
         for domain in ("trail_hike", "trail_stairs"):
@@ -282,6 +282,9 @@ class WeekOverlays:
         if w.stub or w.src not in self.b2b:
             return
         second = self.b2b[w.src]
+        if first := next((s for d in w.days for s in w.days[d] if s["kind"] == "L" and not s.get("b2b")), None):
+            # the first day may have been shortened (progression, share of the week): the second follows it
+            second = min(second, max(tl.MIN_HOURS * easy_kmh(self.vdot), tuning.get("trail_b2b_share") * self.load_km(first)))
         if self.max_week_km:
             second = min(second, self.max_week_km - w.planned_km)
         if not self.max_week_km or second >= tl.MIN_HOURS * easy_kmh(self.vdot):
@@ -311,35 +314,40 @@ class WeekOverlays:
             record["season_doses"] = doses
 
     def _add_vertical(self, record, days, f, g) -> None:
-        """Trail: D+ / D- targets of the week in its record, texts of its long run about its D+ and descent."""
-        if self.trail and g < len(self.vertical) and self.vertical[g]:  # trail: D+ / D- targets of the week, D+ of its long run (app.plan.load_channels)
-            v = self.vertical[g]
+        """Trail: D+ / D- targets of the week in its record, texts of its long run about its D+ and descent. A race without D+
+        has no target: its long runs still progress and carry their notes."""
+        if not self.trail:
+            return
+        v = self.vertical[g] if g < len(self.vertical) else None  # app.plan.load_channels
+        if v:
             record["vertical"] = {"gain_m": v.gain_m, "descent_m": v.descent_m, "big_descent": v.big_descent}
-            for d in range(7):
-                for s in days[d]:
-                    if s["kind"] == "L" and not s.get("b2b") and (not s.get("trip") or s.pop("_long", None)):  # other trip days carry their own D+
-                        if not (f.recovery or f.phase == TAPER or f.race_week) and s.get("trail_hours"):
-                            self.trail_best = max(self.trail_best, self.load_km(s))
-                        if s["gain_m"] < v.long_gain_m:
-                            terrain = pt.capped_long_gain(s, v.long_gain_m, self.terrain_profile, d) < v.long_gain_m
-                            s["description"] = (s.get("description", "") + (
-                                f" Your terrain gives about {s['gain_m']} m D+ on this run (target {v.long_gain_m} m)."
-                                if terrain else f" D+ kept to what this distance allows (target {v.long_gain_m} m).")).strip()
-                        if g in self.long_notes:  # gut training, night run, gear test (app.plan.trail_content)
-                            s["description"] = " ".join([s.get("description", ""), *self.long_notes[g]]).strip()
-                        if v.big_descent and s["gain_m"]:
-                            s["description"] = (s.get("description", "") + " Big descent this week: choose a route "
-                                                f"whose {s['gain_m']} m D- come in long continuous descents, run relaxed "
-                                                "with short steps." + (
-                                                    f" The stimulus asks for about {v.descent_m} m D-: more than your "
-                                                    "terrain gives on this run, a mountain trip that week reaches it."
-                                                    if s["gain_m"] < v.descent_m else ""))
+        for d in range(7):
+            for s in days[d]:
+                if s["kind"] == "L" and not s.get("b2b") and (not s.get("trip") or s.pop("_long", None)):  # other trip days carry their own D+
+                    if not (f.recovery or f.phase == TAPER or f.race_week) and s.get("trail_hours"):
+                        self.trail_best = max(self.trail_best, self.load_km(s))
+                    if v and s["gain_m"] < v.long_gain_m:
+                        terrain = pt.capped_long_gain(v.long_gain_m, self.terrain_profile, d) < v.long_gain_m
+                        s["description"] = (s.get("description", "") + (
+                            (f" Your places give about {s['gain_m']} m D+ on this run (target {v.long_gain_m} m)." if s["gain_m"] else
+                             f" Flat day: none of the {v.long_gain_m} m D+ aimed at; climbing sessions and strength make up for part of it.")
+                            if terrain else f" D+ kept to what this distance allows (target {v.long_gain_m} m).")).strip()
+                    if g in self.long_notes:  # gut training, night run, gear test (app.plan.trail_content)
+                        s["description"] = " ".join([s.get("description", ""), *self.long_notes[g]]).strip()
+                    if v and v.big_descent and s["gain_m"]:
+                        s["description"] = (s.get("description", "") + " Big descent this week: choose a route "
+                                            f"whose {s['gain_m']} m D- come in long continuous descents, run relaxed "
+                                            "with short steps." + (
+                                                f" The stimulus asks for about {v.descent_m} m D-: more than your "
+                                                "terrain gives on this run, a mountain trip that week reaches it."
+                                                if s["gain_m"] < v.descent_m else ""))
 
     def _add_extras(self, w: WeekWork) -> None:
         """Strength, endurance rides and the race itself added to the week."""
         if self.strength and not w.f.race_week:
             count = STRENGTH_TAPER if w.f.taper_step is not None else strength_count(self.strength_per_week, self.strength_days)
-            add_strength(w.days, w.slots, w.f.phase, count, trail=self.trail, chosen=self.strength_days)
+            add_strength(w.days, w.slots, w.f.phase, count, trail=self.trail, chosen=self.strength_days,
+                         machine=pt.machine_days(self.terrain_profile))
         if self.hours_per_week and not w.f.race_week:
             reached = max(v for v in self.volumes[: w.g + 1] if v is not None)
             add_rides(w.days, w.slots, self.hours_per_week * 3600 * min(w.target / max(reached, 1), 1.0))

@@ -10,6 +10,7 @@ import pytest
 
 from app.plan import tuning, tuning_tab
 from app.plan.generator import build_plan
+from app.plan.periodization import race_frames
 
 TODAY = date(2026, 11, 30)
 DIST = {"5k": 5.0, "10k": 10.0, "half": 21.0975, "marathon": 42.195}
@@ -174,7 +175,7 @@ def test_each_parameter_changes_the_plan(param):
     pytest.fail(f"{param.key}: no effect on any plan")
 
 
-@pytest.mark.parametrize("goal", DIST)
+@pytest.mark.parametrize("goal", [*DIST, "trail-xs", "trail-m"])
 def test_a_parameter_only_changes_the_goals_it_declares(goal):
     """The goals shown in the Race column are the goals a parameter changes: all the parameters of the other goals, set together to a bound, leave the plan as it is."""
     others = [p for p in tuning.PARAMS if p.applies and goal not in p.applies]
@@ -397,6 +398,16 @@ def test_cautious_preset_gives_less_volume_than_ambitious():
     assert total("cautious") < total("default") < total("ambitious")
 
 
+@pytest.mark.parametrize("goal, runs, start, prior, weeks", [("10k", 3, 15, 30, 20), ("half", 4, 18, 30, 20), ("10k", 4, 18, 30, 12)])
+def test_low_volume_grows_and_cautious_stays_below_default(goal, runs, start, prior, weeks):
+    """From 15-18 km a week, the plan reaches its planned peak instead of stalling on weeks short of a run, and Cautious gives fewer km than Default."""
+    plans = {name: _plan(goal, weeks=weeks, runs=runs, start=start, prior=prior, **tuning.PRESETS[name]["overrides"])
+             for name in ("cautious", "default")}
+    km = {name: [w["planned_km"] for w in p["weeks"]] for name, p in plans.items()}
+    assert sum(km["cautious"]) < sum(km["default"])
+    assert max(km["default"]) >= 0.95 * max(plans["default"]["trajectory"]["volumes"])
+
+
 def test_fixed_paces_are_validated():
     """Fixed paces: unknown intensity, a pace outside 2:00-12:00, fast pace not below the slow one, wrong shape are errors; a valid one is kept."""
     out, errors = tuning_tab.clean({tuning.PACES_KEY: {"easy": [290.4, 310.0]}})
@@ -428,3 +439,79 @@ def test_fixed_paces_reach_the_plan_and_are_part_of_its_tuning_snapshot():
     changes = tuning_tab.snapshot_changes({**snapshot, "paces": {}}, snapshot)
     assert [c["label"] for c in changes] == ["Fixed pace, Aerobic endurance"]
     assert tuning_tab.snapshot_changes({k: v for k, v in snapshot.items() if k != "paces"}, snapshot) == []  # saved before fixed paces existed
+
+
+def _maintenance(**overrides):
+    with tuning.using(overrides):
+        return build_plan(today=TODAY, race=None, goal="10k", level="advanced", runs_per_week=5, start_km=40, vdot=52, target_vdot=None,
+                          prior_km=70, capacity_km=70, longest_recent_run_km=16, max_week_km=None, quality_delta=0, test_races=True,
+                          adjust=0, maintenance_weeks=12)
+
+
+def test_maintenance_plan_reads_only_its_own_parameters():
+    """A maintenance plan is compared on the parameters it reads: the others, set to a bound together, leave it as it is; the
+    long run share is one of them, the 10 km taper is not."""
+    others = [p for p in tuning.PARAMS if p.key not in tuning.MAINTENANCE_KEYS and not p.goals]
+    base = _json(_maintenance())
+    for bound in ("lo", "hi"):
+        assert _json(_maintenance(**{p.key: getattr(p, bound) for p in others})) == base
+    assert _json(_maintenance(long_share=0.15)) != base
+    params = tuning_tab.snapshot("10k", True)["params"]
+    assert set(params) == tuning.MAINTENANCE_KEYS and "taper_weeks" not in params
+
+
+def test_shortest_specific_block_above_the_longest_is_refused():
+    """10 weeks at least and 3 at most is an error that names the race; the same bounds in order are kept."""
+    _, errors = tuning_tab.clean({"specific_weeks_min": {"half": 10}, "specific_weeks_max": {"half": 3}})
+    assert len(errors) == 1 and "half" in errors[0]
+    assert tuning_tab.clean({"specific_weeks_min": {"half": 3}, "specific_weeks_max": {"half": 10}})[1] == []
+
+
+def test_changes_of_the_other_preparations_of_a_season_are_told():
+    """A season compares each preparation: a taper changed for its 10 km shows in a marathon plan, once; a snapshot
+    without that part (plan saved before) says nothing about it."""
+    def snap(**overrides):
+        with tuning.using(overrides):
+            return {**tuning_tab.snapshot("marathon"), "others": {"10k": tuning_tab.snapshot("10k")}}
+    changed = tuning_tab.snapshot_changes(snap(), snap(taper_weeks={"10k": 1}, long_step=1.2))
+    assert sorted(c["label"] for c in changed) == ["Long run progression", "Taper weeks"]
+    old = snap()
+    del old["others"]
+    assert tuning_tab.snapshot_changes(old, snap(taper_weeks={"10k": 1})) == []
+
+
+def test_taper_volumes_apply_whatever_the_taper_length():
+    """The volume set for the week before a half marathon is asked of that week with 2 or 3 taper weeks."""
+    for weeks in (2, 3):
+        with tuning.using({"taper_weeks": {"half": weeks}, "taper_factor_w1": {"half": 0.66}}):
+            assert race_frames("half", 16)[-2].taper_factor == 0.66, weeks
+
+
+def test_second_day_follows_the_first_one_really_placed():
+    """Back-to-back weekend: when a slow progression shortens the first day, the second stays at most at its share of it."""
+    plan = _plan("trail-m", start=60, prior=60, trail_max_step=1.05, trail_b2b_share=0.6)
+    pairs = 0
+    for w in plan["weeks"]:
+        longs = [s for d in w["days"] for s in d["sessions"] if s["kind"] == "L"]
+        first, second = (next((s["total_km"] + s["gain_m"] / 100 for s in longs if bool(s.get("b2b")) is b), None) for b in (False, True))
+        if first and second:
+            pairs += 1
+            assert second <= first
+    assert pairs
+
+
+def test_trail_race_without_d_plus_still_progresses():
+    """A 70 km trail race with no D+ entered: long runs grow well beyond the longest recent run (16 km)."""
+    race = {"event_date": (TODAY + timedelta(weeks=20, days=5)).isoformat(), "name": "x", "distance_km": 70, "kind": "trail"}
+    plan = build_plan(today=TODAY, race=race, goal="trail-m", level="advanced", runs_per_week=5, start_km=50, vdot=52, target_vdot=None,
+                      prior_km=60, capacity_km=60, longest_recent_run_km=16, max_week_km=None, quality_delta=0, test_races=True, adjust=0)
+    assert max(s["total_km"] for w in plan["weeks"] for d in w["days"] for s in d["sessions"] if s["kind"] == "L") > 25
+
+
+def test_slower_easy_pace_lengthens_the_trail_long_run():
+    """An easy zone set slower gives longer trail long runs in time, and the same ones without a change."""
+    from app.plan.trail_long import render
+    usual = render(20, 500, 52)["total_s"]
+    with tuning.using({"pace_zones": {"easy": [0.5, 0.6]}}):
+        assert render(20, 500, 52)["total_s"] > usual * 1.1
+    assert render(20, 500, 52)["total_s"] == usual

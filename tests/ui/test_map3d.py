@@ -19,7 +19,7 @@ const page = { console, performance, AbortSignal, location: { origin: "" }, loca
   MODES: { paper: { vars: {} } }, themeMode: () => "paper", MutationObserver: class { observe() {} },
   fetch: () => new Promise((done) => { answer = (altitude_m) => done({ json: async () => ({ altitude_m }) }); }) };
 vm.createContext(page);
-vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), page);
+for (const file of process.argv.slice(1)) vm.runInContext(fs.readFileSync(file, "utf8"), page);
 const run = (code) => vm.runInContext(code, page);
 const m = { height: 0, moves: [], getCenterElevation: () => m.height, setCenterElevation: (h) => { m.height = h; }, getBearing: () => 0,
   getPitch: () => 0, cameraForBounds: () => ({ zoom: 14 }), once: (_, f) => { m.arrived = f; }, easeTo: (to) => m.moves.push(to) };
@@ -34,7 +34,7 @@ page.m = m;
 
 
 def play(steps: str):
-    done = subprocess.run(["node", "-e", SCRIPT.replace("STEPS", steps), str(STATIC / "map3d.js")],
+    done = subprocess.run(["node", "-e", SCRIPT.replace("STEPS", steps), str(STATIC / "map3d.js"), str(STATIC / "flyover.js")],
                           capture_output=True, text=True, timeout=30)
     assert done.returncode == 0, done.stderr[-1500:]
     return json.loads(done.stdout)

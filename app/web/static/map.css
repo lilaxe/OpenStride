@@ -262,6 +262,16 @@
   text-align: center;
 }
 
+.mp-message button {
+  margin-left: 6px;
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
 .mp-message.is-wait::before {
   content: "";
   display: inline-block;
@@ -512,6 +522,12 @@ button.wk-icon.mp-by { /* in a list: smaller */
   opacity: 0.4;
 }
 
+.mp-follow-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .mp-follow {
   display: flex;
   align-items: center;
@@ -725,6 +741,168 @@ dialog.mp-passport-dialog {
 .pp-preview.is-waiting canvas {
   grid-area: 1 / 1;
   opacity: 0.4;
+}
+
+/* --- saved maps (offline_maps.js) --- */
+
+dialog.offline-dialog {
+  width: min(1100px, calc(100vw - 48px));
+  max-width: none;
+}
+
+.offline-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--card-x);
+  margin-top: 8px;
+}
+
+.offline-map {
+  position: relative;
+  height: min(560px, calc(100dvh - 190px));
+}
+
+.offline-map .maplibregl-canvas {
+  cursor: pointer;
+}
+
+.offline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.offline-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+
+.offline-legend .is-roads {
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.offline-legend .is-seen {
+  background: color-mix(in srgb, var(--data-amber) 60%, transparent);
+}
+
+.offline-legend .is-picked {
+  border: 2px solid var(--text);
+}
+
+.offline-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+  min-height: 0;
+  max-height: min(588px, calc(100dvh - 162px));
+  margin-left: -8px; /* the maps and zones selected keep their edge in line with the text */
+  padding-left: 8px;
+  overflow-y: auto;
+}
+
+.offline-side h4 {
+  margin: 0;
+}
+
+.offline-side ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+dialog.app-dialog .offline-degrees {
+  margin: 2px 0 0;
+  font-size: var(--fs-xs);
+}
+
+.offline-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--row-border);
+  font-size: var(--fs-sm);
+}
+
+.offline-kind {
+  justify-self: start;
+  padding: 2px 8px;
+  margin-left: -8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  text-align: left;
+  box-shadow: none;
+}
+
+.offline-kind:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+}
+
+.offline-kind[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--data-amber) 25%, transparent);
+}
+
+.offline-row small,
+.offline-zones small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.offline-size {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.offline-bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(var(--ink-rgb), 0.1);
+}
+
+.offline-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.offline-zones button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  text-align: left;
+  box-shadow: none;
+}
+
+.offline-zones button:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+}
+
+.offline-zones .is-picked {
+  background: var(--accent-soft);
 }
 
 /* map of the front image: drawn out of sight */

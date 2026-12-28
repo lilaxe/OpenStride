@@ -8,11 +8,11 @@ from app.plan import terrain as pt
 from app.terrain.profile import clean, default_profile
 from tests.plan.test_terrain_selection import PARIS, _plan
 
-PARIS_WEEKEND = clean({**PARIS, "weekend_gain_m": [400, 700]})[0]
+PARIS_WEEKEND = clean({**PARIS, "outing_m": {"nature": 550}})[0]
 
 
 def test_paris_peak_weeks_are_about_seventy_percent():
-    """The three biggest weeks of the Paris profile (forest outings 400-700 m) place 65-80 % of their D+ on average; the
+    """The three biggest weeks of the Paris profile (forest outings of 550 m at most) place 65-80 % of their D+ on average; the
     specific block is below 80 % and the plan lists, in order, a trip or shock weekend, more weekday stairs or
     treadmill time, then time on feet and strength."""
     plan = _plan(terrain=PARIS_WEEKEND)
@@ -25,15 +25,15 @@ def test_paris_peak_weeks_are_about_seventy_percent():
 
 
 def test_long_runs_carry_what_the_weekend_terrain_gives():
-    """With forest outings of 400-700 m, the long run carries at most 700 m and the second day 400 m, and says so."""
+    """With forest outings of 550 m at most, no long run carries more, and it says so."""
     plan = _plan(terrain=PARIS_WEEKEND)
     longs = [s for w in plan["weeks"] for d in w["days"] for s in d["sessions"] if s["kind"] == "L" and s.get("gain_m")]
-    assert all(s["gain_m"] <= (400 if s.get("b2b") else 700) for s in longs)
-    assert any("Your terrain gives about" in s.get("description", "") for s in longs)
+    assert all(s["gain_m"] <= 550 for s in longs)
+    assert any("Your places give about" in s.get("description", "") for s in longs)
 
 
 def test_no_coverage_without_a_terrain_profile():
-    """Default profile (nature trails every day): no coverage block, week D+ unchanged."""
+    """Default profile (hilly routes every day): no coverage block, week D+ unchanged."""
     plan = _plan(terrain=default_profile())
     assert "vertical_coverage" not in plan
     assert not any("placed_m" in (w.get("vertical") or {}) for w in plan["weeks"])

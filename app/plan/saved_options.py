@@ -20,7 +20,7 @@ def current_monday(today: date) -> str:
     return (today - timedelta(days=today.weekday())).isoformat()
 
 
-def _runs_now(params: dict, plan: dict, monday: str) -> int:
+def runs_now(params: dict, plan: dict, monday: str) -> int:
     """Runs per week of the week of `monday` (last change from that week or before, else the plan's)."""
     changes = [c for c in params.get("runs_changes") or [] if c["from"] <= monday]
     return int(changes[-1]["runs"] if changes else params.get("runs_per_week") or plan.get("runs_per_week") or 4)
@@ -30,7 +30,7 @@ def options_state(params: dict, plan: dict, today: date) -> dict:
     """Generation options of the upcoming weeks, as the Update panel shows them."""
     profile = PROFILES.get(plan.get("goal"), MAINTENANCE)  # plan without a race: maintenance rules
     return {"quality_delta": int(params.get("quality_delta") or 0), "max_week_km": params.get("max_week_km"),
-            "runs": _runs_now(params, plan, current_monday(today)), "max_runs": profile.max_runs,
+            "runs": runs_now(params, plan, current_monday(today)), "max_runs": profile.max_runs,
             "other_races": params.get("other_races") is not False, "strength": params.get("strength") is not False,
             "target_s": params.get("target_s"),
             "strength_per_week": int(params.get("strength_per_week") or STRENGTH_PER_WEEK),

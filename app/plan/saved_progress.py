@@ -1,6 +1,7 @@
 """What was run, carried into the update of a saved plan: past weeks and workouts already done kept as they were, long
 runs credited, trajectory lowered when the last weeks fell short (rules: header of app.plan.saved)."""
 
+from collections.abc import Collection
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -47,6 +48,41 @@ def merge_weeks(old_weeks: list[dict], new_weeks: list[dict], today: date, run_d
     return kept + new_weeks
 
 
+KEPT = "kept_as_is"  # stored week whose changes were refused in the preview: the next updates leave it as it is too
+
+
+def kept_weeks(plan: dict) -> set[str]:
+    """Mondays (ISO) of the weeks of a stored plan left out of the updates."""
+    return {w["monday"] for w in plan["weeks"] if w.get(KEPT)}
+
+
+def _fixed_events(week: dict) -> tuple:
+    """What a week cannot refuse: its races and mountain trips."""
+    return bool(week.get("race_week")), sorted(week.get("season_races") or []), sorted(t["start"] for t in week.get("trips") or [])
+
+
+def keepable_weeks(stored: dict, new: dict, today: date) -> set[str]:
+    """Mondays of the weeks to come that can stay as they were planned: none once the race has changed or with an
+    interruption (injury, illness), nor a week whose races or trips changed. `stored`, `new`: plans with their `race`."""
+    old_race, race = stored.get("race") or {}, new.get("race") or {}
+    if (any((old_race.get(k) or None) != (race.get(k) or None) for k in ("event_date", "distance_km", "elevation_gain_m", "kind"))
+            or stored["plan"].get("interruption") or new["plan"].get("interruption")):
+        return set()
+    monday = (today - timedelta(days=today.weekday())).isoformat()
+    old = {w["monday"]: w for w in stored["plan"]["weeks"]}
+    return {w["monday"] for w in new["plan"]["weeks"]
+            if w["monday"] >= monday and w["monday"] in old and _fixed_events(old[w["monday"]]) == _fixed_events(w)}
+
+
+def keep_weeks(stored: dict, new: dict, mondays: Collection[str], today: date) -> None:
+    """The weeks `mondays` of the recomputed plan `new` take back their stored content, and are marked so."""
+    held = keepable_weeks(stored, new, today) & set(mondays)
+    old = {w["monday"]: w for w in stored["plan"]["weeks"]}
+    weeks = [old[w["monday"]] if w["monday"] in held else w for w in new["plan"]["weeks"]]
+    new["plan"]["weeks"] = [{**{k: v for k, v in w.items() if k != KEPT}, **({KEPT: True} if w["monday"] in held else {})}
+                            for w in weeks]
+
+
 def keep_done_circuit(old_weeks: list[dict], new_weeks: list[dict], completed: set[str], today: date) -> None:
     """Climbing circuit of this week done today, or before its day: the planned one stays, as it was done."""
     iso, monday = today.isoformat(), (today - timedelta(days=today.weekday())).isoformat()
@@ -59,7 +95,7 @@ def keep_done_circuit(old_weeks: list[dict], new_weeks: list[dict], completed: s
         return
     for d in new["days"]:
         if d["date"] >= iso and d["date"] in planned:
-            d["sessions"] = [fast_copy(planned[d["date"]]) if s.get("id") in (CIRCUIT_ID, TRAIL_ENDURANCE_ID) else s
+            d["sessions"] = [fast_copy(planned[d["date"]]) if s.get("id") in (CIRCUIT_ID, TRAIL_ENDURANCE_ID) or (s["kind"] == "S" and s.get("climb")) else s
                              for s in d["sessions"]]
 
 LONG_RUN_DONE_RATIO = 0.9  # long run credited as planned if run at least 90 %

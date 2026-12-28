@@ -16,7 +16,7 @@ EXPECTED_PLANS = len(SEEDS) * PLANS_PER_SEED
 STRUCTURAL = ("bad_km", "pace_insane", "session_after_race", "no_race_on_date", "too_many_runs", "no_hours",
               "no_vertical", "descent_in_cutoff", "volume_jump", "gain_jump", "long_effort_too_long",
               "long_effort_share", "long_effort_jump", "b2b_count", "b2b_outside_specific",
-              "means_violation", "road_hills_used", "long_off_terrain", "shock_too_close")
+              "means_violation", "flat_day_climbs", "long_off_terrain", "shock_too_close")
 # taper_not_decreasing: one L plan, 3 runs a week, taper 3.1 -> 3.3 h (dated long run of D-14)
 CEILINGS = {"taper_not_decreasing": 2}
 

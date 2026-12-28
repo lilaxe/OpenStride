@@ -147,7 +147,7 @@ def get_physio_auto(db: DbSession):
 @router.put("/physio-settings")
 def put_physio_settings(body: PhysioSettings, db: DbSession):
     values = body.model_dump()
-    problem = physio_settings.problem(values)
+    problem = physio_settings.problem(values, automatic(db)["hr_max"])
     if problem:
         raise HTTPException(400, problem)
     return physio_settings.save(db, values)  # fitness.cache observes committed profile changes

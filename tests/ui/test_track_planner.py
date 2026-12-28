@@ -20,7 +20,7 @@ const clicks = {}; // handler of each button
 const node = (id) => (nodes[id] ??= stub({ addEventListener: (type, f) => { if (type === "click") clicks[id] = f; } }));
 const waiting = []; // requests without an answer yet
 const page = { console, setTimeout, clearTimeout, currentTab: "map", el: () => stub(), document: stub({ getElementById: node }),
-  localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  encodeURIComponent, localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
   fetch: (url, options = {}) => new Promise((done) => waiting.push({ url, method: options.method || "GET", body: options.body,
     answer: (data, status = 200) => done({ ok: status < 400, status, json: async () => data }) })) };
 ["fmtKm", "fmtDuration", "fmtElevation"].forEach((f) => { page[f] = String; });
@@ -134,3 +134,19 @@ def test_name_given_to_a_track_is_accepted():
       point(1, "Refuge ".repeat(9)); await drawn(); point(2, "Sommet ".repeat(9)); await drawn();
       return run("mpName()");""")
     assert name.startswith("Refuge") and len(name) <= 80
+
+
+def test_places_are_suggested_while_typing():
+    """One request once the typing pauses, none under 3 letters nor for a text already asked; an answer that comes after more
+    typing is left out."""
+    asked = play("""const field = nodes["mp-search"] ??= stub({ value: "" }), log = [];
+      page.mpMap = null; page.mpPlaceRow = () => 0; run("mpPlaceRow = (p) => p.name");
+      const list = stub({ hidden: true, querySelector: () => null, replaceChildren: (...rows) => log.push(rows) }); nodes["mp-places"] = list;
+      const type = async (text, ms = 450) => { node("mp-search").value = text; run("mpSuggest()"); await new Promise((f) => setTimeout(f, ms)); };
+      const sent = () => waiting.map((r) => r.url.split("q=")[1]);
+      await type("ch"); await type("cha", 20); await type("cham"); const first = sent();
+      await type("chamo"); log.length = 0;
+      waiting[0].answer({ places: [{ name: "late" }] }); await new Promise((f) => setTimeout(f, 5)); const late = log.flat();
+      waiting[1].answer({ places: [{ name: "Chamonix" }] }); await new Promise((f) => setTimeout(f, 5)); const shown = log.flat();
+      await type("cham"); return { first, late, shown, all: sent(), again: log.at(-1) };""")
+    assert asked == {"first": ["cham"], "late": [], "shown": ["Chamonix"], "all": ["cham", "chamo"], "again": ["late"]}

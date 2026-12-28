@@ -502,8 +502,8 @@ document.getElementById("backup-file").addEventListener("change", async (e) => {
   location.reload();
 });
 
-// Reset (button right of the profile): back to the state of a fresh clone, see app/reset.py
-document.getElementById("btn-reset-app").addEventListener("click", async () => {
+// Reset (settings.js): back to the state of a fresh clone, see app/reset.py
+async function resetApp() {
   const ok = await appConfirm(
     "Save a backup first. Reset deletes the database, settings, API keys, caches and preferences. " +
       "The backup folder stays. OpenStride then closes.",
@@ -516,7 +516,7 @@ document.getElementById("btn-reset-app").addEventListener("click", async () => {
   } catch (e) {
     appAlert(`Reset not possible: ${e.message || e.name}`);
   }
-});
+}
 
 // Database tab: search by name (typed, 300 ms pause) and activity type reload the first page
 (() => {

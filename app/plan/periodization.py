@@ -162,8 +162,11 @@ def race_frames(goal: str, n_weeks: int, with_tests: bool = True, first_monday: 
     phases = phase_layout(goal, n_weeks, taper)
     flags = recovery_flags(phases)
     profile = goal_profile(goal)
-    factors = ((tuning.get("taper_factor_w1", goal), tuning.get("taper_factor_race", goal))
-               if profile.short_race and len(profile.taper_factors) == taper and not light else None)
+    # the last two weeks follow the tuned factors, a week before them the usual one of its taper
+    factors = ((*TAPER_FACTORS[taper], tuning.get("taper_factor_w1", goal), tuning.get("taper_factor_race", goal))
+               if profile.short_race and not light else None)
+    if factors:
+        factors = (factors[:taper - 2] if taper > 2 else ()) + factors[-min(taper, 2):]
     frames = [
         WeekFrame(index=i, phase=phases[i], weeks_to_race=n_weeks - 1 - i, recovery=flags[i],
                   taper_step=(i - (n_weeks - taper)) if i >= n_weeks - taper else None,

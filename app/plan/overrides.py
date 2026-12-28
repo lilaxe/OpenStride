@@ -195,7 +195,7 @@ def context(payload: dict, today: date | None = None) -> dict:
         # 5 km / 10 km / half: goal rules (workouts per phase, test race, race-pace km)
         "road": road,
         "race_intensity": road.race_intensity if road else None,
-        "terrain": (plan.get("meta") or {}).get("terrain"),  # profile the plan was drawn with (app.plan.terrain)
+        "terrain": pt.plan_terrain(plan),  # profile the plan was drawn with (app.plan.terrain)
         "break": break_days(plan, today),
     }
 
@@ -478,7 +478,7 @@ def _drawn_quality(week: dict, ctx: dict, day: str | None, q_vdot: float, race_p
     else:
         phases = road.quality if road else PHASE_QUALITY
         table = phases.get(phase) or phases["base"]
-    means = pt.day_means(terrain, day, road=not is_trail_goal(goal)) if day else None
+    means = pt.day_means(terrain, day) if day else None
     cands = (pt.keep_allowed(ss.pool(table[0], goal, ctx["level"], phase), means, terrain)
              or pt.keep_allowed(ss.pool(["Threshold"], goal, ctx["level"], phase), means, terrain))
     return ss.Rotation().pick(cands, q_vdot, (week.get("target_km") or 40) * tuning.get("quality_share"), race_pace=race_pace)

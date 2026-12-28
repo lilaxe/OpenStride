@@ -175,7 +175,7 @@ async function mpDraw() {
   mpShow();
   if (!mp.points.length) return;
   const waited = mp.legs.some((leg) => !leg.track && leg.by === "path");
-  const slow = waited && setTimeout(() => { if (turn === mpTurn) mpMessage("Looking for the way…", "wait"); }, 700);
+  const slow = waited && setTimeout(() => { if (turn === mpTurn) mpMessage(mpSaved() && mp.activity !== "road" ? "BRouter is computing the way…" : `Asking ${mp.activity === "road" ? "Valhalla" : "BRouter"} for the way${mpFar() ? (mp.activity === "road" ? ": about a minute for far points" : ": a minute or more for far points") : ""}…`, "wait"); }, 700);
   let answer = null;
   mpDrawing = true;
   try {
@@ -193,7 +193,49 @@ async function mpDraw() {
   Object.assign(mp, mpWithFigures(answer));
   const lost = mp.legs.find((leg) => leg.error);
   mpMessage(lost ? `${lost.error[0].toUpperCase()}${lost.error.slice(1)}: straight line instead.` : "");
+  if (lost && /not reachable/.test(lost.error)) mpOfferSaved();
+  if (!lost && mp.legs.some((leg) => leg.rough)) mpOfferRetry();
   mpShow();
+}
+
+// A leg to draw in stages (app.tracks.routing, WHOLE_M): several requests
+const mpMetres = (a, b) => Math.hypot(b.lat - a.lat, (b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180)) * 111195;
+function mpFar() {
+  const far = mp.activity === "road" ? 90000 : 40000; // drawn in pieces, app/tracks/routing.py
+  return mp.legs.some((leg, k) => !leg.track && leg.by === "path" && mpMetres(mp.points[k], mp.points[k + 1]) > far);
+}
+
+// Zones whose paths are on this computer (offline_maps.js): the server decides whether the way is computed here (local_router.py)
+const MP_ZONE_DEG = 5;
+let mpRoads = {};
+const mpZoneOf = (lat, lng) => { // as app/maps/zones.py zone_of
+  const [x, y] = [lng, lat].map((v) => Math.floor(v / MP_ZONE_DEG) * MP_ZONE_DEG);
+  return `${x < 0 ? "W" : "E"}${Math.abs(x)}_${y < 0 ? "S" : "N"}${Math.abs(y)}`;
+};
+const mpSaved = () => mp.points.length > 0 && mp.points.every((p) => mpRoads[mpZoneOf(p.lat, p.lng)]);
+const mpShowSaved = () => { mpEl("mp-offline").textContent = mpSaved() ? "Paths saved" : "Saved maps"; };
+mpEl("mp-offline").addEventListener("click", () => offOpen(mp.points.at(-1) || mpMap?.getCenter()));
+async function mpRoadsLoad() {
+  const res = await fetch("/api/offline/roads").catch(() => null);
+  if (res?.ok) mpRoads = (await res.json()).squares;
+  mpShowSaved();
+}
+
+// No service answered: the paths of the zone can be saved for the next time
+function mpOfferSaved() {
+  const save = el("button", null, "Saved maps");
+  save.type = "button";
+  save.addEventListener("click", () => offOpen(mp.points.at(-1)));
+  mpEl("mp-message").append(" ", save);
+}
+
+// The usual service did not answer: way by Valhalla, or over the zones saved when one around misses
+function mpOfferRetry() {
+  mpMessage(mp.activity === "road" ? "No connection: way over the roads of cars, computed on this computer." : "Approximate way: the BRouter service did not answer.");
+  const again = el("button", null, "Try again");
+  again.type = "button";
+  again.addEventListener("click", () => mpEdit({ legs: mp.legs.map((leg) => (leg.rough ? mpNewLeg("path") : leg)) }));
+  mpEl("mp-message").append(" ", again);
 }
 
 // Each leg carries its own figures: they stay right while the others are drawn again
@@ -246,6 +288,7 @@ function mpShow() {
   mpEl("mp-reverse").disabled = !ready;
   mpEl("mp-fit").disabled = !ready;
   mpShowLock();
+  mpShowSaved();
   mpEl("mp-back").disabled = !ready || mpLoop();
   mpEl("mp-save-row").hidden = !ready;
   ["mp-gpx", "mp-passport"].forEach((id) => { mpEl(id).disabled = waiting; });
@@ -438,35 +481,76 @@ function mpProfileAt(at) {
 
 // --- search ------------------------------------------------------------------------------------------------------------
 
+const MP_SEARCH_MS = 400; // pause in the typing before a request: Photon is a free service
+const mpFound = new Map(); // places by request: a letter erased asks nothing again
+let mpSearchTimer = null;
+let mpListed = ""; // text the places listed are for
+
+// While typing (from 3 letters); the places listed stay until the next ones come
+function mpSuggest() {
+  clearTimeout(mpSearchTimer);
+  const text = mpEl("mp-search").value.trim();
+  if (text.length < 3) mpClosePlaces();
+  else mpSearchTimer = setTimeout(mpSearch, MP_SEARCH_MS);
+}
+
+// Enter or the button: the first place when they are listed for this text, otherwise the search at once
+function mpSubmitSearch() {
+  clearTimeout(mpSearchTimer);
+  const first = mpEl("mp-places").querySelector("button");
+  if (first && !mpEl("mp-places").hidden && mpListed === mpEl("mp-search").value.trim()) first.click();
+  else mpSearch();
+}
+
+function mpClosePlaces() {
+  mpListed = "";
+  mpEl("mp-places").replaceChildren();
+  mpEl("mp-places").hidden = true;
+}
+
 async function mpSearch() {
   const text = mpEl("mp-search").value.trim();
+  if (text.length < 2) return mpClosePlaces();
   const list = mpEl("mp-places");
-  list.replaceChildren();
-  list.hidden = text.length < 2;
-  if (list.hidden) return;
-  list.appendChild(el("li", "mp-places-note", "Searching…"));
+  if (list.hidden || !list.querySelector("button")) list.replaceChildren(el("li", "mp-places-note", "Searching…"));
+  list.hidden = false;
   const near = mpMap?.getCenter();
-  const res = await fetch(`/api/tracks/places?q=${encodeURIComponent(text)}${near ? `&lat=${near.lat.toFixed(2)}&lng=${near.lng.toFixed(2)}` : ""}`);
-  if (mpEl("mp-search").value.trim() !== text) return;
-  const places = res.ok ? (await res.json()).places : null;
-  list.replaceChildren();
-  if (!places?.length) {
-    list.appendChild(el("li", "mp-places-note", places ? "No place found." : "Search not reachable: check the internet connection."));
-    return;
+  const url = `/api/tracks/places?q=${encodeURIComponent(text)}${near ? `&lat=${near.lat.toFixed(2)}&lng=${near.lng.toFixed(2)}` : ""}`;
+  let places = mpFound.get(url);
+  if (!places) {
+    const res = await fetch(url).catch(() => null);
+    places = res?.ok ? (await res.json()).places : null;
+    if (places) mpFound.set(url, places);
+    if (mpEl("mp-search").value.trim() !== text) return undefined; // typed further meanwhile
   }
-  places.forEach((place) => {
-    const item = el("li");
-    const b = el("button");
-    b.type = "button";
-    b.append(el("strong", null, place.name), el("span", null, place.detail));
-    b.addEventListener("click", () => {
-      list.hidden = true;
-      mpEl("mp-search").value = "";
-      mpShowPlace(place.detail === "coordinates" ? { ...place, label: place.name, name: null } : place);
-    });
-    item.appendChild(b);
-    list.appendChild(item);
+  mpListed = text;
+  list.replaceChildren(...(places?.length ? places.map(mpPlaceRow)
+    : [el("li", "mp-places-note", places ? "No place found." : "Search not reachable: check the internet connection.")]));
+  return undefined;
+}
+
+function mpPlaceRow(place) {
+  const item = el("li");
+  const b = el("button");
+  b.type = "button";
+  b.append(el("strong", null, place.name), el("span", null, place.detail));
+  b.addEventListener("click", () => {
+    mpEl("mp-search").value = "";
+    mpClosePlaces();
+    mpShowPlace(place.detail === "coordinates" ? { ...place, label: place.name, name: null } : place);
   });
+  item.appendChild(b);
+  return item;
+}
+
+// Up and down arrows: from the field to the places and back
+function mpPlaceKeys(e) {
+  if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+  const stops = [mpEl("mp-search"), ...mpEl("mp-places").querySelectorAll("button")];
+  const next = stops[stops.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1)];
+  if (!next || mpEl("mp-places").hidden) return;
+  e.preventDefault();
+  next.focus();
 }
 
 // --- files and saved tracks -----------------------------------------------------------------------------------------------
@@ -626,6 +710,7 @@ async function loadMap() {
   }
   if (mpUnfinished() && !mpDrawing) mpDraw(); // closed before the answer
   else mpShow();
+  mpRoadsLoad();
   const lists = mpLoadSaved().catch(() => {}); // shown under the map, they shorten it: before the track is framed
   const wait = "Loading the map…";
   if (!mpMap && mpEl("mp-message").hidden) mpMessage(wait, "wait");
@@ -669,7 +754,10 @@ mpEl("mp-name").addEventListener("input", (e) => {
   mpKeepDraft();
 });
 mpEl("mp-expand").addEventListener("click", () => mpExpand(!mpEl("mp-main").classList.contains("is-enlarged")));
-mpEl("mp-search-form").addEventListener("submit", (e) => { e.preventDefault(); mpSearch(); });
+mpEl("mp-search-form").addEventListener("submit", (e) => { e.preventDefault(); mpSubmitSearch(); });
+mpEl("mp-search-form").addEventListener("keydown", mpPlaceKeys);
+mpEl("mp-search").addEventListener("input", mpSuggest);
+mpEl("mp-search").addEventListener("click", () => { if (mpEl("mp-places").hidden) mpSuggest(); }); // closed by a click elsewhere
 mpEl("mp-chart").addEventListener("mouseleave", () => mpShowHover(null));
 mpEl("mp-file").accept = MP_FILE_TYPES;
 mpEl("mp-file").addEventListener("change", (e) => { mpReadFile(e.target.files[0]); e.target.value = ""; });

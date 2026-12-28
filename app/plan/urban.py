@@ -6,10 +6,14 @@ A D+ trains three things, each with its own substitute (research note: strength 
 - braking: descents, stairs walked down, step-downs of the circuit.
 
 The plan adds them by itself when a week lacks D+: nothing to switch on. A climbing means is used only on the weekdays
-where the terrain profile (Tuning > Terrain) has it; the session lasts as long as the easy run it replaces. Terrain
-not filled in: the lack is read from the D+ of the recent runs, and only the strength is added.
+where the terrain profile (Tuning > Terrain) has it. Each place has one role, so that one added never takes from another:
+stairs and treadmill stand in for an easy run, as long as it, the stair machine (a gym) for the leg strength of the week. A plan
+without strength puts the machine in place of an easy run too. A day with stairs and a treadmill: the stairs, for their
+descent. Terrain not filled in: the lack is read from the D+ of the recent runs, and only the strength is added.
 """
 
+import math
+from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 
 from app.db.models import Activity
@@ -18,12 +22,18 @@ from app.plan import effort as ef
 from app.plan import sessions as ss
 from app.plan import terrain as pt
 from app.plan.dplus import session_equiv
+from app.plan.meta import race_weeks
 from app.plan.placement import CIRCUIT_PHASES, TRAIL_ENDURANCE_ID, add_climbing_circuits, refresh_circuits
 from app.strength.vertical import CIRCUIT_ID
+from app.terrain.profile import LONG_PLACES, place_outing
 from app.workouts.library import b
-from app.workouts.render import render_workout
+from app.workouts.render import fmt_duration, render_workout
 
 CLIMB_MEANS = ("stair_machine", "treadmill", "stairs")
+STRENGTH_MEANS = "stair_machine"  # in place of the leg strength
+MINUTE_ROOM_M = 15  # kept under the weekly cap: the climbs are rounded to whole minutes
+MACHINE_EASY_MIN = 5  # easy steps before and after the climbs that replace the strength
+SOURCES = ("nature", "road_hills", "stairs", "stair_machine", "treadmill", "trip")  # where the D+ of a week is climbed
 LABELS = {"stairs": "stairs", "stair_machine": "stair machine", "treadmill": "inclined treadmill"}
 # choices of the application [assumption]
 BIG_GAP = 0.5  # below this share of the D+: up to two climbing sessions a week
@@ -31,7 +41,6 @@ WARMUP_MIN, COOLDOWN_MIN = 10, 5
 CLIMB_MIN = (15, 40)  # climbing block, shortest and longest
 UP_M_H = 720  # easy climb on stairs or a stair machine (60 steps of 20 cm a minute)
 HIKE_KMH = 5.0
-MIN_INCLINE = 8.0  # treadmill below this slope: not a climbing session
 
 
 def _profile(profile: dict | None) -> dict | None:
@@ -44,15 +53,15 @@ def means_of_day(profile: dict | None, day: str) -> list[str]:
     if not profile:
         return []
     has = profile["days"].get(str(date.fromisoformat(day).weekday()), [])
-    incline = (profile.get("treadmill") or {}).get("incline_max_pct") or pt.TREADMILL_INCLINE_PCT
-    return [m for m in CLIMB_MEANS if m in has and (m != "treadmill" or incline >= MIN_INCLINE)]
+    incline = pt.treadmill_incline(profile)
+    return [m for m in CLIMB_MEANS if m in has and (m != "treadmill" or incline >= pt.MIN_INCLINE)]
 
 
 def climb_means(profile: dict | None) -> list[dict]:
     """Stairs, stair machine and treadmill with their D+ per hour, whether the terrain profile has them on a weekday
     and, for the treadmill, the slope used (D+ converter of the Strength tab)."""
     has = {m for i in range(7) for m in means_of_day(profile, date(2024, 1, 1 + i).isoformat())}  # 1 Jan 2024: a Monday
-    incline = min(((profile or {}).get("treadmill") or {}).get("incline_max_pct") or pt.TREADMILL_INCLINE_PCT, pt.TREADMILL_INCLINE_PCT)
+    incline = min(pt.treadmill_incline(profile), pt.TREADMILL_INCLINE_PCT)
     return [{"means": m, "label": LABELS[m], "rate_m_h": round(climb_rate(m, profile)), "available": m in has,
              "incline_pct": incline if m == "treadmill" else None} for m in CLIMB_MEANS]
 
@@ -62,7 +71,7 @@ def climb_rate(means: str, profile: dict | None) -> float:
     if means == "stairs":
         return 1 / (1 / UP_M_H + 1 / pt.DOWN_STAIRS_RATE_M_H)
     if means == "treadmill":
-        incline = ((profile or {}).get("treadmill") or {}).get("incline_max_pct") or pt.TREADMILL_INCLINE_PCT
+        incline = pt.treadmill_incline(profile)
         return pt.treadmill_vertical_m_h(HIKE_KMH, min(incline, pt.TREADMILL_INCLINE_PCT) / 100)
     return UP_M_H
 
@@ -92,13 +101,13 @@ def session(means: str, easy_s: float, vdot: float, profile: dict | None, after_
         how = "Climb at an easy effort, walk down"
         how += f": about {max(1, round(gain / height))} climbs of your {height:g} m stairs." if height else " and start again."
     elif means == "treadmill":
-        incline = ((profile or {}).get("treadmill") or {}).get("incline_max_pct") or pt.TREADMILL_INCLINE_PCT
+        incline = pt.treadmill_incline(profile)
         how = f"Walk fast at {min(incline, pt.TREADMILL_INCLINE_PCT):g} %, about {HIKE_KMH:g} km/h, without holding the rails."
     else:
         how = "About 60 steps a minute, without leaning on the rails."
     text = f"{how} Effort where you can still talk. About {gain} m D+, counted in the week."
     if after_strength:
-        text = "After the leg strength session of the day. " + text
+        text = "After the leg strength of the day. " + text
     w = render_workout({"id": f"climb-{means}", "name": f"Climbing: {LABELS[means]}", "category": "Endurance",
                         "description": text,
                         "blocks": [b("easy", s=warmup_s, rpe="1-2", label="Warm-up"),
@@ -111,7 +120,7 @@ def session(means: str, easy_s: float, vdot: float, profile: dict | None, after_
                 view["total_km"] = round(view["total_km"] - item["km"], 1)
                 item["km"] = 0
         view["work_km"] = 0.0
-        view["total_text"] = f"≈ {round(view['total_s'] / 60)} min"
+        view["total_text"] = f"≈ {fmt_duration(round(view['total_s'] / 60) * 60)}"
     view.update(means=means, gain_m=gain, descent_m=gain if means == "stairs" else 0, climb=means,
                 climb_m_h=int(round(climb_rate(means, profile), -1)))
     return view
@@ -127,6 +136,12 @@ def _eligible(w: dict) -> bool:
             and not w.get("test") and not any(s.get("trip") or s.get("b2b") or s["kind"] in ("T", "R") for s in sessions))
 
 
+def _run_means(w: dict, d: dict, profile: dict) -> list[str]:
+    """Means that can take an easy run of that day: the stair machine only when no leg strength of the week can move to it."""
+    kept_for_strength = any(STRENGTH_MEANS in means_of_day(profile, w["days"][i]["date"]) for i in _strength_days(w))
+    return [m for m in means_of_day(profile, d["date"]) if m != STRENGTH_MEANS or not kept_for_strength]
+
+
 def _climb_days(w: dict, before: dict | None, profile: dict, today: date) -> list[tuple[int, dict, dict]]:
     """Easy runs of the week that can climb: upcoming, long enough, on a day with a means, not next to a long run; away
     from leg strength first, then the longest."""
@@ -137,14 +152,51 @@ def _climb_days(w: dict, before: dict | None, profile: dict, today: date) -> lis
     shortest = (WARMUP_MIN + COOLDOWN_MIN + CLIMB_MIN[0]) * 60
     free = [(i, d, s) for i, d, s in sessions
             if s["kind"] == "E" and s.get("total_s", 0) >= shortest and d["date"] >= today.isoformat()
-            and not longs & {i - 1, i + 1} and means_of_day(profile, d["date"])]
+            and not longs & {i - 1, i + 1} and _run_means(w, d, profile)]
     strength = _strength_days(w)
     return sorted(free, key=lambda x: (x[0] in strength, -x[2]["total_s"], x[0]))
 
 
 def _strength_days(w: dict) -> set[int]:
-    """Weekdays with leg-endurance strength."""
-    return {i for i, d in enumerate(w["days"]) for s in d["sessions"] if s["kind"] == "S" and s["id"] == TRAIL_ENDURANCE_ID}
+    """Weekdays with leg-endurance strength, or the climbs in its place."""
+    return {i for i, d in enumerate(w["days"]) for s in d["sessions"]
+            if s["kind"] == "S" and (s["id"] == TRAIL_ENDURANCE_ID or s.get("climb"))}
+
+
+def strength_climb(missing_m: float) -> dict:
+    """Climbs on a stair machine in place of the leg strength, for a week that lacks `missing_m` of D+. Kind of a strength
+    workout: neither a run nor km."""
+    minutes = int(min(max(math.ceil(missing_m / UP_M_H * 60), CLIMB_MIN[0]), CLIMB_MIN[1]))
+    gain, total = climb_gain(STRENGTH_MEANS, minutes, None), minutes + 2 * MACHINE_EASY_MIN
+    easy = {"text": f"{MACHINE_EASY_MIN} min", "note": None}
+    return {"kind": "S", "id": f"climb-{STRENGTH_MEANS}", "name": f"Climbing: {LABELS[STRENGTH_MEANS]}", "total_text": f"≈ {fmt_duration(total * 60)}", "total_s": total * 60,
+            "description": f"In place of the leg strength. About 60 steps a minute, without leaning on the rails. Effort where you can still talk. About {gain} m D+, counted in the week.",
+            "steps": [{"label": "Easy start", **easy}, {"label": LABELS[STRENGTH_MEANS].capitalize(), "text": f"{minutes} min", "note": f"≈ {gain} m"},
+                      {"label": "Easy end", **easy}],
+            "climb": STRENGTH_MEANS, "means": STRENGTH_MEANS, "gain_m": gain, "descent_m": 0, "climb_m_h": UP_M_H}
+
+
+def climb_for_strength(weeks: list[dict], profile: dict | None, today: date, max_week_km: float | None = None,
+                       off: tuple[date, date] | None = None) -> None:
+    """In the build and specific weeks under 80 % of their D+, the leg strength of a day with a stair machine becomes climbs
+    there, within the weekly cap. `off`: days of an interruption that does not allow it. Changes the weeks in place."""
+    if not (profile := _profile(profile)):
+        return
+    for w in weeks:
+        if not _eligible(w) or w["vertical"]["coverage"] >= pt.COVERAGE_ALERT:
+            continue
+        for d in w["days"]:
+            s = next((s for s in d["sessions"] if s.get("id") == TRAIL_ENDURANCE_ID), None)
+            if off and off[0].isoformat() <= d["date"] <= off[1].isoformat():
+                continue
+            if s and STRENGTH_MEANS in means_of_day(profile, d["date"]) and d["date"] >= today.isoformat():
+                room = (max_week_km - ef.total_effort(x for day in w["days"] for x in day["sessions"])) * 100 if max_week_km else math.inf
+                view = strength_climb(min(w["vertical"]["gain_m"] - w["vertical"]["placed_m"], room - MINUTE_ROOM_M))
+                if view["gain_m"] > room:  # no room for the shortest one: the circuit stays
+                    continue
+                s.clear()
+                s.update(view)
+                refresh_totals([w])
 
 
 def _climb_view(w: dict, s: dict, means: str, vdot: float, profile: dict, with_strength: bool,
@@ -163,15 +215,16 @@ def _climb_view(w: dict, s: dict, means: str, vdot: float, profile: dict, with_s
 
 
 def add_climbing(weeks: list[dict], profile: dict | None, vdot: float, today: date,
-                 max_week_km: float | None = None) -> int:
-    """Turn easy runs into climbing sessions: one in a week under 80 % of its D+, up to two under 50 %.
+                 max_week_km: float | None = None, lack: list[float | None] | None = None) -> int:
+    """Turn easy runs into climbing sessions: one in a week under 80 % of its D+, up to two under 50 %. `lack`: coverage of each week
+    before the climbs in place of the strength, so that those never take away a session (None: the present one).
     Prefer a separate day from leg strength. Upcoming days with a means only, never next to a long run. Changes the weeks in place and
     returns the number of sessions."""
     profile, count = _profile(profile), 0
     if not profile:
         return 0
-    for before, w in zip([None, *weeks], weeks, strict=False):
-        cov = w["vertical"]["coverage"] if _eligible(w) else pt.COVERAGE_ALERT
+    for k, (before, w) in enumerate(zip([None, *weeks], weeks, strict=False)):
+        cov = (lack[k] if lack else w["vertical"]["coverage"]) if _eligible(w) else pt.COVERAGE_ALERT
         wanted = 0 if cov >= pt.COVERAGE_ALERT else 2 if cov < BIG_GAP else 1
         if not wanted:
             continue
@@ -181,15 +234,14 @@ def add_climbing(weeks: list[dict], profile: dict | None, vdot: float, today: da
         for i, d, s in _climb_days(w, before, profile, today):
             if remaining <= 0 or len(used) >= wanted:
                 break
-            minutes = climb_minutes(s["total_s"])
-            options = sorted(means_of_day(profile, d["date"]), key=lambda m: -climb_gain(m, minutes, profile))
-            # second session of the week: stairs when the day has them, for their descent
-            means = "stairs" if used and "stairs" not in used and "stairs" in options else options[0]
-            view = _climb_view(w, s, means, vdot, profile, i in strength, max_week_km)
+            now = pt.session_gain(s, i, profile)  # hilly routes: the run climbs already
+            views = [v for m in _run_means(w, d, profile) if (v := _climb_view(w, s, m, vdot, profile, i in strength, max_week_km))]
+            # stairs first: they train the descent too; else the means that climbs the most
+            view = max((v for v in views if v["gain_m"] > now), key=lambda v: (v["means"] == "stairs", v["gain_m"]), default=None)
             if view is None:
                 continue
-            used.append(means)
-            remaining -= max(0, view["gain_m"] - (s.get("gain_m") or 0))
+            used.append(view["means"])
+            remaining -= view["gain_m"] - now
             s.clear()
             s.update(view)
         if used:
@@ -204,8 +256,8 @@ def _descent_placed(w: dict, profile: dict) -> float:
         for s in d["sessions"]:
             if s.get("descent_m") is not None:
                 total += s["descent_m"]
-            elif s["kind"] == "E" and pt.has_long_means(profile, date.fromisoformat(d["date"]).weekday()):
-                total += s.get("total_s", 0) / 3600 * pt.EASY_OUTING_M_H
+            elif s["kind"] == "E":
+                total += pt.session_gain(s, date.fromisoformat(d["date"]).weekday(), profile)
     return total
 
 
@@ -220,49 +272,130 @@ def _descent_coverage(weeks, profile):
             v["descent_coverage"] = round(_descent_placed(week, profile) / v["descent_m"], 3)
 
 
-def gauges(weeks: list[dict], profile: dict | None, gain_per_km: float | None = None) -> dict | None:
-    """The three loads over the build and specific weeks (recovery weeks left out): share of the D+ placed, weeks
-    with a leg-endurance workout, share of the D- placed, and the D+ asked, placed and equivalent in strength in an
-    average week."""
-    profile = _profile(profile)
-    kept = [w for w in weeks if w["phase"] in CIRCUIT_PHASES and not w.get("recovery_week") and not w.get("race_week")
+def _load_weeks(weeks: list[dict]) -> list[dict]:
+    """Build and specific weeks, recovery and race weeks left out."""
+    return [w for w in weeks if w["phase"] in CIRCUIT_PHASES and not w.get("recovery_week") and not w.get("race_week")
             and "placed_m" in (w.get("vertical") or {})]
+
+
+def _average_weeks(weeks: list[dict]) -> list[dict]:
+    """Weeks the averages are read on: those of the specific phase, where the race asks for the most D+; else of the build."""
+    kept = _load_weeks(weeks)
+    return [w for w in kept if w["phase"] == "specific"] or kept
+
+
+def source(s: dict, weekday: int, profile: dict) -> str:
+    """Place where a session climbs: the one it was drawn for, else that of the long runs of its day; an easy run climbs on
+    hilly routes only. "trip": a mountain trip, away from the places of the week."""
+    if s.get("trip"):
+        return "trip"
+    return s.get("climb") or s.get("means") or (s["kind"] != "E" and pt.long_place(profile, weekday)) or "nature"
+
+
+PART_KINDS = ("long", "workout", "easy", "strength")  # sessions of a week that can climb
+
+
+def placed_parts(weeks: list[dict], profile: dict) -> dict | None:
+    """Sessions that climb the D+ placed in an average week: {"parts": [{"kind", "gain_m", "places": {place: m}}], "limited",
+    "weeks"}, `kind`: long run, workout, easy run (on hilly routes, stairs or a treadmill), climbs in place of the strength. Their sum is the
+    `placed_m_week` of the gauges. `limited`: weeks whose long run reaches the most D+ of one run in its place."""
+    kept = _average_weeks(weeks)
     if not kept:
         return None
-    strength = [[s for d in w["days"] for s in d["sessions"] if s["kind"] == "S"] for w in kept]
-    strong = sum(1 for items in strength if any(s["id"] in (CIRCUIT_ID, TRAIL_ENDURANCE_ID) for s in items))
+    gains, limited = defaultdict(lambda: defaultdict(float)), 0
+    for w in kept:
+        at_limit = False
+        for d in w["days"]:
+            weekday = date.fromisoformat(d["date"]).weekday()
+            for s in d["sessions"]:
+                gain = pt.session_gain(s, weekday, profile)
+                if not gain:
+                    continue
+                kind = {"L": "long", "E": "easy", "S": "strength"}.get(s["kind"], "workout")
+                place = source(s, weekday, profile)
+                gains[kind][place] += gain
+                limit = place_outing(profile, place) if kind == "long" and place in LONG_PLACES else None
+                at_limit |= limit is not None and gain >= limit - 10
+        limited += at_limit
+    placed = int(round(sum(w["vertical"]["placed_m"] for w in kept) / len(kept), -1))
+    parts = [{"kind": k, "gain_m": int(round(sum(gains[k].values()) / len(kept), -1)),
+              "places": {p: int(round(gains[k][p] / len(kept), -1)) for p in SOURCES if p in gains[k]}} for k in PART_KINDS if k in gains]
+    if parts:  # rounding of the parts, on the largest
+        max(parts, key=lambda p: p["gain_m"])["gain_m"] += placed - sum(p["gain_m"] for p in parts)
+    return {"parts": [p for p in parts if p["gain_m"]], "weeks": len(kept), "limited": limited}
+
+
+WEEK_FIELDS = ("kind", "name", "category", "role", "total_text")
+
+
+def typical_week(weeks: list[dict], profile: dict) -> list[list[dict]]:
+    """Sessions of each weekday of the week whose D+ is the closest to the average one (_average_weeks): what a
+    tile of Plan shows (WEEK_FIELDS), with the "gain_m" placed there and its "source"."""
+    kept = _average_weeks(weeks)
+    if not kept:
+        return []
+    mean = sum(w["vertical"]["placed_m"] for w in kept) / len(kept)
+    week = min(kept, key=lambda w: (any(s.get("b2b") or s.get("trip") for d in w["days"] for s in d["sessions"]),
+                                    abs(w["vertical"]["placed_m"] - mean)))
+    out = []
+    for d in week["days"]:
+        weekday, items = date.fromisoformat(d["date"]).weekday(), []
+        for s in d["sessions"]:
+            gain = int(round(pt.session_gain(s, weekday, profile), -1))
+            items.append({**{k: s[k] for k in WEEK_FIELDS if k in s}, "gain_m": gain, "source": source(s, weekday, profile) if gain else None})
+        out.append(items)
+    return out
+
+
+def gauges(weeks: list[dict], profile: dict | None, gain_per_km: float | None = None) -> dict | None:
+    """The three loads: share of the D+ placed, build and specific weeks with a leg-endurance workout, share of the D- placed, and
+    the D+ asked, aimed at (COVERAGE_ALERT of it), placed and equivalent in strength in an average week of `phase` (_average_weeks)."""
+    profile = _profile(profile)
+    kept = _average_weeks(weeks)
+    if not kept:
+        return None
+    def strength(some):
+        return [[s for d in w["days"] for s in d["sessions"] if s["kind"] == "S"] for w in some]
+    load = _load_weeks(weeks)
+    strong = sum(1 for items in strength(load) if any(s["id"] in (CIRCUIT_ID, TRAIL_ENDURANCE_ID) or s.get("climb") for s in items))
     gain = sum(w["vertical"]["gain_m"] for w in kept)
     descent = sum(w["vertical"].get("descent_m") or 0 for w in kept)
     down = sum(_descent_placed(w, profile) if profile else w["planned_km"] * (gain_per_km or 0) for w in kept)
     placed = sum(w["vertical"]["placed_m"] for w in kept)
-    equiv = sum(session_equiv(s) for items in strength for s in items)
-    return {"climb": _share(placed, gain),
-            "asked_m_week": int(round(gain / len(kept), -1)), "placed_m_week": int(round(placed / len(kept), -1)),
-            "strength": {"weeks": strong, "of": len(kept)}, "equiv_m_week": int(round(equiv / len(kept), -1)),
+    equiv = sum(session_equiv(s) for items in strength(kept) for s in items)
+    return {"climb": _share(placed, gain), "phase": kept[0]["phase"],
+            "asked_m_week": (asked := int(round(gain / len(kept), -1))), "target_m_week": int(round(asked * pt.COVERAGE_ALERT, -1)),
+            "placed_m_week": int(round(placed / len(kept), -1)),
+            "strength": {"weeks": strong, "of": len(load)}, "equiv_m_week": int(round(equiv / len(kept), -1)),
             "descent": _share(down, descent)}
 
 
 def _share(part: float, whole: float) -> float | None:
-    return round(part / whole, 2) if whole else None
+    return math.floor(part / whole * 100 + 1e-9) / 100 if whole else None  # never rounded up to a target
 
 
 def summary(weeks: list[dict], profile: dict | None, gain_per_km: float | None) -> dict | None:
-    """What the plan shows: the gauges, and the number of circuits and climbing sessions it added."""
+    """What the plan shows: the gauges, and the number of circuits and climbing sessions it added (`strength_climbs`: those in place
+    of the strength)."""
     g = gauges(weeks, profile, gain_per_km)
     if not g:
         return None
     sessions = [s for w in weeks for d in w["days"] for s in d["sessions"]]
     return {"gauges": g, "circuits": sum(1 for s in sessions if s.get("id") == CIRCUIT_ID),
-            "climbs": sum(1 for s in sessions if s.get("climb")), "estimated": _profile(profile) is None}
+            "climbs": sum(1 for s in sessions if s.get("climb")),
+            "strength_climbs": sum(1 for s in sessions if s.get("climb") and s["kind"] == "S"), "estimated": _profile(profile) is None}
 
 
 def compose(weeks: list[dict], profile: dict | None, race_date: date | None, vdot: float, today: date,
-            gain_per_km: float | None = None, max_week_km: float | None = None) -> tuple[dict, dict] | None:
-    """Everything a trail plan adds for the D+ its weeks lack: climbing sessions, then circuits. Returns the coverage
+            gain_per_km: float | None = None, max_week_km: float | None = None, off: tuple[date, date] | None = None) -> tuple[dict, dict] | None:
+    """Everything a trail plan adds for the D+ its weeks lack: climbs in place of the strength, then of easy runs, then circuits. Returns the coverage
     (climbing sessions included) and the summary; None when the lack cannot be known."""
     if not pt.coverage(weeks, profile, race_date, gain_per_km):
         return None
-    add_climbing(weeks, profile, vdot, today, max_week_km)
+    lack = [(w.get("vertical") or {}).get("coverage") for w in weeks]
+    climb_for_strength(weeks, profile, today, max_week_km, off)
+    pt.coverage(weeks, profile, race_date, gain_per_km)
+    add_climbing(weeks, profile, vdot, today, max_week_km, lack)
     # Size strength against the remaining gap. Circuits themselves never add elevation.
     coverage = pt.coverage(weeks, profile, race_date, gain_per_km)
     _descent_coverage(weeks, profile)
@@ -286,7 +419,7 @@ def refresh(plan: dict, race_date: str | None, today: date | None = None, comple
     if not plan.get("urban"):
         return
     meta = plan.get("meta") or {}
-    profile, ratio = meta.get("terrain"), meta.get("recent_gain_per_km")
+    profile, ratio = pt.plan_terrain(plan), meta.get("recent_gain_per_km")
     cov = pt.coverage(plan["weeks"], profile, date.fromisoformat(race_date) if race_date else None, ratio)
     if cov and plan.get("vertical_coverage") and not plan.get("season_plan"):
         plan["vertical_coverage"] = cov
@@ -294,7 +427,7 @@ def refresh(plan: dict, race_date: str | None, today: date | None = None, comple
         _descent_coverage(plan["weeks"], profile)
         refresh_circuits(plan["weeks"], today.isoformat(), pt.COVERAGE_ALERT, completed, keep_numbers=True)
         refresh_totals(plan["weeks"])
-    plan["urban"] = summary(plan["weeks"], profile, ratio)
+    plan["urban"] = summary(race_weeks(plan), profile, ratio)
 
 
 # --- Athlete ----------------------------------------------------------------------------------

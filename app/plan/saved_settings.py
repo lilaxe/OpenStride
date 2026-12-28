@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import SavedPlan
 from app.plan.saved_options import with_runs
+from app.plan.saved_progress import kept_weeks
 from app.plan.saved import set_param_adjust, set_param_runs_changes, apply_update
 
 
@@ -21,7 +22,7 @@ def set_adjust(db: Session, plan_id: int, level: int, today: date | None = None)
     previous = int(json.loads(row.params_json).get("adjust") or 0)
     set_param_adjust(row, max(-2, min(2, int(level))))
     db.commit()
-    result = apply_update(db, plan_id, today=today)
+    result = apply_update(db, plan_id, today=today, keep=())
     if result is not None and not result.get("possible", True):
         set_param_adjust(row, previous)  # plan not recomputable: the slider stays that of the displayed plan
         db.commit()
@@ -48,11 +49,20 @@ def set_runs_from(db: Session, plan_id: int, monday: str, runs: int, today: date
     previous = list(params.get("runs_changes") or [])
     set_param_runs_changes(row, with_runs(previous, params, plan, monday, runs))
     db.commit()
-    result = apply_update(db, plan_id, today=today)
+    result = apply_update(db, plan_id, today=today, keep={m for m in kept_weeks(plan) if m < monday})
     if result is not None and not result.get("possible", True):
         set_param_runs_changes(row, previous)  # plan not recomputable: previous setting
         db.commit()
     return result
+
+
+def _still_kept(row: SavedPlan, before: dict, after: dict) -> set[str]:
+    """Weeks left out of the updates that stay so after a change of the settings: a setting asked for a week, or for the
+    whole plan, applies to it."""
+    if any(before.get(k) != after.get(k) for k in ("quality_delta", "shift_weeks")):
+        return set()
+    old, new = ({(k, m, v) for k in ("week_adjust", "recovery_weeks") for m, v in (p.get(k) or {}).items()} for p in (before, after))
+    return kept_weeks(json.loads(row.payload_json)["plan"]) - {monday for _, monday, _ in old ^ new}
 
 
 def _update_params(db: Session, plan_id: int, mutate, today: date | None = None) -> dict | None:
@@ -67,7 +77,7 @@ def _update_params(db: Session, plan_id: int, mutate, today: date | None = None)
     mutate(params)
     row.params_json = json.dumps(params)
     db.commit()
-    result = apply_update(db, plan_id, today=today)
+    result = apply_update(db, plan_id, today=today, keep=_still_kept(row, json.loads(previous), params))
     if result is not None and not result.get("possible", True):
         row.params_json = previous
         db.commit()

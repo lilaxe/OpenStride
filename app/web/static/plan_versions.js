@@ -277,8 +277,8 @@ function planVersionWeeks(view) {
 
 function planDiffSessionText(x) {
   const kind = PLAN_KIND[x.kind] || PLAN_KIND.E;
-  const size = x.text || (x.km ? `${x.km} km` : "");
-  return `${kind.label} · ${x.name || "—"}${size ? ` (${size.replace(/ (km|min)/g, "\u00a0$1")})` : ""}`; // number and unit kept together
+  const size = planDiffSize(x);
+  return `${kind.label} · ${x.name || "—"}${size ? ` (${size})` : ""}`; // number and unit kept together
 }
 
 // why a day counts as changed when both sides read the same: library variant or volume rounding
@@ -290,7 +290,29 @@ function planDiffHiddenChange(day) {
   return "same name: volume changed by less than the displayed rounding";
 }
 
-// day-by-day table of a week: before / after, changed days marked
+const planDiffDay = (iso) => `${PLAN_CMP_DAY[(new Date(`${iso}T00:00:00`).getDay() + 6) % 7]} ${planDate(iso, { day: "numeric" })}`;
+
+const planDiffSize = (x) => [x.text || (x.km ? `${x.km} km` : ""), x.gain_m && `${x.gain_m} m D+`].filter(Boolean).join(", ").replace(/ (km|min)/g, "\u00a0$1");
+
+// What changes on a day, in a line: "Trail long run 10.5 km → 14 km", "Easy run → Climbing: stairs"
+function planDiffWords(day) {
+  const key = (x) => `${x.name}|${planDiffSize(x)}`;
+  const only = (list, others) => list.filter((x) => !others.some((o) => key(o) === key(x)));
+  const [before, after] = [only(day.before, day.after), only(day.after, day.before)];
+  const names = (list) => list.map((x) => x.name || "—").join(" + ");
+  if (!before.length && !after.length) return "another variant of the same workout";
+  if (!before.length) return `+ ${names(after)}`;
+  if (!after.length) return `${names(before)} removed`;
+  if (before.length > 1 || after.length > 1) return `${names(before)} → ${names(after)}`;
+  const [a, b] = [before[0].name || "—", after[0].name || "—"];
+  if (a === b) return `${a}, ${planDiffSize(before[0])} → ${planDiffSize(after[0])}`;
+  const [from, to] = [a.split(" "), b.split(" ")];
+  let same = 0;
+  while (same < Math.min(from.length, to.length) - 1 && from[same] === to[same]) same += 1;
+  return same > 1 ? `${from.slice(0, same).join(" ")} ${from.slice(same).join(" ")} → ${to.slice(same).join(" ")}` : `${a} → ${b}`;
+}
+
+// changed days of a week, before / after; the others are named
 function planDiffWeekDetail(w) {
   const box = el("div", "plan-diff-detail");
   const days = w.days || [];
@@ -298,32 +320,36 @@ function planDiffWeekDetail(w) {
     box.appendChild(el("p", "load-note", "No day-by-day detail for this week (version saved before this detail existed)."));
     return box;
   }
-  const grid = el("table", "plan-diff-days");
-  const head = el("tr");
-  ["Day", "Before", "After"].forEach((h) => head.appendChild(el("th", null, h)));
-  grid.appendChild(head);
-  days.forEach((d) => {
-    const tr = el("tr", d.changed ? "plan-diff-day-changed" : null);
-    const date = new Date(`${d.date}T00:00:00`);
-    tr.appendChild(el("td", null, `${PLAN_CMP_DAY[(date.getDay() + 6) % 7]} ${planDate(d.date, { day: "numeric" })}`));
-    [d.before, d.after].forEach((list) => {
-      const td = el("td");
-      if (!list.length) td.appendChild(el("span", "plan-diff-rest", "Rest"));
-      list.forEach((x) => td.appendChild(el("div", null, planDiffSessionText(x))));
-      tr.appendChild(td);
+  const changed = days.filter((d) => d.changed);
+  if (changed.length) {
+    const grid = el("table", "plan-diff-days");
+    const head = el("tr");
+    ["Day", "Before", "After"].forEach((h) => head.appendChild(el("th", null, h)));
+    grid.appendChild(head);
+    changed.forEach((d) => {
+      const tr = el("tr");
+      tr.appendChild(el("td", null, planDiffDay(d.date)));
+      [d.before, d.after].forEach((list) => {
+        const td = el("td");
+        if (!list.length) td.appendChild(el("span", "plan-diff-rest", "Rest"));
+        list.forEach((x) => td.appendChild(el("div", null, planDiffSessionText(x))));
+        tr.appendChild(td);
+      });
+      grid.appendChild(tr);
+      const hidden = planDiffHiddenChange(d);
+      if (hidden) {
+        const note = el("tr", "plan-diff-day-note");
+        note.appendChild(el("td"));
+        const td = el("td", null, hidden);
+        td.colSpan = 2;
+        note.appendChild(td);
+        grid.appendChild(note);
+      }
     });
-    grid.appendChild(tr);
-    const hidden = planDiffHiddenChange(d);
-    if (hidden) {
-      const note = el("tr", "plan-diff-day-note");
-      note.appendChild(el("td"));
-      const td = el("td", null, hidden);
-      td.colSpan = 2;
-      note.appendChild(td);
-      grid.appendChild(note);
-    }
-  });
-  box.appendChild(grid);
+    box.appendChild(grid);
+  }
+  const same = days.filter((d) => !d.changed && (d.before.length || d.after.length)).map((d) => planDiffDay(d.date));
+  if (same.length) box.appendChild(el("p", "plan-diff-same", `Same workouts on ${same.join(", ")}.`));
   return box;
 }
 

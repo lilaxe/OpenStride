@@ -123,6 +123,16 @@
   "status": 404,
   "type": "application/json"
  },
+ "activity_playback": {
+  "shape": "null",
+  "status": 200,
+  "type": "application/json"
+ },
+ "activity_playback_missing": {
+  "shape": "null",
+  "status": 200,
+  "type": "application/json"
+ },
  "activity_restore": {
   "shape": {
    "restored": "int"
@@ -1528,6 +1538,120 @@
    "detail": "str"
   },
   "status": 400,
+  "type": "application/json"
+ },
+ "offline": {
+  "shape": {
+   "images": {
+    "cells": {},
+    "world": "int",
+    "zones": {}
+   },
+   "roads": {
+    "errors": {},
+    "program_bytes": "int",
+    "progress": {
+     "done": "int",
+     "total": "int"
+    },
+    "router_bytes": "int",
+    "squares": {},
+    "waiting": []
+   }
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "offline_catalogue_cut": {
+  "shape": {
+   "zones": {}
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "offline_delete_images": {
+  "shape": {
+   "images": {
+    "cells": {},
+    "world": "int",
+    "zones": {}
+   },
+   "roads": {
+    "errors": {},
+    "program_bytes": "int",
+    "progress": {
+     "done": "int",
+     "total": "int"
+    },
+    "router_bytes": "int",
+    "squares": {},
+    "waiting": []
+   }
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "offline_delete_roads": {
+  "shape": {
+   "errors": {},
+   "program_bytes": "int",
+   "progress": {
+    "done": "int",
+    "total": "int"
+   },
+   "router_bytes": "int",
+   "squares": {},
+   "waiting": []
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "offline_delete_unknown_map": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 404,
+  "type": "application/json"
+ },
+ "offline_download_bad_zone": {
+  "shape": {
+   "detail": [
+    {
+     "ctx": {
+      "pattern": "str"
+     },
+     "input": "str",
+     "loc": [
+      "str"
+     ],
+     "msg": "str",
+     "type": "str"
+    }
+   ]
+  },
+  "status": 422,
+  "type": "application/json"
+ },
+ "offline_download_cut": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 409,
+  "type": "application/json"
+ },
+ "offline_roads": {
+  "shape": {
+   "errors": {},
+   "program_bytes": "int",
+   "progress": {
+    "done": "int",
+    "total": "int"
+   },
+   "router_bytes": "int",
+   "squares": {},
+   "waiting": []
+  },
+  "status": 200,
   "type": "application/json"
  },
  "physio": {
@@ -4413,6 +4537,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -4486,6 +4611,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -4516,6 +4642,7 @@
          {
           "after": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -4525,6 +4652,7 @@
           ],
           "before": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -4660,6 +4788,7 @@
       "mas_weekly_cap_km": "float",
       "peak_lead_weeks": "int",
       "peak_max_growth": "float",
+      "prior_peak_margin": "float",
       "q2_min_weekly_km": "int",
       "quality_max_share": "float",
       "quality_share": "float",
@@ -4834,6 +4963,7 @@
       "mas_weekly_cap_km": "float",
       "peak_lead_weeks": "int",
       "peak_max_growth": "float",
+      "prior_peak_margin": "float",
       "q2_min_weekly_km": "int",
       "quality_max_share": "float",
       "quality_share": "float",
@@ -5434,6 +5564,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -5507,6 +5638,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -6050,6 +6182,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -6123,6 +6256,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -6153,6 +6287,7 @@
          {
           "after": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -6162,6 +6297,7 @@
           ],
           "before": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -6769,6 +6905,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -6842,6 +6979,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -6872,6 +7010,7 @@
          {
           "after": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "null",
@@ -6881,6 +7020,7 @@
           ],
           "before": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "null",
@@ -7467,6 +7607,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -7540,6 +7681,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -8119,6 +8261,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -8192,6 +8335,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -8305,6 +8449,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -8908,6 +9053,7 @@
         "mas_weekly_cap_km": "float",
         "peak_lead_weeks": "int",
         "peak_max_growth": "float",
+        "prior_peak_margin": "float",
         "q2_min_weekly_km": "int",
         "quality_max_share": "float",
         "quality_share": "float",
@@ -8984,6 +9130,7 @@
      "race_date": "str",
      "race_name": "str",
      "season_change": "null",
+     "terrain_change": "null",
      "trip_change": "null",
      "undo": "int",
      "updated_at": "str",
@@ -9014,6 +9161,7 @@
           {
            "after": [
             {
+             "gain_m": "null",
              "id": "str",
              "kind": "str",
              "km": "float",
@@ -9023,6 +9171,7 @@
            ],
            "before": [
             {
+             "gain_m": "null",
              "id": "str",
              "kind": "str",
              "km": "float",
@@ -9074,6 +9223,10 @@
    "update": {
     "base_version": "int",
     "changed": "bool",
+    "dplus_week": {
+     "after": "null",
+     "before": "null"
+    },
     "mp_km_last10w": {
      "after": "int",
      "before": "int"
@@ -9106,6 +9259,7 @@
        {
         "after": [
          {
+          "gain_m": "null",
           "id": "str",
           "kind": "str",
           "km": "float",
@@ -9115,6 +9269,7 @@
         ],
         "before": [
          {
+          "gain_m": "null",
           "id": "str",
           "kind": "str",
           "km": "float",
@@ -9167,6 +9322,10 @@
   "shape": {
    "base_version": "int",
    "changed": "bool",
+   "dplus_week": {
+    "after": "null",
+    "before": "null"
+   },
    "label": "str",
    "mp_km_last10w": {
     "after": "int",
@@ -9199,6 +9358,7 @@
       {
        "after": [
         {
+         "gain_m": "null",
          "id": "str",
          "kind": "str",
          "km": "float",
@@ -9208,6 +9368,7 @@
        ],
        "before": [
         {
+         "gain_m": "null",
          "id": "str",
          "kind": "str",
          "km": "float",
@@ -9220,6 +9381,8 @@
       }
      ],
      "index": "int",
+     "keepable": "bool",
+     "kept": "bool",
      "monday": "str",
      "phase": "str",
      "sessions_changed": "int"
@@ -9727,6 +9890,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -9800,6 +9964,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -10332,6 +10497,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -10405,6 +10571,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -10937,6 +11104,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -11010,6 +11178,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -11572,6 +11741,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -11648,6 +11818,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -11678,6 +11849,7 @@
          {
           "after": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -12240,6 +12412,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -12316,6 +12489,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -12346,6 +12520,7 @@
          {
           "after": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -12921,6 +13096,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -12997,6 +13173,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -13027,6 +13204,7 @@
          {
           "after": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -13036,6 +13214,7 @@
           ],
           "before": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -13583,6 +13762,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -13659,6 +13839,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -13689,6 +13870,7 @@
          {
           "after": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -13698,6 +13880,7 @@
           ],
           "before": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -14259,6 +14442,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -14332,6 +14516,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -14890,6 +15075,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -14966,6 +15152,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -14996,6 +15183,7 @@
          {
           "after": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -15605,6 +15793,7 @@
         "mas_weekly_cap_km": "float",
         "peak_lead_weeks": "int",
         "peak_max_growth": "float",
+        "prior_peak_margin": "float",
         "q2_min_weekly_km": "int",
         "quality_max_share": "float",
         "quality_share": "float",
@@ -15678,6 +15867,7 @@
      "race_date": "str",
      "race_name": "str",
      "season_change": "null",
+     "terrain_change": "null",
      "trip_change": "null",
      "undo": "int",
      "updated_at": "str",
@@ -15708,6 +15898,7 @@
           {
            "after": [
             {
+             "gain_m": "null",
              "id": "str",
              "kind": "str",
              "km": "null",
@@ -15717,6 +15908,7 @@
            ],
            "before": [
             {
+             "gain_m": "null",
              "id": "str",
              "kind": "str",
              "km": "null",
@@ -15772,6 +15964,10 @@
    "update": {
     "base_version": "int",
     "changed": "bool",
+    "dplus_week": {
+     "after": "null",
+     "before": "null"
+    },
     "mp_km_last10w": {
      "after": "int",
      "before": "int"
@@ -15804,6 +16000,7 @@
        {
         "after": [
          {
+          "gain_m": "null",
           "id": "str",
           "kind": "str",
           "km": "null",
@@ -15813,6 +16010,7 @@
         ],
         "before": [
          {
+          "gain_m": "null",
           "id": "str",
           "kind": "str",
           "km": "null",
@@ -16338,6 +16536,7 @@
         "mas_weekly_cap_km": "float",
         "peak_lead_weeks": "int",
         "peak_max_growth": "float",
+        "prior_peak_margin": "float",
         "q2_min_weekly_km": "int",
         "quality_max_share": "float",
         "quality_share": "float",
@@ -16411,6 +16610,7 @@
      "race_date": "str",
      "race_name": "str",
      "season_change": "null",
+     "terrain_change": "null",
      "trip_change": "null",
      "undo": "int",
      "updated_at": "str",
@@ -16441,6 +16641,7 @@
           {
            "after": [
             {
+             "gain_m": "null",
              "id": "str",
              "kind": "str",
              "km": "float",
@@ -16450,6 +16651,7 @@
            ],
            "before": [
             {
+             "gain_m": "null",
              "id": "str",
              "kind": "str",
              "km": "float",
@@ -16501,6 +16703,10 @@
    "update": {
     "base_version": "int",
     "changed": "bool",
+    "dplus_week": {
+     "after": "null",
+     "before": "null"
+    },
     "mp_km_last10w": {
      "after": "int",
      "before": "int"
@@ -16533,6 +16739,7 @@
        {
         "after": [
          {
+          "gain_m": "null",
           "id": "str",
           "kind": "str",
           "km": "float",
@@ -16542,6 +16749,7 @@
         ],
         "before": [
          {
+          "gain_m": "null",
           "id": "str",
           "kind": "str",
           "km": "float",
@@ -16582,6 +16790,10 @@
      "plan": "str"
     }
    ],
+   "dplus_week": {
+    "after": "null",
+    "before": "null"
+   },
    "mp_km_last10w": {
     "after": "int",
     "before": "int"
@@ -16613,6 +16825,7 @@
       {
        "after": [
         {
+         "gain_m": "null",
          "id": "str",
          "kind": "str",
          "km": "float",
@@ -16622,6 +16835,7 @@
        ],
        "before": [
         {
+         "gain_m": "null",
          "id": "str",
          "kind": "str",
          "km": "float",
@@ -16634,6 +16848,8 @@
       }
      ],
      "index": "int",
+     "keepable": "bool",
+     "kept": "bool",
      "monday": "str",
      "phase": "str",
      "sessions_changed": "int"
@@ -17146,6 +17362,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -17230,6 +17447,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -17260,6 +17478,7 @@
          {
           "after": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -17269,6 +17488,7 @@
           ],
           "before": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -17823,6 +18043,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -17899,6 +18120,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -17929,6 +18151,7 @@
          {
           "after": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -17938,6 +18161,7 @@
           ],
           "before": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "float",
@@ -18481,6 +18705,7 @@
         "mas_weekly_cap_km": "float",
         "peak_lead_weeks": "int",
         "peak_max_growth": "float",
+        "prior_peak_margin": "float",
         "q2_min_weekly_km": "int",
         "quality_max_share": "float",
         "quality_share": "float",
@@ -18554,6 +18779,7 @@
      "race_date": "str",
      "race_name": "str",
      "season_change": "null",
+     "terrain_change": "null",
      "trip_change": "null",
      "undo": "int",
      "updated_at": "str",
@@ -18595,6 +18821,10 @@
    "update": {
     "base_version": "int",
     "changed": "bool",
+    "dplus_week": {
+     "after": "null",
+     "before": "null"
+    },
     "mp_km_last10w": {
      "after": "int",
      "before": "int"
@@ -18632,10 +18862,675 @@
   "status": 409,
   "type": "application/json"
  },
+ "saved_update_keep": {
+  "shape": {
+   "plan": {
+    "calibration": {
+     "changed": "bool",
+     "current_pct": "float",
+     "plan_pct": "float"
+    },
+    "double_threshold": {
+     "doubles": [],
+     "eligible": [],
+     "enabled": "bool",
+     "level_ok": "bool"
+    },
+    "endurance": {
+     "end": "float",
+     "end_custom": "bool",
+     "end_default": "float",
+     "factors": [
+      "str"
+     ],
+     "max": "float",
+     "min": "float",
+     "predicted": "float",
+     "shift": "float",
+     "source": "str",
+     "value": "float"
+    },
+    "estimate": "null",
+    "events": [
+     {
+      "activity_id": "null",
+      "cutoff_h": "float",
+      "days_left": "int",
+      "distance_km": "float",
+      "elevation_gain_m": "float",
+      "elevation_loss_m": "float",
+      "event_date": "str",
+      "from_plan": "bool",
+      "id": "int",
+      "in_plan_range": "bool",
+      "kind": "str",
+      "km_effort": "float",
+      "name": "str",
+      "priority": "str",
+      "status": "str",
+      "target": "null",
+      "target_kind": "str",
+      "target_s": "null"
+     }
+    ],
+    "feedback": {
+     "current": {
+      "completion": "float",
+      "done": "int",
+      "load": "int",
+      "load_expected": "int",
+      "monday": "str",
+      "pain": "bool",
+      "planned": "int",
+      "rated": "int",
+      "ratio": "null",
+      "readiness": "null",
+      "rpe_avg": "null",
+      "rpe_expected": "null"
+     },
+     "last": "null",
+     "level": "int",
+     "ranges": {
+      "easy": "float",
+      "easy_completion_pct": "int",
+      "expected": "float",
+      "hard": "float",
+      "min_completion_pct": "int",
+      "readiness_low": "int",
+      "typical": "bool",
+      "very_hard": "float"
+     },
+     "suggestion": {
+      "delta": "int",
+      "level": "int",
+      "reasons": [
+       "str"
+      ]
+     }
+    },
+    "fitness": {
+     "confidence": "str",
+     "method": "str",
+     "n_runs_current": "int",
+     "runs": {
+      "confidence": "str",
+      "drift_pct": "null",
+      "faster_effort": {
+       "date": "str",
+       "fast_s": "int",
+       "km": "float",
+       "seconds": "int"
+      },
+      "from": "str",
+      "hr_max": "int",
+      "hr_rest": "int",
+      "hr_rest_default": "int",
+      "hr_rest_measured": "int",
+      "hr_rest_source": "str",
+      "hr_rest_week": "int",
+      "hr_rest_week_watch": "bool",
+      "idle_days": "int",
+      "long_runs": "int",
+      "loss_pct": "float",
+      "mas": "float",
+      "mas_high": "float",
+      "mas_low": "float",
+      "previous_model": "bool",
+      "runs_used": "int",
+      "to": "str"
+     },
+     "vdot": "float"
+    },
+    "goals": [
+     "str"
+    ],
+    "history": {
+     "capacity_km": "float",
+     "effort": {
+      "capacity_km": "float",
+      "longest_recent_run_km": "float",
+      "prior_block": {
+       "end": "str",
+       "mean_km": "float",
+       "peak_km": "float",
+       "retention": "float",
+       "start": "str",
+       "weeks_since": "int"
+      },
+      "prior_km": "float"
+     },
+     "longest_recent_run_km": "float",
+     "longest_road_run_12m_km": "float",
+     "longest_road_run_km": "float",
+     "prior_block": {
+      "end": "str",
+      "mean_km": "float",
+      "peak_km": "float",
+      "retention": "float",
+      "start": "str",
+      "weeks_since": "int"
+     },
+     "prior_km": "float",
+     "start_longest_effort_km": "float",
+     "start_longest_run_km": "float",
+     "start_weekly_effort_km": "float",
+     "start_weekly_km": "float"
+    },
+    "level": {
+     "calibration_pct": "float",
+     "estimated_vo2max": "float",
+     "mas": "float",
+     "n_runs": "int",
+     "race_age_weeks": "null",
+     "race_label": "null",
+     "race_share_pct": "null",
+     "source": "str",
+     "vdot": "float",
+     "vo2max_leger": "float"
+    },
+    "override_notes": [],
+    "overrides": {
+     "days": {},
+     "extra": {},
+     "pattern": "null",
+     "removed": {}
+    },
+    "plan": {
+     "adherence": {
+      "count": "int",
+      "done": "int",
+      "done_km": "int",
+      "km_pct": "null",
+      "missed": "int",
+      "partial": "int",
+      "planned_km": "int",
+      "recent": {
+       "count": "int",
+       "done": "int",
+       "done_km": "int",
+       "km_pct": "null",
+       "missed": "int",
+       "partial": "int",
+       "planned_km": "int",
+       "unit": "str"
+      },
+      "recent_weeks": "int",
+      "unit": "str"
+     },
+     "advice": [],
+     "bike_easy": "bool",
+     "capacity_km": "float",
+     "easy_adapt": {
+      "changed": [],
+      "mean_gap": "null",
+      "rated": "int",
+      "reasons": [],
+      "severe": "bool",
+      "state": "str"
+     },
+     "endurance_end": "float",
+     "endurance_now": "float",
+     "goal": "str",
+     "hours_per_week": "null",
+     "layout": {
+      "adjacent_hard": [],
+      "custom": "bool",
+      "strength": [
+       "int"
+      ],
+      "template": {
+       "1": "str",
+       "2": "str",
+       "4": "str",
+       "6": "str"
+      }
+     },
+     "level": "str",
+     "level_vdot": "float",
+     "longest_recent_run_km": "float",
+     "maintenance": "bool",
+     "mas": "float",
+     "meta": {
+      "adjustments": [],
+      "core_km": "int",
+      "intensity": {
+       "groups": [
+        {
+         "key": "str",
+         "km": "int",
+         "pct": "float"
+        }
+       ],
+       "total_km": "int",
+       "weeks": [
+        {
+         "dates": {
+          "easy": [
+           "str"
+          ],
+          "race": [],
+          "speed": [
+           "str"
+          ],
+          "threshold": []
+         },
+         "easy": "float",
+         "index": "int",
+         "race": "float",
+         "speed": "float",
+         "threshold": "float"
+        }
+       ]
+      },
+      "longest_long_run_km": "float",
+      "mp_km_last10w": "int",
+      "mp_km_total": "int",
+      "mp_max_km": "null",
+      "mp_target_km": "null",
+      "peak_km": "int",
+      "phases": [
+       {
+        "from_week": "int",
+        "label": "str",
+        "phase": "str",
+        "to_week": "int",
+        "weeks": "int"
+       }
+      ],
+      "prep_weeks": {
+       "default": "int",
+       "long": "bool",
+       "max": "int",
+       "min": "int",
+       "planned": "int",
+       "short": "bool"
+      },
+      "race_pace_km": "int",
+      "race_pace_km_total": "int",
+      "race_pace_label": "str",
+      "race_pace_max_km": "int",
+      "race_pace_target_km": "int",
+      "taper_factors": [
+       "float"
+      ],
+      "taper_weeks": "int",
+      "test_races": [
+       {
+        "date": "str",
+        "name": "str",
+        "week": "int"
+       }
+      ]
+     },
+     "peak_km": "int",
+     "prior_km": "float",
+     "runs_per_week": "int",
+     "start_km": "int",
+     "target_mas": "null",
+     "target_vdot": "null",
+     "trajectory": {
+      "adjustments": [],
+      "capacity_km": "float",
+      "frozen_at_week": "int",
+      "goal": "str",
+      "long_runs": [
+       "float"
+      ],
+      "longest_recent_run_km": "float",
+      "n_weeks": "int",
+      "past_long_runs": [],
+      "peak_km": "float",
+      "prior_km": "float",
+      "race_date": "str",
+      "start_km": "float",
+      "version": "int",
+      "volumes": [
+       "float"
+      ]
+     },
+     "vdot": "float",
+     "weeks": [
+      {
+       "adherence": {
+        "count": "int",
+        "done": "int",
+        "done_km": "int",
+        "km_pct": "null",
+        "missed": "int",
+        "partial": "int",
+        "planned_km": "int",
+        "unit": "str"
+       },
+       "days": [
+        {
+         "before_plan": "bool",
+         "date": "str",
+         "day": "str",
+         "done": [],
+         "edit": {
+          "kind": "str",
+          "origin": "null",
+          "override": "null",
+          "pattern": "bool"
+         },
+         "past": "bool",
+         "sessions": [
+          {
+           "id": "str",
+           "kind": "str",
+           "name": "str",
+           "total_s": "int",
+           "total_text": "str"
+          }
+         ],
+         "strength_done": []
+        }
+       ],
+       "done_km": "int",
+       "index": "int",
+       "long_km": "float",
+       "monday": "str",
+       "mp_km": "float",
+       "phase": "str",
+       "phase_label": "str",
+       "planned_km": "int",
+       "planned_time": "str",
+       "quality_b": "float",
+       "quality_vdot": "float",
+       "race_week": "bool",
+       "recovery_week": "bool",
+       "rp_km": "float",
+       "target_km": "int",
+       "test": "null",
+       "warnings": [],
+       "weeks_to_race": "int"
+      }
+     ]
+    },
+    "race": {
+     "days_left": "int",
+     "distance_km": "float",
+     "event_date": "str",
+     "id": "null",
+     "kind": "str",
+     "name": "str",
+     "priority": "str",
+     "target": "null"
+    },
+    "readiness": {
+     "available": "bool",
+     "date": "null",
+     "level": "null",
+     "score": "null"
+    },
+    "realign_dismissed": "null",
+    "recent": {
+     "longest_km": "float",
+     "runs_per_week": "int",
+     "weekly_effort_km": "float",
+     "weekly_km": "float"
+    },
+    "reference": {
+     "estimated_vo2max": "float",
+     "level": {
+      "calibration_pct": "float",
+      "mas": "float",
+      "vdot": "float"
+     },
+     "mas": "float",
+     "records_vdot": {
+      "activity": "str",
+      "date": "str",
+      "distance_km": "float",
+      "mas": "float",
+      "value": "float"
+     },
+     "source": "str",
+     "value": "float"
+    },
+    "safety": "null",
+    "saved": {
+     "created_at": "str",
+     "id": "int",
+     "interruption_change": "null",
+     "name": "str",
+     "params": {
+      "adjust": "int",
+      "bike_easy": "bool",
+      "event_id": "int",
+      "followed": {
+       "last_run": "str",
+       "runs": "int",
+       "share": "float",
+       "vdot": "float",
+       "week": "str"
+      },
+      "goal": "str",
+      "maintenance": "bool",
+      "other_races": "bool",
+      "quality_delta": "int",
+      "race_date": "str",
+      "race_kind": "str",
+      "race_km": "float",
+      "race_name": "str",
+      "race_priority": "str",
+      "runs_per_week": "int",
+      "strength": "bool",
+      "test_races": "bool",
+      "tuning": {},
+      "tuning_snapshot": {
+       "matrix": {
+        "base": [
+         [
+          "str"
+         ]
+        ],
+        "build": [
+         [
+          "str"
+         ]
+        ],
+        "specific": [
+         [
+          "str"
+         ]
+        ],
+        "taper": [
+         [
+          "str"
+         ]
+        ]
+       },
+       "paces": {},
+       "params": {
+        "above_prior_increase": "float",
+        "dose_window": "float",
+        "easy_max_km": "float",
+        "easy_max_long_ratio": "float",
+        "easy_max_share": "float",
+        "long_share_taper": "float",
+        "long_step": "float",
+        "mas_weekly_cap": "float",
+        "mas_weekly_cap_km": "float",
+        "peak_lead_weeks": "int",
+        "peak_max_growth": "float",
+        "prior_peak_margin": "float",
+        "q2_min_weekly_km": "int",
+        "quality_max_share": "float",
+        "quality_share": "float",
+        "ramp_max_factor": "float",
+        "ramp_min_step_km": "float",
+        "recovery_dose_factor": "float",
+        "recovery_long_factor": "float",
+        "recovery_week_factor": "float",
+        "return_increase": "float",
+        "short_peak_scale": "float",
+        "single_quality_alternate": "int",
+        "specific_share": "float",
+        "specific_speed_every": "int",
+        "specific_weeks_max": "int",
+        "specific_weeks_min": "int",
+        "taper_factor_race": "float",
+        "taper_factor_w1": "float",
+        "taper_weeks": "int",
+        "threshold_weekly_cap": "float",
+        "weekly_increase": "float",
+        "window_min_variants": "int"
+       },
+       "zones": {
+        "10k": [
+         "float"
+        ],
+        "1500": [
+         "float"
+        ],
+        "5k": [
+         "float"
+        ],
+        "aerobic": [
+         "float"
+        ],
+        "easy": [
+         "float"
+        ],
+        "easy_low": [
+         "float"
+        ],
+        "half": [
+         "float"
+        ],
+        "interval": [
+         "float"
+        ],
+        "marathon": [
+         "float"
+        ],
+        "recovery": [
+         "float"
+        ],
+        "repetition": [
+         "float"
+        ],
+        "subthreshold": [
+         "float"
+        ],
+        "threshold": [
+         "float"
+        ]
+       }
+      }
+     },
+     "pending": {
+      "new_activities": "int",
+      "since": "str"
+     },
+     "race_change": "null",
+     "race_date": "str",
+     "race_name": "str",
+     "season_change": "null",
+     "terrain_change": "null",
+     "trip_change": "null",
+     "undo": "int",
+     "updated_at": "str",
+     "version": {
+      "computed_at": "str",
+      "created_at": "str",
+      "current": "bool",
+      "details": "null",
+      "has_overrides": "bool",
+      "id": "int",
+      "kind": "str",
+      "number": "int",
+      "summary": "str"
+     },
+     "versions_count": "int"
+    },
+    "target": "null",
+    "today": "str",
+    "trail_estimate": "null",
+    "unwell": "null",
+    "update_state": {
+     "options": {
+      "long_run": "bool",
+      "max_runs": "int",
+      "max_week_km": "null",
+      "other_races": "bool",
+      "quality_delta": "int",
+      "runs": "int",
+      "strength": "bool",
+      "strength_per_week": "int",
+      "target_s": "null"
+     },
+     "tuning": {
+      "changed": "bool",
+      "changes": []
+     }
+    }
+   },
+   "update": {
+    "base_version": "int",
+    "changed": "bool",
+    "dplus_week": {
+     "after": "null",
+     "before": "null"
+    },
+    "mp_km_last10w": {
+     "after": "int",
+     "before": "int"
+    },
+    "notes": [],
+    "overrides_kept": "int",
+    "peak_km": {
+     "after": "int",
+     "before": "int"
+    },
+    "possible": "bool",
+    "race_pace_km": {
+     "after": "int",
+     "before": "int",
+     "label": "str"
+    },
+    "sessions_changed": "int",
+    "summary": "str",
+    "unit": "str",
+    "vdot": {
+     "after": "float",
+     "before": "float"
+    },
+    "version": "int",
+    "weeks": []
+   }
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "saved_update_keep_bad": {
+  "shape": {
+   "detail": [
+    {
+     "ctx": {
+      "error": "str"
+     },
+     "input": "str",
+     "loc": [
+      "str"
+     ],
+     "msg": "str",
+     "type": "str"
+    }
+   ]
+  },
+  "status": 422,
+  "type": "application/json"
+ },
  "saved_update_preview": {
   "shape": {
    "base_version": "int",
    "changed": "bool",
+   "dplus_week": {
+    "after": "null",
+    "before": "null"
+   },
    "mp_km_last10w": {
     "after": "int",
     "before": "int"
@@ -19197,6 +20092,7 @@
         "mas_weekly_cap_km": "float",
         "peak_lead_weeks": "int",
         "peak_max_growth": "float",
+        "prior_peak_margin": "float",
         "q2_min_weekly_km": "int",
         "quality_max_share": "float",
         "quality_share": "float",
@@ -19270,6 +20166,7 @@
      "race_date": "str",
      "race_name": "str",
      "season_change": "null",
+     "terrain_change": "null",
      "trip_change": "null",
      "undo": "int",
      "updated_at": "str",
@@ -19317,6 +20214,10 @@
    "update": {
     "base_version": "int",
     "changed": "bool",
+    "dplus_week": {
+     "after": "null",
+     "before": "null"
+    },
     "mp_km_last10w": {
      "after": "int",
      "before": "int"
@@ -19866,6 +20767,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -19939,6 +20841,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -20284,6 +21187,7 @@
         {
          "after": [
           {
+           "gain_m": "null",
            "id": "str",
            "kind": "str",
            "km": "float",
@@ -20293,6 +21197,7 @@
          ],
          "before": [
           {
+           "gain_m": "null",
            "id": "str",
            "kind": "str",
            "km": "float",
@@ -20357,6 +21262,7 @@
         {
          "after": [
           {
+           "gain_m": "null",
            "id": "str",
            "kind": "str",
            "km": "float",
@@ -20366,6 +21272,7 @@
          ],
          "before": [
           {
+           "gain_m": "null",
            "id": "str",
            "kind": "str",
            "km": "float",
@@ -20430,6 +21337,7 @@
         {
          "after": [
           {
+           "gain_m": "null",
            "id": "str",
            "kind": "str",
            "km": "float",
@@ -20439,6 +21347,7 @@
          ],
          "before": [
           {
+           "gain_m": "null",
            "id": "str",
            "kind": "str",
            "km": "float",
@@ -20962,6 +21871,7 @@
        "mas_weekly_cap_km": "float",
        "peak_lead_weeks": "int",
        "peak_max_growth": "float",
+       "prior_peak_margin": "float",
        "q2_min_weekly_km": "int",
        "quality_max_share": "float",
        "quality_share": "float",
@@ -21038,6 +21948,7 @@
     "race_date": "str",
     "race_name": "str",
     "season_change": "null",
+    "terrain_change": "null",
     "trip_change": "null",
     "undo": "int",
     "updated_at": "str",
@@ -21068,6 +21979,7 @@
          {
           "after": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "null",
@@ -21077,6 +21989,7 @@
           ],
           "before": [
            {
+            "gain_m": "null",
             "id": "str",
             "kind": "str",
             "km": "null",
@@ -21138,6 +22051,24 @@
    "history_start": "str",
    "last_sync": "str",
    "source": "str"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "storage": {
+  "shape": {
+   "database": "int",
+   "maps": "int",
+   "roads": "int"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "storage_clear_maps": {
+  "shape": {
+   "database": "int",
+   "maps": "int",
+   "roads": "int"
   },
   "status": 200,
   "type": "application/json"
@@ -22109,6 +23040,11 @@
  },
  "terrain_get": {
   "shape": {
+   "assumed": {
+    "repeats": "int",
+    "road_hills_m": "int",
+    "stairs_m": "int"
+   },
    "climb_means": [
     {
      "available": "bool",
@@ -22119,6 +23055,10 @@
     }
    ],
    "default": {
+    "climb_m": {
+     "nature": "null",
+     "road_hills": "null"
+    },
     "days": {
      "0": [
       "str"
@@ -22142,13 +23082,15 @@
       "str"
      ]
     },
-    "longest_climb": "null",
-    "road_hills": "bool",
-    "stair_machine": "bool",
+    "outing_m": {
+     "nature": "null",
+     "road_hills": "null",
+     "stairs": "null"
+    },
+    "scenario": "null",
     "stairs_height_m": "null",
     "treadmill": "null",
-    "trips": [],
-    "weekend_gain_m": "null"
+    "trips": []
    },
    "is_default": "bool",
    "means": [
@@ -22158,6 +23100,10 @@
     }
    ],
    "profile": {
+    "climb_m": {
+     "nature": "null",
+     "road_hills": "null"
+    },
     "days": {
      "0": [
       "str"
@@ -22181,20 +23127,57 @@
       "str"
      ]
     },
-    "longest_climb": "null",
-    "road_hills": "bool",
-    "stair_machine": "bool",
+    "outing_m": {
+     "nature": "null",
+     "road_hills": "null",
+     "stairs": "null"
+    },
+    "scenario": "null",
     "stairs_height_m": "null",
     "treadmill": "null",
-    "trips": [],
-    "weekend_gain_m": "null"
-   }
+    "trips": []
+   },
+   "scenarios": [
+    {
+     "days": {
+      "0": [
+       "str"
+      ],
+      "1": [
+       "str"
+      ],
+      "2": [
+       "str"
+      ],
+      "3": [
+       "str"
+      ],
+      "4": [
+       "str"
+      ],
+      "5": [
+       "str"
+      ],
+      "6": [
+       "str"
+      ]
+     },
+     "hint": "str",
+     "key": "str",
+     "label": "str"
+    }
+   ]
   },
   "status": 200,
   "type": "application/json"
  },
  "terrain_get_after": {
   "shape": {
+   "assumed": {
+    "repeats": "int",
+    "road_hills_m": "int",
+    "stairs_m": "int"
+   },
    "climb_means": [
     {
      "available": "bool",
@@ -22205,6 +23188,10 @@
     }
    ],
    "default": {
+    "climb_m": {
+     "nature": "null",
+     "road_hills": "null"
+    },
     "days": {
      "0": [
       "str"
@@ -22228,13 +23215,15 @@
       "str"
      ]
     },
-    "longest_climb": "null",
-    "road_hills": "bool",
-    "stair_machine": "bool",
+    "outing_m": {
+     "nature": "null",
+     "road_hills": "null",
+     "stairs": "null"
+    },
+    "scenario": "null",
     "stairs_height_m": "null",
     "treadmill": "null",
-    "trips": [],
-    "weekend_gain_m": "null"
+    "trips": []
    },
    "is_default": "bool",
    "means": [
@@ -22244,6 +23233,10 @@
     }
    ],
    "profile": {
+    "climb_m": {
+     "nature": "int",
+     "road_hills": "null"
+    },
     "days": {
      "0": [
       "str"
@@ -22267,15 +23260,14 @@
       "str"
      ]
     },
-    "longest_climb": {
-     "duration_s": "int",
-     "grade_pct": "float"
+    "outing_m": {
+     "nature": "int",
+     "road_hills": "null",
+     "stairs": "null"
     },
-    "road_hills": "bool",
-    "stair_machine": "bool",
+    "scenario": "null",
     "stairs_height_m": "float",
     "treadmill": {
-     "decline_max_pct": "float",
      "incline_max_pct": "float"
     },
     "trips": [
@@ -22285,17 +23277,54 @@
       "place": "str",
       "start": "str"
      }
-    ],
-    "weekend_gain_m": [
-     "int"
     ]
-   }
+   },
+   "scenarios": [
+    {
+     "days": {
+      "0": [
+       "str"
+      ],
+      "1": [
+       "str"
+      ],
+      "2": [
+       "str"
+      ],
+      "3": [
+       "str"
+      ],
+      "4": [
+       "str"
+      ],
+      "5": [
+       "str"
+      ],
+      "6": [
+       "str"
+      ]
+     },
+     "hint": "str",
+     "key": "str",
+     "label": "str"
+    }
+   ]
   },
+  "status": 200,
+  "type": "application/json"
+ },
+ "terrain_plans": {
+  "shape": [],
   "status": 200,
   "type": "application/json"
  },
  "terrain_put": {
   "shape": {
+   "assumed": {
+    "repeats": "int",
+    "road_hills_m": "int",
+    "stairs_m": "int"
+   },
    "climb_means": [
     {
      "available": "bool",
@@ -22306,6 +23335,10 @@
     }
    ],
    "default": {
+    "climb_m": {
+     "nature": "null",
+     "road_hills": "null"
+    },
     "days": {
      "0": [
       "str"
@@ -22329,13 +23362,15 @@
       "str"
      ]
     },
-    "longest_climb": "null",
-    "road_hills": "bool",
-    "stair_machine": "bool",
+    "outing_m": {
+     "nature": "null",
+     "road_hills": "null",
+     "stairs": "null"
+    },
+    "scenario": "null",
     "stairs_height_m": "null",
     "treadmill": "null",
-    "trips": [],
-    "weekend_gain_m": "null"
+    "trips": []
    },
    "is_default": "bool",
    "means": [
@@ -22345,6 +23380,10 @@
     }
    ],
    "profile": {
+    "climb_m": {
+     "nature": "int",
+     "road_hills": "null"
+    },
     "days": {
      "0": [
       "str"
@@ -22368,15 +23407,14 @@
       "str"
      ]
     },
-    "longest_climb": {
-     "duration_s": "int",
-     "grade_pct": "float"
+    "outing_m": {
+     "nature": "int",
+     "road_hills": "null",
+     "stairs": "null"
     },
-    "road_hills": "bool",
-    "stair_machine": "bool",
+    "scenario": "null",
     "stairs_height_m": "float",
     "treadmill": {
-     "decline_max_pct": "float",
      "incline_max_pct": "float"
     },
     "trips": [
@@ -22386,11 +23424,38 @@
       "place": "str",
       "start": "str"
      }
-    ],
-    "weekend_gain_m": [
-     "int"
     ]
-   }
+   },
+   "scenarios": [
+    {
+     "days": {
+      "0": [
+       "str"
+      ],
+      "1": [
+       "str"
+      ],
+      "2": [
+       "str"
+      ],
+      "3": [
+       "str"
+      ],
+      "4": [
+       "str"
+      ],
+      "5": [
+       "str"
+      ],
+      "6": [
+       "str"
+      ]
+     },
+     "hint": "str",
+     "key": "str",
+     "label": "str"
+    }
+   ]
   },
   "status": 200,
   "type": "application/json"
@@ -22402,8 +23467,75 @@
   "status": 422,
   "type": "application/json"
  },
+ "terrain_reach": {
+  "shape": {
+   "available": "bool",
+   "cases": [
+    {
+     "case": "str",
+     "limited": "int",
+     "parts": [
+      {
+       "gain_m": "int",
+       "kind": "str",
+       "places": {
+        "nature": "int"
+       }
+      }
+     ],
+     "placed_m": "int",
+     "share": "float",
+     "strength_m": "int",
+     "weeks": "int"
+    }
+   ],
+   "phase": "str",
+   "race": {
+    "id": "int",
+    "moved": "bool",
+    "name": "str",
+    "planned": "bool",
+    "saved": "bool"
+   },
+   "races": [
+    {
+     "date": "str",
+     "id": "int",
+     "name": "str"
+    }
+   ],
+   "runs": "int",
+   "target_m": "int",
+   "week": [
+    [
+     {
+      "gain_m": "int",
+      "kind": "str",
+      "name": "str",
+      "source": "null",
+      "total_text": "str"
+     }
+    ]
+   ]
+  },
+  "status": 200,
+  "type": "application/json"
+ },
+ "terrain_reach_default": {
+  "shape": {
+   "available": "bool",
+   "reason": "str"
+  },
+  "status": 200,
+  "type": "application/json"
+ },
  "terrain_reset": {
   "shape": {
+   "assumed": {
+    "repeats": "int",
+    "road_hills_m": "int",
+    "stairs_m": "int"
+   },
    "climb_means": [
     {
      "available": "bool",
@@ -22414,6 +23546,10 @@
     }
    ],
    "default": {
+    "climb_m": {
+     "nature": "null",
+     "road_hills": "null"
+    },
     "days": {
      "0": [
       "str"
@@ -22437,13 +23573,15 @@
       "str"
      ]
     },
-    "longest_climb": "null",
-    "road_hills": "bool",
-    "stair_machine": "bool",
+    "outing_m": {
+     "nature": "null",
+     "road_hills": "null",
+     "stairs": "null"
+    },
+    "scenario": "null",
     "stairs_height_m": "null",
     "treadmill": "null",
-    "trips": [],
-    "weekend_gain_m": "null"
+    "trips": []
    },
    "is_default": "bool",
    "means": [
@@ -22453,6 +23591,10 @@
     }
    ],
    "profile": {
+    "climb_m": {
+     "nature": "null",
+     "road_hills": "null"
+    },
     "days": {
      "0": [
       "str"
@@ -22476,14 +23618,46 @@
       "str"
      ]
     },
-    "longest_climb": "null",
-    "road_hills": "bool",
-    "stair_machine": "bool",
+    "outing_m": {
+     "nature": "null",
+     "road_hills": "null",
+     "stairs": "null"
+    },
+    "scenario": "null",
     "stairs_height_m": "null",
     "treadmill": "null",
-    "trips": [],
-    "weekend_gain_m": "null"
-   }
+    "trips": []
+   },
+   "scenarios": [
+    {
+     "days": {
+      "0": [
+       "str"
+      ],
+      "1": [
+       "str"
+      ],
+      "2": [
+       "str"
+      ],
+      "3": [
+       "str"
+      ],
+      "4": [
+       "str"
+      ],
+      "5": [
+       "str"
+      ],
+      "6": [
+       "str"
+      ]
+     },
+     "hint": "str",
+     "key": "str",
+     "label": "str"
+    }
+   ]
   },
   "status": 200,
   "type": "application/json"
@@ -22524,6 +23698,7 @@
     {
      "by": "str",
      "error": "str",
+     "rough": "bool",
      "track": [
       [
        "float"
@@ -22612,6 +23787,7 @@
     {
      "by": "str",
      "error": "str",
+     "rough": "bool",
      "track": [
       [
        "float"
@@ -22717,6 +23893,7 @@
     {
      "by": "str",
      "error": "str",
+     "rough": "bool",
      "track": [
       [
        "float"
@@ -22855,6 +24032,7 @@
     {
      "by": "str",
      "error": "str",
+     "rough": "bool",
      "track": [
       [
        "float"
@@ -23133,6 +24311,7 @@
      "kind": "str",
      "label": "str",
      "lower": "str",
+     "maintenance": "bool",
      "max": "int",
      "min": "int",
      "modified": "bool",
@@ -23440,6 +24619,7 @@
      "kind": "str",
      "label": "str",
      "lower": "str",
+     "maintenance": "bool",
      "max": "int",
      "min": "int",
      "modified": "bool",
@@ -23768,6 +24948,7 @@
      "kind": "str",
      "label": "str",
      "lower": "str",
+     "maintenance": "bool",
      "max": "int",
      "min": "int",
      "modified": "bool",

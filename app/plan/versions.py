@@ -143,13 +143,20 @@ def delete_all(db: Session, plan_id: int) -> None:
 # --- Comparaison ------------------------------------------------------------------------------
 
 def _signature(day: dict) -> list[tuple]:
-    return [(s["kind"], s.get("id"), round(s.get("total_km") or 0)) for s in day["sessions"]]
+    """What makes two workouts different: also where they climb and, to 10 m, how much."""
+    return [(s["kind"], s.get("id"), round(s.get("total_km") or 0), s.get("means"), round((s.get("gain_m") or 0) / 10)) for s in day["sessions"]]
+
+
+def _changes(before: list[tuple], after: list[tuple]) -> int:
+    """Workouts of a day changed, added or removed."""
+    old, new = Counter(before), Counter(after)
+    return max(sum((old - new).values()), sum((new - old).values()), int(before != after))
 
 
 def _session_line(s: dict) -> dict:
     """What the athlete sees of a workout, for the detailed comparison of a week."""
     return {"kind": s["kind"], "name": s.get("name"), "id": s.get("id"), "km": s.get("total_km"),
-            "text": s.get("total_text")}
+            "text": s.get("total_text"), "gain_m": s.get("gain_m")}
 
 
 def _days_detail(a: dict | None, b: dict | None, today: date) -> list[dict]:
@@ -167,7 +174,7 @@ def _days_detail(a: dict | None, b: dict | None, today: date) -> list[dict]:
     return out
 
 
-def _ranges(indices: list[int]) -> str:
+def week_ranges(indices: list[int]) -> str:
     """[8, 9, 10, 12] -> "W8-W10, W12"."""
     parts, start, prev = [], None, None
     for i in indices + [None]:
@@ -204,7 +211,7 @@ def _km_groups(weeks: list[dict]) -> list[str]:
             continue
         before, after = sum(w["before_km"] for w in g), sum(w["after_km"] for w in g)
         pct = round((after - before) / before * 100)
-        out.append(f"{_ranges([w['index'] for w in g])} volume {'+' if pct >= 0 else '−'}{abs(pct)} %")
+        out.append(f"{week_ranges([w['index'] for w in g])} volume {'+' if pct >= 0 else '−'}{abs(pct)} %")
     others = sum(len(g) for g in groups if g not in biggest)
     if others:
         out.append(f"{others} other week{'s' if others > 1 else ''} adjusted")
@@ -222,8 +229,8 @@ def _weeks_diff(old: dict, new: dict, today: date) -> list[dict]:
         before = ef.volume(old["plan"], a) if a else None
         after = ef.volume(new["plan"], b) if b else None
         old_days = {d["date"]: _signature(d) for d in a["days"]} if a else {}
-        sessions = sum(1 for d in (b["days"] if b else []) if d["date"] >= today.isoformat()
-                       and d["date"] in old_days and _signature(d) != old_days[d["date"]])
+        sessions = sum(_changes(old_days[d["date"]], _signature(d)) for d in (b["days"] if b else [])
+                       if d["date"] >= today.isoformat() and d["date"] in old_days)
         if before != after or sessions:
             weeks.append({"index": (b or a)["index"], "monday": monday, "before_km": before, "after_km": after,
                           "sessions_changed": sessions, "phase": (b or a)["phase"],
