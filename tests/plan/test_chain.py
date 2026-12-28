@@ -2,6 +2,8 @@
 
 from datetime import date, timedelta
 
+import pytest
+
 from app.plan import service
 from app.plan.chain import build_season
 from app.plan.generator import build_plan
@@ -215,29 +217,19 @@ def test_marathon_is_followed_by_four_days_without_running():
     assert rest_layout({"event_date": "2027-04-25", "goal": "10k", "priority": "A"}, date(2027, 4, 26), 3) == {}
 
 
-def test_update_option_switches_the_other_races():
-    """"Other races" in Update options: stored in the settings, named in the version summary, and an
-    unchanged option keeps the settings as they are."""
+@pytest.mark.parametrize("option, said", [("other_races", "other races ignored"), ("strength", "strength off")])
+def test_update_option_switched_off(option, said):
+    """"Other races" and "Strength" in Update options: on by default, stored in the settings, named in the version summary;
+    an unchanged option keeps the settings as they are."""
     from app.plan import saved_options
     plan = {"goal": "marathon", "runs_per_week": 4, "weeks": []}
     params = {"runs_per_week": 4}
-    new = saved_options.with_options(params, plan, {"other_races": False}, TODAY)
-    assert new["other_races"] is False
+    new = saved_options.with_options(params, plan, {option: False}, TODAY)
+    assert new == {**params, option: False}
     before, after = saved_options.options_state(params, plan, TODAY), saved_options.options_state(new, plan, TODAY)
-    assert before["other_races"] and not after["other_races"]
-    assert "other races ignored" in saved_options.options_label(before, after)
-
-
-def test_update_option_switches_strength():
-    """Strength in Update options: stored in the settings, named in the version summary; on by default."""
-    from app.plan import saved_options
-    plan = {"goal": "marathon", "runs_per_week": 4, "weeks": []}
-    params = {"runs_per_week": 4}
-    new = saved_options.with_options(params, plan, {"strength": False}, TODAY)
-    assert new["strength"] is False
-    before, after = saved_options.options_state(params, plan, TODAY), saved_options.options_state(new, plan, TODAY)
-    assert before["strength"] and not after["strength"]
-    assert "strength off" in saved_options.options_label(before, after)
+    assert before[option] and not after[option]
+    assert said in saved_options.options_label(before, after)
+    assert saved_options.with_options(new, plan, {}, TODAY) == new
 
 
 def test_strength_warning_links_to_the_option():

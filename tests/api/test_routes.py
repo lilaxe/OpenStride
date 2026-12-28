@@ -32,6 +32,7 @@ EXPECTED_STATUS = {
     "form": 200,
     "form_weeks_capped": 200,
     "prediction": 200,
+    "prediction_history": 200,
     "recent": 200,
     "recent_range": 200,
     "vo2max": 200,

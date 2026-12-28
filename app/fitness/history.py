@@ -382,6 +382,19 @@ def segment_periods(complete: list[dict]) -> list[dict]:
     return [_period_summary(kind, complete[lo:hi]) for kind, lo, hi in runs]
 
 
+def endurance_by_day(db: Session, days: list[date]) -> list[tuple[float, float]]:
+    """(km per week of the last RECENT_WEEKS full weeks, longest run of the last LONGEST_RECENT_DAYS days) known on each of
+    `days` (ascending): the values of recent_running and training_history, the activities read once."""
+    runs = [a for a in _load_activities(db, days[-1]) if a.sport == "run"]
+    found = []
+    for day in days:
+        monday, known = _monday(day), [a for a in runs if a.day <= day]
+        start = monday - timedelta(weeks=RECENT_WEEKS)
+        found.append((round(sum(a.km for a in known if start <= a.day < monday) / RECENT_WEEKS, 1),
+                      _longest(known, day - timedelta(days=LONGEST_RECENT_DAYS))))
+    return found
+
+
 def recent_running(db: Session, today: date) -> dict:
     """Km (and km-effort) and runs per week, longest run (km) over the last RECENT_WEEKS full
     weeks: single definition of recent volume (plan, prediction, endurance discounts)."""

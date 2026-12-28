@@ -30,13 +30,21 @@ def _run(steps: str):
 
 def test_trail_week_in_three_columns():
     """Trail week: D+, km and time apart, in this order; the done figures come before the planned ones once started, km-effort stays on hover."""
-    week = """const w = (past) => ({ days: days(past), planned_km: 55, planned_effort_km: 63, planned_time: "6 h 20", done_km: 62, done_effort_km: 65,
+    week = """const w = (past) => ({ days: days(past), planned_km: 55, planned_effort_km: 63, planned_time: "6 h 20", done_km: past ? 62 : 0, done_effort_km: past ? 65 : 0,
         vertical: { gain_m: 960, placed_m: 770 }, vertical_done: past ? { gain_m: 341 } : null });"""
     ahead, running, over = _run(week + "console.log(JSON.stringify([show(w(0)), show(w(3)), show(w(7))]));")
     assert ahead["cells"] == ["terrain 770 / 960 m D+", "55 km", "≈ 6 h 20"]
     assert running["cells"] == over["cells"] == ["done 341 / 960 m D+", "done 62 km / 55 km", "≈ 6 h 20"]
     assert ahead["title"] == "Planned: 63 km-effort (km + D+ / 100).\nD+ your terrain allows: 770 m, target 960 m."
     assert "done: 65" in running["title"]
+
+
+def test_week_under_way_from_its_first_run():
+    """Monday, the run of the day done: the km run show at once, without waiting for a past day; before any run, only the planned ones."""
+    before, after = _run("""const w = (km) => ({ days: days(0), planned_km: 70, planned_time: "5 h 45", done_km: km });
+        console.log(JSON.stringify([show(w(0)), show(w(14))]));""")
+    assert before["cells"] == ["70 km", "≈ 5 h 45"]
+    assert after["cells"] == ["done 14 km / 70 km", "≈ 5 h 45"]
 
 
 def test_terrain_shown_only_when_short():

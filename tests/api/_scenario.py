@@ -48,6 +48,7 @@ CALLS = [
     c("form", "GET", "/api/fitness/form"),
     c("form_weeks_capped", "GET", "/api/fitness/form?weeks=9999"),
     c("prediction", "GET", "/api/fitness/prediction"),
+    c("prediction_history", "GET", "/api/fitness/prediction/history?weeks=4"),
     c("recent", "GET", "/api/fitness/recent"),
     c("recent_range", "GET", "/api/fitness/recent?start={past_day}&end={today}"),
     c("vo2max", "GET", "/api/fitness/vo2max"),

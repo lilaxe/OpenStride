@@ -123,19 +123,39 @@ def share_shift(key: str, drift_pct: float | None) -> float:
     return round(max(min((DRIFT_REF_PCT - drift_pct) * SHIFT_PER_PCT[key], 0.0), -SHIFT_MAX[key]), 3)
 
 
+def _is_long(a: Activity) -> bool:
+    return a.moving_time_s >= LONG_RUN_S and (a.total_elevation_gain or 0) / (a.distance_m / 1000) <= LONG_RUN_CLIMB_M_PER_KM
+
+
+def _run_drift(row: ActivityStream | None) -> float | None:
+    """HR drift (%) of a long run at a steady pace; None otherwise."""
+    streams = af.stream_values(row)
+    cv = af.speed_cv(streams[0], streams[1]) if streams else None
+    return hr_drift(*streams) if cv is not None and cv <= af.MAX_SPEED_CV else None
+
+
+def _median_drift(drifts: list[float]) -> float | None:
+    return round(statistics.median(drifts), 1) if len(drifts) >= MIN_LONG_RUNS else None
+
+
 def long_run_drift(runs: list[Activity], rows: dict[int, ActivityStream]) -> tuple[float | None, int]:
     """(median HR drift in %, number of long runs measured) of the latest steady long runs of `runs` (by date)."""
     drifts = []
     for a in reversed(runs):
         if len(drifts) == LONG_RUNS:
             break
-        if a.moving_time_s < LONG_RUN_S or (a.total_elevation_gain or 0) / (a.distance_m / 1000) > LONG_RUN_CLIMB_M_PER_KM:
-            continue
-        streams = af.stream_values(rows.get(a.id))
-        cv = af.speed_cv(streams[0], streams[1]) if streams else None
-        if cv is not None and cv <= af.MAX_SPEED_CV and (found := hr_drift(*streams)) is not None:
+        if _is_long(a) and (found := _run_drift(rows.get(a.id))) is not None:
             drifts.append(found)
-    return (round(statistics.median(drifts), 1), len(drifts)) if len(drifts) >= MIN_LONG_RUNS else (None, len(drifts))
+    return _median_drift(drifts), len(drifts)
+
+
+def drift_by_day(db: Session, days: list[date]) -> list[float | None]:
+    """HR drift of the long runs as `recent_runs_level` reads it on each of `days` (ascending), every run read once."""
+    span = timedelta(weeks=MAX_AGE_WEEKS)
+    runs = [a for a in af._road_runs(db, days[0] - span, days[-1]) if _is_long(a)]
+    rows = {r.activity_id: r for r in stream_rows.prefetch(db, runs)}
+    known = [(a.start_date_local.date(), found) for a in runs if (found := _run_drift(rows.get(a.id))) is not None]
+    return [_median_drift([v for d, v in known if day - span <= d <= day][-LONG_RUNS:]) for day in days]
 
 
 def _run_level(a: Activity, row: ActivityStream | None, hr_max: float, heat: dict,

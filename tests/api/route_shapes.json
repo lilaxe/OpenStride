@@ -3776,6 +3776,31 @@
   "status": 200,
   "type": "application/json"
  },
+ "prediction_history": {
+  "shape": {
+   "dates": [
+    "str"
+   ],
+   "races": [
+    {
+     "distance_km": "float",
+     "high_s": [
+      "int"
+     ],
+     "key": "str",
+     "label": "str",
+     "low_s": [
+      "int"
+     ],
+     "mid_s": [
+      "int"
+     ]
+    }
+   ]
+  },
+  "status": 200,
+  "type": "application/json"
+ },
  "race_excluded": {
   "shape": {
    "races": [

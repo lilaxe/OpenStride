@@ -51,11 +51,18 @@ function chartStyleScales(options) {
   return options;
 }
 
-// Regular bounds: min − pad / max + pad rounded to a step of 0.2, 0.5, 1, 2, 5, 10… (4 intervals at most)
-function chartNiceRange(values, pad = 2) {
+// Labels of a weekly curve ("2026-12-28", read as a local day); beyond 6 months, the year removes the ambiguity of a day/month date
+function chartWeekLabels(dates) {
+  const format = dates.length > 26 ? { month: "2-digit", year: "2-digit" } : { day: "2-digit", month: "2-digit" };
+  return dates.map((d) => fmtDate(new Date(`${d}T00:00:00`), format));
+}
+
+// Regular bounds: min − pad / max + pad rounded to one of `steps`, 0.2, 0.5, 1, 2, 5, 10… (4 intervals at most)
+const CHART_STEPS = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200];
+function chartNiceRange(values, pad = 2, steps = CHART_STEPS) {
   const v = values.filter((x) => x != null);
   if (!v.length) return {};
   const lo = Math.min(...v) - pad, hi = Math.max(...v) + pad;
-  const step = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100].find((st) => Math.ceil(hi / st) - Math.floor(lo / st) <= 4) || 200;
+  const step = steps.find((st) => Math.ceil(hi / st) - Math.floor(lo / st) <= 4) || steps.at(-1);
   return { min: Math.floor(lo / step) * step, max: Math.ceil(hi / step) * step, step };
 }

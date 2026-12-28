@@ -1081,18 +1081,23 @@ async function loadRecords() {
 // Today's prediction (/api/fitness/prediction): fast / estimated / cautious range per distance
 const predictionPct = (x) => `${String(Math.round(x * 1000) / 10)} %`;
 
-// One distance: label cell, then time and pace (small font) of each column; `titles`: text on hover of the columns
+// One distance: label cell, then time and pace (small font) of each column; `titles`: text on hover of the columns. A click
+// on a time shows its curve (prediction_history.js); by keyboard, on the estimated one
 function predictionRow(r, titles) {
-  const pace = (s) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}/km`;
   const limited = r.corrections.length > 0;
   const tr = document.createElement("tr");
   const name = el("td");
   name.append(el("span", limited ? "race-prediction-corrected" : "", r.label));
   name.title = `${predictionPct(r.fraction)} of MAS` + (limited ? `\nLimited by: ${r.corrections.join("; ")}` : "");
   tr.append(name, ...[r.low_s, r.mid_s, r.high_s].map((t, i) => {
-    const td = el("td", i === 1 ? "race-prediction-mid" : "", fmtClock(t)); // h:mm:ss (format.js)
-    td.title = titles[i];
-    td.append(el("span", "race-prediction-pace", ` (${pace(t / r.distance_km)})`));
+    const td = el("td", i === 1 ? "race-prediction-mid" : "");
+    const time = el("button", "race-prediction-time", fmtClock(t)); // h:mm:ss (format.js)
+    time.type = "button";
+    time.title = `${titles[i]}\nClick: history of this time`;
+    time.tabIndex = i === 1 ? 0 : -1;
+    time.append(el("span", "race-prediction-pace", ` (${fmtClock(t / r.distance_km)}/km)`));
+    time.addEventListener("click", () => phOpen(r.key));
+    td.append(time);
     return td;
   }));
   return tr;

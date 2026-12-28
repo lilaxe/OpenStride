@@ -112,7 +112,7 @@ OpenStride does not provide medical advice. **Help**, in the app, explains each 
 <table>
   <tr>
     <td width="50%" valign="top"><img src="screen/flyover.webp" alt="Flyover of a mountain race on the 3D relief"><br><b>Overview</b> · Zoom in on weekly distances, open recent activities, view tracks in 2D or 3D and play one as a flyover.</td>
-    <td width="50%" valign="top"><img src="screen/analysis.webp" alt="Training status and predicted race times"><br><b>Analysis</b> · Review MAS, VO₂max, race predictions and heart rate zones.</td>
+    <td width="50%" valign="top"><img src="screen/analysis.webp" alt="Training status and predicted race times"><br><b>Analysis</b> · Review MAS, VO₂max, race predictions with their history, and heart rate zones.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="screen/charge.webp" alt="Running load and tolerance"><br><b>Load</b> · Compare weekly volume, fatigue and form or see how temperature affects easy runs.</td>

@@ -749,7 +749,7 @@ function planTotalStat(plan) {
   const unit = planVolumeUnit(plan);
   const total = Math.round(sum(planWeekVolume));
   const km = sum((w) => w.planned_km);
-  const done = Math.round(sum((w) => (w.days.some((d) => d.past) ? planWeekDone(w) : 0)));
+  const done = Math.round(sum(planWeekDone));
   const what = plan.maintenance ? "over the cycle" : "in total";
   const title = [unit === "km" ? null : `${fmtKm(km, 0)} and ${fmtElevation((total - km) * 100)} of D+ in the workouts`,
     plan.maintenance ? null : "Race not counted"].filter(Boolean).join(". ");
@@ -1324,11 +1324,11 @@ function planVolumeText(w) {
   return `${w.planned_effort_km} km-effort (${w.planned_km} km${gain ? ` + ${fmtElevation(gain)} D+` : ""})`;
 }
 
-// Figures of a week row, in columns: D+ of a trail week, distance, time; "done / planned" once the week has started. The rest
-// (km-effort, D+ of the runs) is in the tooltip and in the open week.
+// Figures of a week row, in columns: D+ of a trail week, distance, time; "done / planned" from the first run of the week, or
+// its second day. The rest (km-effort, D+ of the runs) is in the tooltip and in the open week.
 function planWeekTotal(w) {
   const trail = w.planned_effort_km != null;
-  const started = w.days.some((d) => d.past);
+  const started = w.done_km > 0 || w.days.some((d) => d.past);
   const race = w.days.flatMap((d) => d.sessions || []).find((x) => x.kind === "R" && x.race_km); // not in the planned volume
   const training = !race || planWeekVolume(w); // nothing but the race: no "0 km" and "0 s" beside it
   const km = [training && `${w.planned_km} km`, race && `race ${fmtKm(race.race_km)}`].filter(Boolean).join(" + ");

@@ -114,20 +114,14 @@ def test_vt1_blocks_run_faster_than_planned():
     assert (summary["planned"], summary["done"], summary["fast"]) == (2, 2, 2)
 
 
-def test_one_rep_more_than_planned():
-    """4 x 2 km planned, 5 run: five reps found, the four planned ones on pace."""
-    planned = fit_blocks(render_workout(LIBRARY_BY_ID["threshold-3x3200"], 52))
-    run = [{**blk, "reps": 5} if blk.get("reps") else blk for blk in planned]
+@pytest.mark.parametrize("wid, reps, on_pace", [("threshold-3x3200", 5, 4), ("threshold-8x1000", 4, 4)],
+                         ids=["4 x 2 km planned, 5 run", "8 x 1000 m planned, 4 run"])
+def test_other_number_of_reps_than_planned(wid, reps, on_pace):
+    """One rep too many, or a workout cut short: every rep run is found, at most the planned ones on pace; the warm-up is not one."""
+    planned = fit_blocks(render_workout(LIBRARY_BY_ID[wid], 52))
+    run = [{**blk, "reps": reps} if blk.get("reps") else blk for blk in planned]
     _, summary = compare(_laps(run, False), planned_efforts(planned), lap_detection(planned))
-    assert (summary["done"], summary["ok"]) == (5, 4)
-
-
-def test_workout_cut_short():
-    """8 x 1000 m planned, stopped after 4: four reps found, on pace, the warm-up is not one."""
-    planned = fit_blocks(render_workout(LIBRARY_BY_ID["threshold-8x1000"], 52))
-    run = [{**blk, "reps": 4} if blk.get("reps") else blk for blk in planned]
-    _, summary = compare(_laps(run, False), planned_efforts(planned), lap_detection(planned))
-    assert (summary["done"], summary["ok"]) == (4, 4)
+    assert (summary["done"], summary["ok"]) == (reps, on_pace)
 
 
 def test_steady_run_has_no_rep():

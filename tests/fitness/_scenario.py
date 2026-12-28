@@ -73,7 +73,7 @@ def compute() -> dict:
     from app.fitness.form_curve import form_curve
     from app.fitness.cache import fitness_reference, level_series  # same heat correction as current_level
     from app.fitness.level import current_level, level_history
-    from app.fitness.race_prediction import predict_races
+    from app.fitness.race_prediction import predict_races, prediction_history
     from app.plan.training_week import training_week_facts
 
     db = SessionLocal()
@@ -90,6 +90,8 @@ def compute() -> dict:
         out["level_series_raw"] = level_series(db, TODAY, tuple(ends))
         out["level_by_day"] = [fitness_reference(db, d).get("vdot") for d in ends]
         out["prediction"] = predict_races(db, TODAY)
+        out["prediction_history"] = prediction_history(db, 13, TODAY)
+        out["prediction_by_day"] = [predict_races(db, d) for d in ends]
         out["training_week"] = training_week_facts(db, TODAY)
         db.query(Activity).filter(Activity.workout_type.isnot(1)).update({"average_heartrate": None})
         db.commit()

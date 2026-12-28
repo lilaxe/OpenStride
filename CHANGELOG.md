@@ -4,6 +4,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-28
+
+Upgrading from 2.2.3: nothing to do.
+
+### Added
+
+- Analysis, Today's prediction: click a time to see its history, estimated, fast and cautious.
+
+### Fixed
+
+- Plan: the km already run show in the row of the current week from its first run, Monday included.
+- Analysis: dates under the VO2max curve no longer one day early in the time zones west of Greenwich.
+
 ## [2.2.3] - 2026-12-28
 
 Upgrading from 2.2.2: nothing to do. Your terrain settings are carried over: check them in Tuning, Terrain. Saved trail plans follow the new D+ rules at their next update, yours or automatic; Versions keeps the earlier plan.
@@ -253,7 +266,8 @@ Season planning and trail preparation. Road plans of 1.x are unchanged.
 
 - Initial release.
 
-[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.2.3...HEAD
+[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/lilaxe/OpenStride/compare/v2.2.3...v2.3.0
 [2.2.3]: https://github.com/lilaxe/OpenStride/compare/v2.2.2...v2.2.3
 [2.2.2]: https://github.com/lilaxe/OpenStride/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/lilaxe/OpenStride/compare/v2.1.0...v2.2.1

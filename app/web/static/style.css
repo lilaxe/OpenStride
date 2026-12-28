@@ -6725,6 +6725,75 @@ a.help-go:hover {
   color: var(--amber-text);
 }
 
+/* a time of the table opens its history: the text of the cell, underlined on hover */
+button.race-prediction-time {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  font-variant-numeric: inherit;
+}
+
+button.race-prediction-time:hover {
+  background: none;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* window of the history (prediction_history.js) */
+dialog.app-dialog.prediction-dialog {
+  width: min(760px, 94vw);
+  max-width: none;
+}
+
+dialog.prediction-dialog .psd-head h3 {
+  margin: 0 auto 0 0;
+}
+
+.prediction-dialog .mode-picker {
+  display: flex;
+}
+
+/* one size in the head: the compact one (24px, see --ctl-line) */
+.prediction-dialog .psd-head button {
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 12px;
+}
+
+.ph-chart {
+  position: relative;
+  height: min(320px, 55dvh);
+  margin: 14px 0 8px;
+}
+
+#ph-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  pointer-events: none;
+}
+
+.ph-legend {
+  margin: 0;
+}
+
+.chart-legend.ph-legend i {
+  width: 18px;
+  height: 0;
+  border-top: 2px solid var(--green);
+  border-radius: 0;
+}
+
+.chart-legend.ph-legend .ph-dashed {
+  border-top: 1.5px dashed var(--text-muted);
+}
+
 /* prediction tile: title, then what the level was read on */
 .runs-prediction-head {
   display: flex;

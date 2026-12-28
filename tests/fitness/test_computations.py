@@ -131,6 +131,18 @@ def test_prediction_ordered_and_coherent(scenario):
     assert races["10k"]["mid_s"] == pytest.approx(RACE_S, rel=0.15)
 
 
+def test_prediction_history_matches_the_prediction_of_each_day(scenario):
+    """The curve of a predicted time gives, every week, the three times computed for that day alone; nothing before the first level."""
+    history, by_day = scenario["prediction_history"], scenario["prediction_by_day"]
+    assert history["dates"] == sorted(history["dates"]) and history["dates"][-1] == scenario["prediction"]["date"]
+    assert not by_day[0]["available"] and by_day[-1]["available"]
+    for k, race in enumerate(history["races"]):
+        for time in ("low_s", "mid_s", "high_s"):
+            alone = [p["races"][k][time] if p["available"] else None for p in by_day]
+            assert race[time] == [v and pytest.approx(v, rel=0.002) for v in alone], (race["key"], time)
+            assert race[time][-1] == alone[-1]
+
+
 def test_prediction_says_what_the_level_was_read_on(scenario):
     """The prediction gives the runs read, their MAS range around the estimate and the days since the last run."""
     pred, runs = scenario["prediction"], scenario["prediction"]["runs"]

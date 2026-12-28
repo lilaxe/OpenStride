@@ -511,8 +511,7 @@ function drawVo2Chart() {
   const yr = chartNiceRange(data, curve.pad);
   vo2Chart = new Chart(document.getElementById("chart-vo2"), {
     data: {
-      // beyond 6 months, the year removes the ambiguity of a day/month date
-      labels: vo2.series.map((p) => fmtDate(new Date(p.week_ending), vo2.series.length > 26 ? { month: "2-digit", year: "2-digit" } : { day: "2-digit", month: "2-digit" })),
+      labels: chartWeekLabels(vo2.series.map((p) => p.week_ending)),
       datasets: [{ ...chartLineStyle(curve.color(), data, { fill: true, lastPoint: true }), spanGaps: true }],
     },
     options: chartStyleScales({

@@ -11,14 +11,15 @@ sustainable over the distance).
 Order of magnitude, not a statistical interval.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.fitness.cache import training_history
-from app.fitness.history import recent_running
-from app.fitness.level import current_level
-from app.fitness.recent_runs_level import share_shift
+from app.fitness.cache import cached, level_spread, training_history
+from app.fitness.history import endurance_by_day, recent_running
+from app.fitness.level import current_level, level_history
+from app.fitness.recent_runs_level import drift_by_day, share_shift
+from app.fitness.training_status import MIN_SERIES_WEEKS
 from app.fitness.vdot import race_time_s, mas_kmh
 from app.fitness import endurance as en
 from app.goals.races import road_goal_key
@@ -118,3 +119,38 @@ def predict_races(db: Session, today: date | None = None) -> dict:
         "longest_km": longest_km,
         "races": races,
     }
+
+
+TIMES = ("low_s", "mid_s", "high_s")
+
+
+def _day_times(level: dict | None, spread: tuple[float, float] | None, drift: float | None, weekly_km: float,
+               longest_km: float) -> dict[str, dict] | None:
+    """Times of each distance on a past day, by the rule of `predict_races`."""
+    if level is None:
+        return None
+    mas, runs = mas_kmh(level["vdot"]), {"drift_pct": drift} if spread else None
+    fast, slow = spread or (1.0, 1.0)
+    return {key: _times(km, (mas * fast, mas, mas * slow), runs, _share(key, runs, weekly_km, longest_km))
+            for key, _, km in DISTANCES}
+
+
+def _history(db: Session, weeks: int, today: date) -> dict:
+    days = [today - timedelta(weeks=w) for w in range(max(weeks, MIN_SERIES_WEEKS) - 1, -1, -1)]
+    read = zip(level_history(db, today, days), level_spread(db, today, tuple(days)), drift_by_day(db, days),
+               endurance_by_day(db, days), strict=True)
+    times = [_day_times(level, spread, drift, *endurance) for level, spread, drift, endurance in read]
+    now = predict_races(db, today)
+    if now["available"]:  # exactly the times of the table: a MAS test rounds its range apart
+        times[-1] = {r["key"]: r for r in now["races"]}
+    return {"dates": [d.isoformat() for d in days],
+            "races": [{"key": key, "label": label, "distance_km": km, **{t: [x and x[key][t] for x in times] for t in TIMES}}
+                      for key, label, km in DISTANCES]}
+
+
+def prediction_history(db: Session, weeks: int, today: date | None = None) -> dict:
+    """Times of `predict_races` week by week up to today, on the days of the VO2max curve: {"dates", "races": [{"key",
+    "label", "distance_km", "low_s", "mid_s", "high_s"}]}, None on a day without a level. Each day is read with the runs known
+    then, and the max HR, heat effect and calibration of today: a change of setting moves the whole curve."""
+    today = today or date.today()
+    return cached(db, ("prediction_history", today, weeks), lambda: _history(db, weeks, today))

@@ -25,7 +25,7 @@ from app.fitness.form_curve import form_curve
 from app.fitness.physio_auto import automatic
 from app.fitness.period import clamp_weeks, history_weeks
 from app.fitness.level import current_level
-from app.fitness.race_prediction import predict_races
+from app.fitness.race_prediction import predict_races, prediction_history
 from app.fitness.records import get_records
 from app.plan.training_week import training_week_facts
 from app.strength import journal
@@ -69,6 +69,12 @@ def fitness_prediction(db: DbSession):
     """Today's prediction (5 km to marathon): low / middle / high range, endurance
     corrections beyond 15 km (app.fitness.race_prediction)."""
     return predict_races(db)
+
+
+@router.get("/prediction/history")
+def fitness_prediction_history(db: DbSession, weeks: int = 24):
+    """The same times week by week over the period, to draw one distance (app.fitness.race_prediction)."""
+    return prediction_history(db, clamp_weeks(weeks))
 
 
 def _coach_analysis(db: DbSession, weeks: int) -> dict:

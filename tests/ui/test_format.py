@@ -1,6 +1,7 @@
 """Texts of numbers (format.js) and the plan opened first (plan.js), run with Node.js."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -12,8 +13,9 @@ STATIC = Path(__file__).resolve().parents[2] / "app" / "web" / "static"
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
 
 
-def _run(code: str):
-    done = subprocess.run(["node", "-"], input=f"{code}\nconsole.log(JSON.stringify(out));", capture_output=True, text=True, encoding="utf-8", timeout=30)
+def _run(code: str, zone: str = "Europe/Paris"):
+    done = subprocess.run(["node", "-"], input=f"{code}\nconsole.log(JSON.stringify(out));", capture_output=True, text=True, encoding="utf-8", timeout=30,
+                          env={**os.environ, "TZ": zone})
     assert done.returncode == 0, done.stderr[-1500:]
     return json.loads(done.stdout)
 
@@ -40,6 +42,13 @@ def test_dates_and_numbers_read_alike_in_every_tab():
       const day = new Date(2026, 11, 4, 9, 5);
       const out = [fmtDate(day), fmtDate(day, { hour: "2-digit", minute: "2-digit" }), fmtDate(new Date("no date")), fmtNumber(1234.56), fmtNumber(1234.56, 0), fmtNumber(-0.4, 0)];
       """) == ["04/12/2026", "09:05", "—", "1,234.6", "1,235", "0"]
+
+
+@pytest.mark.parametrize("zone", ["Europe/Paris", "America/New_York"])
+def test_weeks_of_a_curve_keep_their_day_in_every_time_zone(zone):
+    """The dates under a weekly curve (VO2max, prediction history) are those of the data, west of Greenwich too."""
+    code = "".join((STATIC / name).read_text(encoding="utf-8") for name in ("format.js", "chart_style.js"))
+    assert _run(f'{code}\nconst out = chartWeekLabels(["2026-12-21", "2026-12-28"]);', zone) == ["21/12", "28/12"]
 
 
 def test_plan_opened_first_is_that_of_the_next_race():

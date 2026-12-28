@@ -56,7 +56,7 @@ def service(tmp_path, monkeypatch):
 
 def _wait():
     end = time.monotonic() + 10
-    while road_data.state()["waiting"] and time.monotonic() < end:
+    while (road_data.state()["waiting"] or road_data._working) and time.monotonic() < end:  # the thread tidies up after its last square
         time.sleep(0.01)
 
 

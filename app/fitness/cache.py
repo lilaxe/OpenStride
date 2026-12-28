@@ -282,6 +282,17 @@ def _estimated_series(db: Session, today: date, ends: tuple[date, ...]) -> list[
         return [points[day] for day in ends]
 
 
+def level_spread(db: Session, today: date, days: tuple[date, ...]) -> list[tuple[float, float] | None]:
+    """(fast, cautious) MAS of each day (ascending), as a share of its estimate, from the runs known then; None when the
+    level of that day comes from a race. Same runs and same reference as `level_series`."""
+    with _series_lock:
+        marker = (_generation, data_marker(db))
+        since = days[0] - timedelta(weeks=recent_runs_level.MAX_AGE_WEEKS)
+        runs = _series_runs(db, today, since, days[-1], heat_env(db, today), marker)
+    levels = [recent_runs_level.level_on(runs, day) for day in days]
+    return [(x["mas_high"] / x["mas"], x["mas_low"] / x["mas"]) if x else None for x in levels]
+
+
 def training_history(db: Session, today: date) -> dict:
     """app.fitness.history.training_history, cached."""
     return cached(db, ("training_history", today), lambda: history.training_history(db, today))
