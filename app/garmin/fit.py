@@ -160,3 +160,23 @@ def encode_polyline(points: list[tuple[float, float]], step: int = POLYLINE_STEP
             out.append(chr(value + 63))
         prev_lat, prev_lng = ilat, ilng
     return "".join(out)
+
+
+def decode_polyline(text: str, unit: float = 1e5) -> list[tuple[float, float]]:
+    """Positions (lat, lng) of an encoded polyline: five decimals (`encode_polyline`, Strava), or 1 / `unit`."""
+    out, at, lat, lng = [], 0, 0, 0
+    while at < len(text):
+        steps = []
+        for _ in range(2):
+            shift = value = 0
+            while True:
+                bits = ord(text[at]) - 63
+                at += 1
+                value |= (bits & 31) << shift
+                shift += 5
+                if bits < 32:
+                    break
+            steps.append(~(value >> 1) if value & 1 else value >> 1)
+        lat, lng = lat + steps[0], lng + steps[1]
+        out.append((lat / unit, lng / unit))
+    return out

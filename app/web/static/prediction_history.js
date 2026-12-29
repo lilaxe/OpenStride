@@ -50,8 +50,9 @@ function phDraw(dates, race) {
   const range = chartNiceRange(PH_LINES.flatMap(([k]) => race[k]), 2, PH_STEPS);
   const line = ([k, label]) => {
     const main = k === "mid_s";
-    return { ...chartLineStyle(main ? THEME.green : THEME.text, race[k], { fill: main, lastPoint: main, width: main ? 2 : 1.5 }),
-      label, spanGaps: true, ...(main ? {} : { borderDash: [4, 4] }) };
+    const style = chartLineStyle(main ? THEME.green : THEME.text, race[k],
+      { fill: main, lastPoint: main, isolatedPoints: true, width: main ? 2 : 1.5 });
+    return { ...style, label, spanGaps: false, ...(main ? {} : { borderDash: [4, 4] }) };
   };
   const canvas = document.getElementById("chart-prediction");
   const first = race.mid_s.findIndex((s) => s != null); // the period may start before the first known level

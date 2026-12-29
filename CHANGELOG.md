@@ -4,6 +4,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-29
+
+Upgrading from 2.3.0: nothing to do.
+
+### Added
+
+- Overview, detail of an activity: Re-estimate D+, from its altitude profile or from the ground under its track.
+
+### Fixed
+
+- Analysis uses only runs up to each week to estimate the level around a reference race.
+- Manual races count for the same weeks in prediction history regardless of the period opened first.
+- Prediction charts leave gaps for weeks without estimates and show all three times for isolated weeks.
+
 ## [2.3.0] - 2026-12-28
 
 Upgrading from 2.2.3: nothing to do.
@@ -266,7 +280,8 @@ Season planning and trail preparation. Road plans of 1.x are unchanged.
 
 - Initial release.
 
-[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/lilaxe/OpenStride/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/lilaxe/OpenStride/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/lilaxe/OpenStride/compare/v2.2.3...v2.3.0
 [2.2.3]: https://github.com/lilaxe/OpenStride/compare/v2.2.2...v2.2.3
 [2.2.2]: https://github.com/lilaxe/OpenStride/compare/v2.2.1...v2.2.2

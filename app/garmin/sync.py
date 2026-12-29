@@ -12,6 +12,7 @@ from app.db.database import SessionLocal
 from app.db.models import Activity, ActivityStream
 from app.fitness.activity_category import keep_category
 from app.fitness.deleted_activities import deleted_ids
+from app.fitness.elevation import keep_choice
 from app.garmin import client, fit
 from app.garmin.mapping import activity_fields
 from app.sources import sync_progress
@@ -67,12 +68,14 @@ def sync_activities() -> int:
                 fields = activity_fields(raw)
                 if fields["id"] in deleted:
                     continue
-                new += db.get(Activity, fields["id"]) is None
+                known = db.get(Activity, fields["id"])
+                new += known is None
                 seen += 1
                 day = fields["start_date_local"].isoformat() if fields.get("start_date_local") else None
                 sync_progress.update(new, sync_progress.period_percent(day, start, today))
                 # summary_polyline not set: merge keeps the track already extracted from the FIT
-                db.merge(keep_category(db, Activity(**fields, synced_at=datetime.now(timezone.utc))))
+                read = Activity(**fields, synced_at=datetime.now(timezone.utc))
+                db.merge(keep_choice(known, keep_category(db, read)))
                 if seen % COMMIT_EVERY == 0:
                     db.commit()
         except RuntimeError:

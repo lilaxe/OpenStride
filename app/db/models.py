@@ -43,6 +43,10 @@ class Activity(Base):
     # D- (2.0.0, app.fitness.elevation): value and its source "device" / "profile" / "estimated" / "none"
     elevation_loss_m = Column(Float, nullable=True)
     elevation_loss_source = Column(String, nullable=True)
+    # D+ / D- read again on request (app.tracks.activity_climb): "profile" / "track", NULL = as recorded; the
+    # recorded [D+, D-, D- source] is kept to return to it. A sync keeps the choice.
+    elevation_choice = Column(String, nullable=True)
+    elevation_recorded_json = Column(Text, nullable=True)
     # category chosen by the athlete (app.fitness.activity_category): run / trail / hike / other; the type of the
     # source kept as "type|sport_type" to return to it. A sync keeps the choice.
     category_override = Column(String, nullable=True)

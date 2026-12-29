@@ -85,10 +85,11 @@ def _between_pixels(heights: array, x: float, y: float) -> float:
     return top * (1 - v) + bottom * v
 
 
-def altitudes(places: list[tuple[float, float]], spread_m: float = 0) -> list[float | None]:
-    """Altitude (m) of each place (latitude, longitude), spread over `spread_m`; None where its tile is not available.
+def altitudes(places: list[tuple[float, float]], spread_m: float = 0, zoom: int | None = None) -> list[float | None]:
+    """Altitude (m) of each place (latitude, longitude), spread over `spread_m` (or read at a given `zoom`); None where its
+    tile is not available.
     After a tile that did not come, the next ones are not asked for (offline: one wait, not one per place)."""
-    zoom = FAR_ZOOM if spread_m > FAR_M else ZOOM
+    zoom = zoom or (FAR_ZOOM if spread_m > FAR_M else ZOOM)
     n, out, missing = 2**zoom * SIZE, [], False
     for lat, lng in places:
         s = math.sin(math.radians(min(max(lat, -85), 85)))

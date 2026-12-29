@@ -10117,6 +10117,7 @@ dialog.plan-session-dialog.psd-review {
 }
 
 /* MAS test of a run: box, then test, MAS and Save on one line, what was read below */
+.ad-elevation,
 .ad-mas-test,
 .ad-mas-form,
 .ad-mas-field {
@@ -10126,6 +10127,7 @@ dialog.plan-session-dialog.psd-review {
   gap: 6px 8px;
 }
 
+.ad-elevation,
 .ad-mas-test {
   margin: 8px 0 14px;
   font-size: var(--fs-sm);
@@ -10145,8 +10147,38 @@ dialog.plan-session-dialog.psd-review {
   width: 64px;
 }
 
+.ad-elevation > .status-meta,
 .ad-mas-test > .status-meta {
   flex-basis: 100%;
+}
+
+.ad-elevation > .status-meta:empty,
+.ad-readings:empty {
+  display: none;
+}
+
+/* D+ read again: one reading per line, the figures in a column */
+.ad-readings {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 6px 8px;
+  flex-basis: 100%;
+}
+
+.ad-readings label {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.ad-reading-value {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ad-readings input:disabled ~ .ad-reading-value {
+  color: var(--text-muted);
 }
 
 #activities-table .act-row {

@@ -1,5 +1,6 @@
 """Routes shared by all sources: connection status, sync, activity list."""
 
+import json
 import logging
 import threading
 from datetime import datetime, timezone
@@ -16,13 +17,14 @@ from app.api.deps import DbSession
 from app.config import ATHLETE_NAME, ATHLETE_PHOTO_URL
 from app.db.models import Activity, ActivityFeedback, SavedPlan
 from app.fitness import cache as fitness_cache
-from app.fitness.elevation import backfill_losses
+from app.fitness.elevation import backfill_losses, estimable, set_choice
 from app.fitness.activity_category import category_of, set_category
 from app.fitness.activity_detail import activity_detail
 from app.fitness.activity_playback import activity_playback
 from app.fitness.activity_types import RUN_TYPES
 from app.fitness import mas_test, mas_test_activity
 from app.fitness.run_type import run_type_info
+from app.fitness.streams_cache import stored_altitude
 from app.garmin.client import GarminAuthError
 from app.imports.service import import_upload
 from app.plan.saved import follow_all_in_background
@@ -36,6 +38,7 @@ from app.sources.sync_state import (
     last_sync,
     set_history_weeks,
 )
+from app.tracks import activity_climb
 from app.wellness.service import sync_wellness
 
 log = logging.getLogger(__name__)
@@ -221,6 +224,50 @@ def set_activity_category(activity_id: int, body: CategoryBody, db: DbSession):
     fitness_cache.invalidate()
     return {"activity_id": activity_id, "category": category_of(a), "category_chosen": bool(a.category_override),
             "type": a.type}
+
+
+class ElevationBody(BaseModel):
+    choice: Literal["profile", "track"] | None = None  # None: back to the recorded D+ and D-
+
+
+def _estimable(db: DbSession, activity_id: int) -> Activity:
+    a = db.get(Activity, activity_id)
+    if a is None:
+        raise HTTPException(404, "activity not found")
+    if not estimable(a):
+        raise HTTPException(422, "only an outdoor activity with a GPS start can have its D+ read again")
+    return a
+
+
+def _climb(gain: float | None, loss: float | None, source: str | None = "profile") -> dict:
+    return {"gain_m": gain, "loss_m": loss, "loss_source": source}
+
+
+@router.get("/activities/{activity_id}/elevation")
+def get_elevation(activity_id: int, db: DbSession):
+    """D+ and D- of the activity: as recorded, read again on its altitude profile and on the ground along its track (null
+    when it cannot be read), and the one in use. Slow the first time: the profile and the tiles are downloaded."""
+    a = _estimable(db, activity_id)
+    found = {key: activity_climb.reading(db, a, key) for key in ("profile", "track")}
+    recorded = json.loads(a.elevation_recorded_json) if a.elevation_choice else (
+        a.total_elevation_gain, a.elevation_loss_m, a.elevation_loss_source)
+    return {"choice": a.elevation_choice, "recorded": _climb(*recorded),
+            **{key: _climb(*climb) if climb else None for key, climb in found.items()}}
+
+
+@router.put("/activities/{activity_id}/elevation")
+def set_elevation(activity_id: int, body: ElevationBody, db: DbSession):
+    """D+ and D- used for the activity everywhere: a reading or, without `choice`, the recorded ones. Kept across syncs."""
+    a = _estimable(db, activity_id)
+    climb = activity_climb.reading(db, a, body.choice) if body.choice else None
+    if body.choice and climb is None:
+        raise HTTPException(409, "this reading is not available")
+    set_choice(a, body.choice, climb, stored_altitude(a, db))
+    a.synced_at = datetime.now(timezone.utc)  # changes the data marker, as for the category
+    db.commit()
+    fitness_cache.invalidate()
+    return {"activity_id": activity_id, "elevation_choice": a.elevation_choice, "elevation_m": a.total_elevation_gain,
+            "elevation_loss_m": a.elevation_loss_m, "elevation_loss_source": a.elevation_loss_source}
 
 
 class MasTestBody(BaseModel):

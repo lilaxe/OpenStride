@@ -1,5 +1,6 @@
 """Sync state shared by the sources: last sync date, purge of other sources."""
 
+import json
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
@@ -125,6 +126,10 @@ def _merge_import(db: Session, old: Activity, new: Activity) -> bool:
     if old.category_override and not new.category_override:
         new.type_original = f"{new.type}|{new.sport_type}"
         new.category_override, new.type, new.sport_type = old.category_override, old.type, old.sport_type
+    if old.elevation_choice and not new.elevation_choice:  # D+ read again on request; the one of `new` to return to
+        new.elevation_recorded_json = json.dumps([new.total_elevation_gain, new.elevation_loss_m, new.elevation_loss_source])
+        for field in ("elevation_choice", "total_elevation_gain", "elevation_loss_m", "elevation_loss_source"):
+            setattr(new, field, getattr(old, field))
     if len(old.summary_polyline or "") > len(new.summary_polyline or ""):
         new.summary_polyline = old.summary_polyline
     move_exclusion(db, old.id, new.id)

@@ -120,7 +120,7 @@ function activityRow(a) {
   tr.children[2].className = "act-category";
   if (a.category) tr.children[2].textContent = AD_CATEGORY_LABEL[a.category]; // activity_detail.js
   tr.classList.add("act-row");
-  tr.title = "Click: detail (category, MAS test, D+ entered by hand, laps)";
+  tr.title = "Click: detail (category, MAS test, D+, laps)";
   tr.addEventListener("click", () => openActivityDetail(a.id));
   return tr;
 }

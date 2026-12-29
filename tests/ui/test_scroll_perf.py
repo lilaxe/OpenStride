@@ -139,6 +139,7 @@ def test_help_plan_scroll_is_smooth(tmp_path, mode):
         _wait(f"http://127.0.0.1:{app_port}/")
         browser = subprocess.Popen([chrome, "--headless=new", "--enable-gpu-rasterization", f"--remote-debugging-port={debug_port}",
                                     "--remote-allow-origins=*", "--window-size=1300,1000",
+                                    "--disable-extensions",  # An interrupted Acrobat install can leave 50 MB in Temp.
                                     f"--user-data-dir={tmp_path / 'chrome'}", "about:blank"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         tabs = json.loads(_wait(f"http://127.0.0.1:{debug_port}/json"))

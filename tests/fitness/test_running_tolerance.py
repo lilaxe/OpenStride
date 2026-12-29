@@ -10,7 +10,7 @@ from app.fitness import running_tolerance as rt
 
 def _run(km, minutes, gain=0.0, loss=None):
     raw = json.dumps({"elevationLoss": loss}) if loss is not None else "{}"
-    return SimpleNamespace(distance_m=km * 1000, moving_time_s=minutes * 60, total_elevation_gain=gain, raw_json=raw)
+    return SimpleNamespace(distance_m=km * 1000, moving_time_s=minutes * 60, total_elevation_gain=gain, raw_json=raw, elevation_choice=None)
 
 
 def test_easy_flat_km_counts_one():

@@ -5,6 +5,9 @@ D- is the third load channel of the trail plans (eccentric load of descents). It
 - "profile": computed from the altitude stream of the activity (hysteresis, as the D+ of imported files);
 - "estimated": D- = D+ (a loop comes down what it climbs); flagged in the API and the interface;
 - "none": neither D+ nor D- known (rides without altitude, indoor sessions...).
+
+The athlete can replace both by a reading made on request (app.tracks.activity_climb, `elevation_choice`): the
+recorded values are kept aside, no automatic value replaces the choice, and a sync keeps it (`keep_choice`).
 """
 
 import json
@@ -12,6 +15,7 @@ import json
 from sqlalchemy.orm import Session
 
 from app.db.models import Activity, ActivityFeedback, ActivityStream
+from app.fitness.activity_types import SWIM_TYPES
 
 # Altitude changes smaller than this are noise (GPS / barometer); same threshold as the D+ of imported files
 THRESHOLD_M = 3.0
@@ -60,13 +64,44 @@ def resolve_loss(a: Activity, altitude: list[float | None] | None = None) -> tup
 
 def set_loss(a: Activity, altitude: list[float | None] | None = None) -> bool:
     """Store the best D- known for the activity; a device value is never replaced. True when it changed."""
-    if a.elevation_loss_source == "device":
+    if a.elevation_loss_source == "device" or a.elevation_choice:
         return False
     value, source = resolve_loss(a, altitude)
     if (value, source) == (a.elevation_loss_m, a.elevation_loss_source):
         return False
     a.elevation_loss_m, a.elevation_loss_source = value, source
     return True
+
+
+def estimable(a: Activity) -> bool:
+    """D+ readable again on request: outdoors (GPS), on the ground."""
+    return bool(a.start_lat is not None or a.summary_polyline) and a.type not in SWIM_TYPES
+
+
+def set_choice(a: Activity, choice: str | None, climb: tuple[float, float] | None = None,
+               altitude: list[float | None] | None = None) -> None:
+    """Give `a` the (D+, D-) `climb` of a reading ("profile", "track"), or its recorded values back (None; `altitude`:
+    its stored profile, for a D- not worked out since the last sync)."""
+    if choice is None:
+        if a.elevation_choice:
+            a.total_elevation_gain, a.elevation_loss_m, a.elevation_loss_source = json.loads(a.elevation_recorded_json)
+        a.elevation_choice = a.elevation_recorded_json = None
+        if a.elevation_loss_source is None:
+            set_loss(a, altitude)
+        return
+    if not a.elevation_choice:  # a second reading replaces the first one, never the recorded values
+        a.elevation_recorded_json = json.dumps([a.total_elevation_gain, a.elevation_loss_m, a.elevation_loss_source])
+    a.elevation_choice = choice
+    a.total_elevation_gain, a.elevation_loss_m = climb
+    a.elevation_loss_source = "profile"
+
+
+def keep_choice(old: Activity | None, new: Activity) -> Activity:
+    """`new`, the activity `old` read again from its source (not yet merged): the choice made stays, the D+ just read
+    becomes the one to return to."""
+    if old is not None and old.elevation_choice:
+        set_choice(new, old.elevation_choice, (old.total_elevation_gain, old.elevation_loss_m))
+    return new
 
 
 def backfill_losses(db: Session) -> int:

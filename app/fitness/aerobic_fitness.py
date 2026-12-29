@@ -433,13 +433,17 @@ def _endurance_sample(a: Activity, db: Session, hr_max: float, hr_rest: float,
 
 def flat_factor(a: Activity, db: Session | None = None) -> float:
     """Ratio of run time / flat-equivalent time of the run (see CLIMB_COST_M), computed by the application only: climb and
-    descent from the stored altitude stream (with `db`), otherwise the measured D+ and a loop course (descent = climb).
+    descent chosen by the athlete (app.tracks.activity_climb), else from the stored altitude stream (with `db`),
+    otherwise the measured D+ and a loop course (descent = climb).
     The adjusted pace of the source (Garmin) is never used."""
     return flat_factor_from_stream(a, db.get(ActivityStream, a.id) if db else None)
 
 
 def flat_factor_from_stream(a: Activity, row: ActivityStream | None) -> float:
-    measured = gain_loss(json.loads(row.altitude_json)) if row and row.altitude_json else None
+    if a.elevation_choice:
+        measured = a.total_elevation_gain, a.elevation_loss_m
+    else:
+        measured = gain_loss(json.loads(row.altitude_json)) if row and row.altitude_json else None
     up, down = measured or (a.total_elevation_gain or 0.0,) * 2
     noise = ELEVATION_NOISE_M_PER_KM * a.distance_m / 1000
     up, down = max(up - noise, 0.0), max(down - noise, 0.0)
@@ -533,14 +537,12 @@ def _detected(efforts: list[_Effort], excluded: set[int], hr_max: float,
     return rows
 
 
-def _manual_efforts(db: Session, today: date) -> list[_Effort]:
-    """Manually entered races (app.fitness.manual_races) of the last ANCHOR_LOOKBACK_WEEKS
-    weeks, as tagged races (negative id: never confused with a run)."""
-    since = today - timedelta(weeks=ANCHOR_LOOKBACK_WEEKS)
+def _manual_efforts(db: Session, since: date, until: date) -> list[_Effort]:
+    """Manual races in the requested interval, inclusive. Negative ids distinguish them from recorded runs."""
     out = []
     for r in manual_races.get(db):
         day = date.fromisoformat(r["date"])
-        if since <= day <= today:
+        if since <= day <= until:
             out.append(_Effort(-r["id"], r["name"], day, r["distance_km"], r["time_s"], None,
                                compute_vdot(r["distance_km"], r["time_s"]), True))
     return out
@@ -559,8 +561,9 @@ def _level_at(samples: list[_Sample], anchor: _Effort, today: date) -> dict:
     current, n_current, spread = weighted_mean_until(samples, today)
     anchor_ref, n_anchor = None, 0
     for half in (ANCHOR_HALF_WINDOW_DAYS, ANCHOR_WIDE_HALF_WINDOW_DAYS):
-        anchor_ref, n_anchor, _ = median_between(samples, anchor.day - timedelta(days=half),
-                                                 anchor.day + timedelta(days=half))
+        # A series also contains samples recorded after the day being estimated.
+        span = timedelta(days=half)
+        anchor_ref, n_anchor, _ = median_between(samples, anchor.day - span, min(today, anchor.day + span))
         if anchor_ref:
             break
     age_weeks = (today - anchor.day).days / 7
@@ -577,7 +580,8 @@ def _anchor_and_speed(db: Session, today: date, hr_max: float) -> tuple[_Effort 
     brisk enough. Runs removed manually (race_exclusions) remain listed, without being used."""
     speed_cut = today - timedelta(weeks=SPEED_WEEKS)
     anchor_efforts, speed_efforts = [], []
-    runs = _road_runs(db, today - timedelta(weeks=ANCHOR_LOOKBACK_WEEKS), today)
+    since = today - timedelta(weeks=ANCHOR_LOOKBACK_WEEKS)
+    runs = _road_runs(db, since, today)
     loaded = stream_rows.prefetch(db, runs)  # noqa: F841 (kept alive while the loop reads the streams)
     for a in runs:
         if a.start_date_local.date() >= speed_cut:
@@ -585,7 +589,7 @@ def _anchor_and_speed(db: Session, today: date, hr_max: float) -> tuple[_Effort 
         elif _brisk(a, hr_max):
             anchor_efforts += _efforts(a, db, ANCHOR_DISTANCES_KM)
     anchor_efforts += [e for e in speed_efforts if e.distance_km in ANCHOR_DISTANCES_KM]
-    anchor_efforts += _manual_efforts(db, today)
+    anchor_efforts += _manual_efforts(db, since, today)
     excluded = race_exclusions.get(db)
     kept_speed = [e for e in speed_efforts if e.activity_id not in excluded]
     speed = max((e for e in kept_speed if _race_like(e, hr_max)), key=lambda e: e.vdot, default=None)
@@ -688,7 +692,7 @@ def level_series(db: Session, ends: list[date], heat_env: dict | None = None,
         brisk = _brisk(a, hr_max)
         if day >= since and (day >= recent_from or brisk):
             efforts += [(e, brisk) for e in _efforts(a, db, ANCHOR_DISTANCES_KM)]
-    manual = _manual_efforts(db, ends[-1])
+    manual = _manual_efforts(db, since, ends[-1])
     excluded = race_exclusions.get(db)
     out = []
     for day in ends:

@@ -22,10 +22,13 @@ function chartAreaGradient(color, alpha = 0.33) {
   };
 }
 
-// Properties of a "curve" dataset: fill = gradient underneath, lastPoint = only the
-// last non-empty point is marked (value of the day / of the current week)
-function chartLineStyle(color, data, { fill = false, lastPoint = false, width = 2 } = {}) {
+// Mark the last value (today) or isolated values that have no line to either side.
+function chartLineStyle(color, data, { fill = false, lastPoint = false, isolatedPoints = false, width = 2 } = {}) {
   const lastIdx = lastPoint ? data.map((v) => v != null).lastIndexOf(true) : -1;
+  const pointRadius = ({ dataIndex: i }) => {
+    if (i === lastIdx) return 3.5;
+    return isolatedPoints && data[i] != null && data[i - 1] == null && data[i + 1] == null ? 3 : 0;
+  };
   return {
     type: "line",
     data,
@@ -34,7 +37,7 @@ function chartLineStyle(color, data, { fill = false, lastPoint = false, width = 
     fill: fill ? "start" : false,
     borderWidth: width,
     tension: 0.35,
-    pointRadius: lastPoint ? (c) => (c.dataIndex === lastIdx ? 3.5 : 0) : 0,
+    pointRadius: lastPoint || isolatedPoints ? pointRadius : 0,
     pointBackgroundColor: color,
     pointHoverRadius: 4,
   };

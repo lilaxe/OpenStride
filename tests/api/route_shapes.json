@@ -89,9 +89,12 @@
    "category_chosen": "bool",
    "distance_km": "float",
    "elapsed_time_s": "int",
+   "elevation_choice": "null",
+   "elevation_estimable": "bool",
    "elevation_loss_m": "float",
    "elevation_loss_source": "str",
    "elevation_m": "float",
+   "has_track": "bool",
    "id": "int",
    "indoor": "bool",
    "is_run": "bool",
@@ -594,6 +597,46 @@
   "status": 200,
   "type": "application/json"
  },
+ "elevation": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 422,
+  "type": "application/json"
+ },
+ "elevation_indoor": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 422,
+  "type": "application/json"
+ },
+ "elevation_missing": {
+  "shape": {
+   "detail": "str"
+  },
+  "status": 404,
+  "type": "application/json"
+ },
+ "elevation_unknown": {
+  "shape": {
+   "detail": [
+    {
+     "ctx": {
+      "expected": "str"
+     },
+     "input": "str",
+     "loc": [
+      "str"
+     ],
+     "msg": "str",
+     "type": "str"
+    }
+   ]
+  },
+  "status": 422,
+  "type": "application/json"
+ },
  "environment": {
   "shape": {
    "environment": {
@@ -681,9 +724,12 @@
    "category_chosen": "bool",
    "distance_km": "float",
    "elapsed_time_s": "int",
+   "elevation_choice": "null",
+   "elevation_estimable": "bool",
    "elevation_loss_m": "float",
    "elevation_loss_source": "str",
    "elevation_m": "float",
+   "has_track": "bool",
    "id": "int",
    "indoor": "bool",
    "is_run": "bool",

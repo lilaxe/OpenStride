@@ -8,6 +8,7 @@ from app.db.database import SessionLocal
 from app.db.models import Activity
 from app.fitness.activity_category import keep_category
 from app.fitness.deleted_activities import deleted_ids
+from app.fitness.elevation import keep_choice
 from app.sources import sync_progress
 from app.sources.sync_state import drop_imported_duplicates, history_start, mark_synced, purge_other_sources
 from app.strava.client import list_activities
@@ -75,11 +76,12 @@ def sync_activities() -> int:
             for raw in list_activities(after_epoch):
                 if raw["id"] in deleted:
                     continue
-                new += db.get(Activity, raw["id"]) is None
+                known = db.get(Activity, raw["id"])
+                new += known is None
                 seen += 1
                 latest_day = max(latest_day, (raw.get("start_date_local") or start)[:10])
                 sync_progress.update(new, sync_progress.period_percent(latest_day, start, today))
-                db.merge(keep_category(db, _activity(raw)))
+                db.merge(keep_choice(known, keep_category(db, _activity(raw))))
                 if seen % COMMIT_EVERY == 0:
                     db.commit()
         except RuntimeError:

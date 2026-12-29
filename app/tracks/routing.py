@@ -32,7 +32,7 @@ from urllib.parse import urlencode
 
 import requests
 
-from app.garmin.fit import _haversine_m
+from app.garmin.fit import _haversine_m, decode_polyline
 from app.maps.tiles import USER_AGENT
 from app.tracks import local_router
 
@@ -249,22 +249,7 @@ def _here_by_road(start: tuple, end: tuple) -> dict | None:
 
 def decode_shape(text: str) -> list[tuple[float, float]]:
     """Positions of an encoded polyline with six decimals (the form used by Valhalla)."""
-    out, at, lat, lng = [], 0, 0, 0
-    while at < len(text):
-        steps = []
-        for _ in range(2):
-            shift = value = 0
-            while True:
-                bits = ord(text[at]) - 63
-                at += 1
-                value |= (bits & 31) << shift
-                shift += 5
-                if bits < 32:
-                    break
-            steps.append(~(value >> 1) if value & 1 else value >> 1)
-        lat, lng = lat + steps[0], lng + steps[1]
-        out.append((lat / 1e6, lng / 1e6))
-    return out
+    return decode_polyline(text, 1e6)
 
 
 def _with_heights(shape: list[tuple[float, float]], heights: list[float], step: float) -> list[list]:

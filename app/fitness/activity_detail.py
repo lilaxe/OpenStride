@@ -7,6 +7,7 @@ from app.db.models import Activity, ActivityFeedback
 from app.fitness import mas_test_activity
 from app.fitness.activity_category import category_of
 from app.fitness.activity_types import RUN_TYPES
+from app.fitness.elevation import estimable
 from app.fitness.run_type import run_type_info
 from app.fitness.laps import compare
 from app.fitness.laps_cache import get_or_fetch_laps
@@ -33,6 +34,9 @@ def activity_detail(db: Session, activity_id: int) -> dict | None:
         "elevation_m": a.total_elevation_gain,
         "elevation_loss_m": a.elevation_loss_m,
         "elevation_loss_source": a.elevation_loss_source,
+        "elevation_choice": a.elevation_choice,  # reading chosen by the athlete, None = as recorded
+        "elevation_estimable": estimable(a),
+        "has_track": bool(a.summary_polyline),
         "vertical_m": fb.vertical_m if fb else None,
         "mas_test": fb.mas_test if fb else None,  # app.fitness.mas_test
         "mas_testable": mas_test_activity.allowed(a),

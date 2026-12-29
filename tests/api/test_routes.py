@@ -82,6 +82,10 @@ EXPECTED_STATUS = {
     "activity_detail_missing": 404,
     "activity_playback": 200,
     "activity_playback_missing": 200,
+    "elevation": 422,  # no GPS in the scenario: the readings are in tests/tracks/test_activity_climb.py
+    "elevation_missing": 404,
+    "elevation_indoor": 422,
+    "elevation_unknown": 422,
     "feedback_set": 200,
     "feedback_vertical": 200,
     "feedback_clear": 200,

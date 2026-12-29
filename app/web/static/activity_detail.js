@@ -29,7 +29,7 @@ function adFacts(a, weather) {
   const speed = activitySpeed(a.type, a.distance_km, a.moving_time_s); // dashboard.js
   if (speed) facts.push([speed.label, speed.value]);
   if (a.vertical_m) facts.push(["Elevation gain (entered)", fmtElevation(a.vertical_m)]);
-  else if (a.elevation_m) facts.push(["Elevation gain", fmtElevation(a.elevation_m)]);
+  else if (a.elevation_m || a.elevation_choice) facts.push([a.elevation_choice ? "Re-estimated D+" : "Elevation gain", fmtElevation(a.elevation_m)]);
   if (a.elevation_loss_m) facts.push(["Elevation loss", fmtLoss(a.elevation_loss_m, a.elevation_loss_source)]);
   if (a.average_heartrate) facts.push(["Avg HR", `${Math.round(a.average_heartrate)} bpm`]);
   if (a.max_heartrate) facts.push(["Max HR", `${Math.round(a.max_heartrate)} bpm`]);
@@ -37,6 +37,12 @@ function adFacts(a, weather) {
   if (weather) facts.push(["Weather at start", `${Math.round(weather.temp_c)}°C`, weather.icon]);
   facts.forEach(([l, v, icon]) => grid.appendChild(adFact(l, v, icon)));
   return grid;
+}
+
+// Totals, list and records after a change to the activity (dashboard.js)
+function adReload() {
+  markCoachStale(); // coach.js
+  loadSummary(currentWeeks); loadRecent(currentWeeks); loadRecords();
 }
 
 // Category of a run, hike or other session (treadmill, stairs), chosen by the athlete and kept across syncs
@@ -61,8 +67,7 @@ function activityCategorySelect(a, onDone) {
     const out = await res.json();
     Object.assign(a, out);
     select.value = out.category;
-    markCoachStale(); // coach.js
-    loadSummary(currentWeeks); loadRecent(currentWeeks); loadRecords(); // dashboard.js: totals by sport
+    adReload(); // totals by sport
     // Database tab: the row of the activity shows its new category
     const cell = document.querySelector(`#activities-table tr[data-id="${a.id}"] .act-category`);
     if (cell) cell.textContent = AD_CATEGORY_LABEL[out.category] || out.type;
@@ -168,6 +173,69 @@ function adMasTest(a) {
   return block;
 }
 
+// D+ read again on request (app/tracks/activity_climb.py): on the altitudes of the watch, on the ground along the track.
+// The runner picks; the recorded value stays in the list. `onDone()` after a change.
+const AD_READINGS = [["recorded", "Recorded"], ["profile", "Altitude profile"], ["track", "Ground under the track"]];
+function adElevation(a, onDone) {
+  const block = el("div", "ad-elevation");
+  const button = el("button", "wk-secondary", "Re-estimate D+");
+  button.type = "button";
+  const list = el("div", "ad-readings");
+  list.setAttribute("role", "radiogroup");
+  list.setAttribute("aria-label", "D+ used for this activity");
+  const note = el("span", "status-meta");
+  note.setAttribute("role", "status");
+  block.append(button, helpInfo("help-overview-elevation", "Re-estimate D+", ["Altitude profile: altitudes of the watch, ups and downs under 3 m ignored as noise", "Ground under the track: read on the map, without sensor error", "Pick one: it counts everywhere, and you can go back"]), list, note);
+  const url = `/api/activities/${a.id}/elevation`;
+
+  const choose = async (key) => {
+    const inputs = [...list.querySelectorAll("input")];
+    const locked = inputs.map((i) => i.disabled);
+    inputs.forEach((i) => { i.disabled = true; });
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ choice: key === "recorded" ? null : key }),
+    }).catch(() => null);
+    inputs.forEach((i, n) => { i.disabled = locked[n]; });
+    if (!res || !res.ok) {
+      inputs.forEach((i) => { i.checked = i.value === (a.elevation_choice || "recorded"); });
+      note.textContent = "Not saved: try again.";
+      return;
+    }
+    Object.assign(a, await res.json());
+    note.textContent = a.elevation_choice ? "Saved: counts in the totals, the load and the plan." : "Back to the recorded D+.";
+    const cell = document.querySelector(`#activities-table tr[data-id="${a.id}"] .act-elev`); // Database tab
+    if (cell) cell.textContent = fmtGainLoss(a.elevation_m, a.elevation_loss_m, a.elevation_loss_source);
+    adReload();
+    onDone();
+  };
+
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    note.textContent = "Reading the altitudes…";
+    const res = await fetch(url).catch(() => null);
+    const data = res && res.ok ? await res.json() : null;
+    button.disabled = false;
+    if (!data) {
+      note.textContent = "Altitudes not read: try again.";
+      return;
+    }
+    list.replaceChildren(...AD_READINGS.map(([key, label]) => {
+      const climb = data[key];
+      const row = el("label");
+      const input = el("input");
+      Object.assign(input, { type: "radio", name: "ad-reading", value: key, disabled: !climb, checked: key === (data.choice || "recorded") });
+      input.addEventListener("change", () => choose(key));
+      const text = climb ? `D+ ${fmtElevation(climb.gain_m)} · D− ${fmtLoss(climb.loss_m, climb.loss_source)}` : "not available";
+      row.append(input, el("span", null, label), el("span", "ad-reading-value", text));
+      return row;
+    }));
+    note.textContent = data.track || !a.has_track ? "" : "Ground not read: connection needed.";
+  });
+  return block;
+}
+
 // ⓘ bubble built by the code, linked to its Help passage
 function helpInfo(help, title, rows) {
   const info = el("span", "info", "ⓘ");
@@ -262,6 +330,9 @@ async function openActivityDetail(id) {
     const row = el("label", "ad-category-row", "Category ");
     row.appendChild(activityCategorySelect(a));
     col.appendChild(row);
+  }
+  if (a.elevation_estimable && !a.vertical_m) { // an entered D+ wins over any reading
+    col.appendChild(adElevation(a, () => col.querySelector(".ad-facts").replaceWith(adFacts(a, recent.weather))));
   }
   if (a.mas_testable) col.appendChild(adMasTest(a));
   if (recentById.has(id) && strengthTaggable(recent)) col.appendChild(strengthTagToggle(recent)); // dashboard.js

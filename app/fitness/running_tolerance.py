@@ -7,7 +7,7 @@ this is an estimate in the same spirit, calibrated on one athlete's Garmin value
       km × (speed / easy speed) ^ INTENSITY_EXPONENT + DESCENT_KM_PER_100M × descent / 100 m
   Easy speed = EASY_SHARE_OF_MAS × MAS of the reference level (app.fitness.level). Faster running loads
   each km a little more; a descent adds impact (eccentric landings), slow trail or walking less per km.
-  Descent: the recorded elevation loss (Garmin), else the elevation gain (loops).
+  Descent: the elevation loss chosen by the athlete, else the recorded one (Garmin), else the elevation gain (loops).
 - Tolerance, in impact km per week: it moves towards a target, CHRONIC_FACTOR × chronic load
   (exponential average of the weekly impact load, CHRONIC_WEEKS), by CATCH_UP of the gap each week, at most
   +MAX_RISE / −MAX_FALL of its value: it builds up slowly with regular training and fades slowly after a
@@ -40,6 +40,8 @@ MAX_FALL = 0.07  # per week
 
 
 def _descent_m(a: Activity) -> float:
+    if a.elevation_choice:  # D- read again on request (app.tracks.activity_climb)
+        return a.elevation_loss_m
     try:
         loss = json.loads(a.raw_json or "{}").get("elevationLoss")
     except (TypeError, ValueError):
